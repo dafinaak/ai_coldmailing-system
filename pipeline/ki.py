@@ -33,6 +33,33 @@ OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 OPENAI_URL = "https://api.openai.com/v1/chat/completions"
 OPENAI_STANDARD_MODELL = "gpt-4o-mini"
 
+# Welcher Modellname gehoert NICHT zu welchem Anbieter. OpenRouter bietet
+# beide Familien an, darum steht er nicht in der Tabelle.
+#
+# KI_MODELL wird unveraendert durchgereicht. Stand 22.10.2026 stand dort
+# "gpt-4.1-mini"; kommt daneben ein ANTHROPIC_API_KEY, gewinnt Anthropic
+# die Weiche - und jede einzelne Anfrage scheitert mit "model not found".
+# Bei 6.625 Firmen waeren das 6.625 Fehlschlaege, bemerkt erst, wenn die
+# Nicht-Urteile schon in den Dateien stehen.
+_FREMDE_NAMEN = {
+    "anthropic": ("gpt-", "o1-", "o3-", "o4-"),
+    "openai": ("claude",),
+}
+
+
+def _modell_pruefen(anbieter: str, model: str) -> None:
+    """Haelt beim Bauen an, wenn der Name zu einem anderen Anbieter gehoert."""
+    klein = (model or "").lower()
+    for marke in _FREMDE_NAMEN.get(anbieter, ()):
+        if marke in klein:
+            raise RuntimeError(
+                f"KI_MODELL={model!r} gehoert nicht zu {anbieter}. Der Name "
+                f"wird unveraendert an den Anbieter geschickt, also wuerde "
+                f"JEDE Anfrage mit \"model not found\" scheitern. "
+                f"KI_MODELL in .env auf ein Modell von {anbieter} setzen - "
+                f"oder den Eintrag loeschen, dann gilt der Standard.")
+
+
 class KI:
     def __init__(self, model: str | None = None, session=None):
         modell_roh = model or os.environ.get("KI_MODELL", "claude-sonnet-5")
@@ -65,6 +92,8 @@ class KI:
                 "Kein KI-Schlüssel gefunden: weder OPENROUTER_API_KEY noch "
                 "ANTHROPIC_API_KEY noch OPENAI_API_KEY ist gesetzt. Bitte "
                 "in .env eintragen (siehe .env.example).")
+
+        _modell_pruefen(self.anbieter, self.model)
 
     def frage(self, system: str, prompt: str) -> str:
         if self.anbieter in ("openrouter", "openai"):

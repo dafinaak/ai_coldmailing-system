@@ -62,7 +62,9 @@ echo "########## ZONA $ZONA - 2/5 Overpass/OSM (falas) ##########"
 # vetem daten e sotme, nje rinisje te nesermen krijonte nje dosje te
 # dyte me te njejtat firma: baza i merrte te dyja dhe ato te padala
 # neper filtrin e profilit dilnin ne Excel si "not_checked".
-if [ "$ZIELGRUPPE" = "it" ]; then OVP_PJESA=""; else OVP_PJESA="-$ZIELGRUPPE"; fi
+# Pjesa e emrit vjen nga grupi (`ordner_teil`), jo nga celesi: te
+# "unternehmensberater" te dyja ndryshojne (-ub kundrejt celesit).
+OVP_PJESA=$($PY -c "import sys;sys.path.insert(0,'.');from pipeline.zielgruppen import zielgruppe;print(zielgruppe('$ZIELGRUPPE').ordner_teil)")
 OVP=$(ls -d "$L/zona$ZONA$OVP_PJESA-overpass-"* 2>/dev/null | head -1 || true)
 # Nje dosje me firmen.json nuk do te thote mbledhje e kryer: Overpass
 # kthen 500/504 me ZERO firma dhe e shkruan gabimin vetem te

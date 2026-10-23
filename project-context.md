@@ -22,6 +22,77 @@ vërtetë.
 
 ## Gjendja tash
 
+- **21.10.2026 — PROFIL I TRETE NE MBLEDHJE: Unternehmensberater.**
+  Dafina: "okej a munesh edhe qet termin veqmas me e scrape
+  'Unternehmensberater'" - "beje njesoj si me terminin e dyte". Nje fjale
+  e vetme kerkimi, pra 0,20 $ per zone ne vend te 2,4 $.
+  - Niset me 09:46, 113 zona (Mynihu u bere me pare si prove), radha nga
+    qyteti me i madh. Lista e gatshme: `Beratung-Liste-Emails-Zonat-*`.
+  - Dosjet e veta: `zona<NR>-ub-*`. Profili rri te
+    `pipeline/zielgruppen.py` si "unternehmensberater".
+  - Kontrolli i automatizimit vlen edhe ketu, dhe firmat IT hiqen ne fund
+    me `werkzeuge/it-firmat-jashte.py --zielgruppe=unternehmensberater
+    --hiq` - levizen te fleta "IT - hequr", nuk fshihen.
+  - Hapi pas mbledhjes: Dropcontact (**paguhet, pret fjalen e Dafines**),
+    pastaj listat per zone, dhjeteshet, heqja e firmave IT.
+
+- **21.10.2026 — DY PROFILE TE PLOTA, 30 deri 89.**
+  - **IT-Dienstleister: 1.244 kontakte** ne gjashte lista
+    (`IT-Liste-Emails-Zonat-*-20261021-0907.xlsx`), 114 zona.
+  - **Konsulente procesi: 232 kontakte** ne gjashte lista
+    (`Prozess-Liste-Emails-Zonat-*`), 114 zona.
+  - **Zero dublikata** brenda secilit profil DHE mes te dyve.
+  - Baza: 42.122 firma, 3.202 vendimmarres, 1.392 gati per fushate.
+  - Apify: 156,72 $ nga 199 kete cikel. Dropcontact: 850 kredite.
+
+### Hannoveri u shtua si zone (21.10.2026)
+
+Rajoni 30-31 ishte mbledhur ne vere me procesin e vjeter (dosja
+`plr-30-31`) po **nuk ishte ndertuar kurre si zone** - pra 530.000 banore
+mbeten jashte listave te te dy profileve. Zona "30" tash mbulon Hannover,
+Garbsen dhe Langenhagen me 35 kode dergese, rreth 15,4 km.
+
+Nuk u desh OSM-ja: koordinatat atje jane te shendosha (57 pika te
+ndryshme per 62 kode), ndryshe nga Limburgu ku shtate kode uleshin ne nje
+pike. Kodet e institucioneve (Agentur fuer Arbeit, Rentenversicherung,
+Medizinische Hochschule) mbeten jashte - kode kutish postare, si 71029.
+
+Solli **95 firma IT dhe 19 konsulente per 2,75 $** - sa gjashte qytete te
+mesme bashke.
+
+### Porta e dublikatave e kapi gabimin e 17 gushtit (21.10.2026)
+
+Pas shtimit te Hannoverit, dy persona dilnin te dy lista: **SPIRIT/21**
+(zona 30 dhe 40) dhe **unique projects** (zona 30 dhe 47) - e njejta firme
+me dy zyra. Listat 40-49 ishin ndertuar me 16.10, kur zona 30 nuk
+ekzistonte, pra porta nuk kishte cka te shihte.
+
+Rindertimi i te gjitha listave te IT-se i hoqi: rregulli "zona me e vogel
+e mban personin" vendosi per Hannoverin, dhe 40-49 ra nga 306 ne 304.
+**Mesimi: kur shtohet nje zone me numer te ulet, TE GJITHA listat e atij
+profili duhen rinderuar**, jo vetem dhjeteshja e saj.
+
+### Data te emri i dosjeve - burim i perseritur gabimesh
+
+Kater here kete jave konfigurimi tregonte nje date dhe mbledhja ishte bere
+diten tjeter: 40 zona IT (16.10), 105 zona konsulentesh (20.10), dhe
+Hannoveri vete (21.10). Cdo here porta `fehlende_quellen` e ndaloi punen
+te zona e pare - pra nuk doli asnje liste gjysmake - po ndreqja me dore
+perseritet.
+
+**U ndreq me 21.10.2026.** `pipeline/lauf_ordner.py::aufloesen()` e
+zgjidh emrin sipas modelit: po mungon dosja e shkruar, kerkohet po ai
+trung me ndonje date tjeter dhe merret me e reja. Lidhur te
+`zona32-itliste-final.py` e te `zona32-dropcontact.py`.
+
+Porta mbeti: kur nuk gjendet asnje perputhje, emri i konfiguruar rri
+ashtu, qe `fehlende_quellen` te ankohet me ze - funksioni nuk guxon te
+hamendesoje ne heshtje. Trungu kerkohet bashke me kerkesen qe mbetja te
+jete VETEM nje date; pa ate, `zona45-ub-*` do te merrte edhe
+`zona45-ub-overpass-...`, pra dosja e OSM-se do te lexohej si e Maps-it.
+E ruajne 8 teste te `tests/test_lauf_ordner_datum.py` (kater mutacione
+te provuara).
+
 - **15.10.2026 — GRUP I DYTË SYNIMI: konsulentët e procesit, 39 kontakte.**
   Dafina: "ky eshte jo IT, AMA TNJEJTIN SEN duhesh me bo me i scrap si ne
   listat tjera". Lista e saj me 21 fjalë (Prozessberater, REFA ...) për
@@ -36,6 +107,42 @@ vërtetë.
   - Zonat 30 e 31 **nuk hynë**: nuk janë ndërtuar kurrë si zona, dhe tabela
     e koordinatave i ka kodet e tyre të shpërndara deri 500 km (emra të
     njëjtë qytetesh). Duan matje me OSM si zonat 70-79.
+
+### Excel-i i zones i perzien te tre profilet - PUNE E HAPUR (21.10.2026)
+
+`werkzeuge/zona32-export.py` i merr dosjet me modelin `zona<NR>-*`, pa
+pyetur per grupin. Te zona 8 (Mynih) ai model kap gjashte dosje nga tre
+profile: **1.581 firma ne nje skedar te vetem**, IT-firma brenda listes
+se konsulentit dhe anasjelltas.
+
+I padëmshëm per dergimin: Dropcontact-i i lexon dosjet nga tabela e vet
+(`laeufe` per grup), dhe lista perfundimtare nga
+`ZIELGRUPPE.lauf_glob(...)`. Pra as para nuk humben, as email i gabuar
+nuk del. Vetem kush e hap ate Excel te ndermjetem sheh perzierje.
+
+Rregulli i ndarjes eshte ndertuar dhe provuar -
+`pipeline/lauf_ordner.py::quell_ordner()`, 9 teste te
+`tests/test_lauf_ordner_zielgruppe.py`. Dosjet e IT-se nuk kane shenje
+te vete (quhen sipas qytetit), prandaj rregulli thote: i IT-se eshte cka
+i takon zones dhe NUK fillon me shenjen e nje grupi tjeter.
+
+**Pse nuk u lidh menjehere:** hapi 4 i zinxhirit e thërret eksportin pa
+`--zielgruppe`, pra lidhja kerkon edhe ndryshimin e
+`werkzeuge/zonen-komplett.sh` - dhe ai skript po vrapon mbi 113 zona.
+Bash-i i lexon skriptet pjese-pjese; ndryshimi i njerit qe vrapon e
+prish. Lidhja behet pasi mbledhja te mbaroje.
+
+### Kontrolli i dublikatave mes profileve (21.10.2026)
+
+`listen-pruefung.py` i kontrollon dublikatat vetem brenda njeri profili.
+Mes profileve nuk kontrollonte asnje vegel - dhe po dergohen te tre, i
+njejti njeri mund te marre dy a tri email nga e njejta firme jone: gabimi
+i 17.08.2026, tash mes profileve.
+
+Kontrolli rri te `werkzeuge/dublikata-mes-profileve.py`: i lexon
+vetem fletat
+"Versandfertig" te dhjetesheve dhe krahason email-in dhe çiftin
+njeri+firme. Me 21.10.2026: IT 1.244, Prozess 232, **zero perplasje**.
 
 ### Si u ndërtua grupi i dytë (15.10.2026)
 

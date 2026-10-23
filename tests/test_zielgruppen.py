@@ -108,3 +108,73 @@ def test_der_ordner_name_traegt_die_zielgruppe():
                                it.lauf_glob("33", "dropcontact"))
     assert fnmatch.fnmatch("zona33-dropcontact-2026-09-04",
                            it.lauf_glob("33", "dropcontact"))
+
+
+def test_unternehmensberater_eshte_profil_i_trete():
+    """Dafina, 21.10.2026: "a munesh edhe qet termin veqmas me e scrape
+    'Unternehmensberater'" - nje fjale e vetme, liste e vetja.
+
+    Nje fjale do te thote tavan 0,33 $ per zone ne vend te 6,93 $: Apify
+    paguhet per vend, dhe cdo fjale sjell deri 110 vende.
+    """
+    z = zielgruppe("unternehmensberater")
+    assert tuple(z.suchbegriffe) == ("Unternehmensberater",)
+    assert z.listen_prefix == "Beratung-Liste-Emails-"
+    assert z.ordner_teil == "-ub"
+    assert z.wettbewerber_pruefung is True
+
+
+def test_te_tria_profilet_kane_emra_dhe_dosje_te_ndara():
+    """Tre profile mbi te njejten gjeografi: asnje nuk guxon te shkruaje
+    mbi tjetrin."""
+    prefixe = [z.listen_prefix for z in ZIELGRUPPEN.values()]
+    dosje = [z.ordner_teil for z in ZIELGRUPPEN.values()]
+    assert len(prefixe) == len(set(prefixe)) == 3
+    assert len(dosje) == len(set(dosje)) == 3
+
+
+def test_prompti_i_beratung_kerkon_keshillim_biznesi_jo_IT():
+    p = zielgruppe("unternehmensberater").system_prompt
+    for fjale in ("Unternehmensberatung", "Strategie", "passt"):
+        assert fjale in p, fjale
+    # dhe i perjashton ato qe dolen si zhurme te mbledhja e konsulenteve
+    for jashte in ("Rechtsberatung", "Steuerberatung", "Personalberatung"):
+        assert jashte in p, jashte
+
+
+def test_emri_i_dosjes_vjen_nga_nje_vend_i_vetem():
+    """`ordner_teil` vendos, jo celesi i grupit.
+
+    Te "prozess" te dyja ishin njesoj ("-prozess"), pra askush nuk e vuri
+    re. Te "unternehmensberater" celesi jep "-unternehmensberater" kurse
+    `ordner_teil` jep "-ub": me 21.10.2026 vegla e OSM-se shkroi te
+    `zona8-unternehmensberater-overpass-...` kurse konfigurimi priste
+    `zona8-ub-overpass-...`, dhe 47 firmat e gjetura falas mbeten jashte
+    listes.
+    """
+    for z in ZIELGRUPPEN.values():
+        pritet = "" if z.schluessel == "it" else z.ordner_teil
+        assert z.lauf_glob("8", "overpass") == f"zona8{pritet}-overpass-*"
+    # dhe pikerisht rasti qe na prishi pune
+    assert (zielgruppe("unternehmensberater").lauf_glob("8", "overpass")
+            == "zona8-ub-overpass-*")
+
+
+def test_veglat_e_marrin_emrin_e_dosjes_nga_grupi():
+    """Jo nga celesi: `zielgruppe.lauf_ordner()` eshte i vetmi vend.
+
+    Me 21.10.2026 `zonen-overpass.py` e ndertonte vete me celesin dhe
+    shkroi te "zona8-unternehmensberater-overpass-...", kurse gjithcka
+    tjeter priste "zona8-ub-overpass-...".
+    """
+    z = zielgruppe("unternehmensberater")
+    assert z.lauf_ordner("8", "overpass", "2026-10-21") == \
+        "zona8-ub-overpass-2026-10-21"
+    assert zielgruppe("it").lauf_ordner("8", "overpass", "2026-10-21") == \
+        "zona8-overpass-2026-10-21"
+    # emri i ndertuar duhet te perputhet me modelin qe e kerkon
+    import fnmatch
+    for k in ZIELGRUPPEN:
+        g = zielgruppe(k)
+        assert fnmatch.fnmatch(g.lauf_ordner("8", "overpass", "2026-10-21"),
+                               g.lauf_glob("8", "overpass")), k

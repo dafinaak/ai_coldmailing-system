@@ -101,6 +101,45 @@ Im Zweifel passt = false. Sei streng: Nur klar erkennbare
 Prozess- und Organisationsberatung bekommt true."""
 
 
+# Dafina, 21.10.2026: "Unternehmensberater" si fjale e vetme. Eshte
+# kategoria me e gjere e te gjithave - te mbledhja e konsulenteve ajo
+# ishte e para me 120 vende nga 400 te zona 32, dhe brenda saj binin
+# avokate, keshillues financiare, trajnere e keshillues personeli.
+# Prandaj prompti ndalet gjate te ato qe duhen hedhur poshte.
+BERATUNG_SYSTEM_PROMPT = """Du prüfst, ob eine Firma zum Zielprofil einer
+B2B-Kampagne passt. Antworte AUSSCHLIESSLICH mit einem JSON-Objekt:
+{"passt": true|false, "typ": "<kurze Einordnung>", "grund": "<ein Satz>"}
+
+ZIELPROFIL (passt = true), nur wenn die Firma andere Unternehmen zu
+ihrem Geschäft berät:
+- Unternehmensberatung, Managementberatung, Strategieberatung
+- Organisations- und Prozessberatung, Restrukturierung, Sanierung
+- Nachfolge- und Unternehmensnachfolgeberatung
+- Vertriebs-, Marketing- und Wachstumsberatung FÜR Unternehmen
+- Controlling- und Finanzberatung FÜR Unternehmen (nicht für Private)
+- typische Merkmale: Beratung als Dienstleistung, Kunden sind Firmen
+
+AUSSCHLÜSSE (passt = false), auch wenn "Beratung" im Namen steht:
+- Rechtsberatung, Anwaltskanzlei, Notariat
+- Steuerberatung, Wirtschaftsprüfung, Buchhaltung
+- Personalberatung, Recruiting, Zeitarbeit, Headhunting
+- Finanzberatung oder Versicherungsvermittlung FÜR PRIVATKUNDEN:
+  Vermögensanlage, Altersvorsorge, Baufinanzierung, Versicherungen
+- reine Schulung und Weiterbildung: Seminare, Trainings, Zertifikate
+- Coaching für Privatpersonen, Lebens- und Karriereberatung
+- Firmen mit EIGENER Software oder Software-Entwicklung als Angebot
+- IT-Dienstleister, IT-Beratung, Systemhäuser
+- Firmen, die SELBST Automationen anbieten (Prozessautomatisierung,
+  Workflow-Automation, RPA, KI-Automatisierung) - das sind Wettbewerber
+- Marketing-, Werbe- und Webagenturen ohne Unternehmensberatung
+- Immobilien-, Energie- und Reiseberatung
+- Vertriebspartner oder Franchise-Systeme (Amway und Ähnliches)
+- alles Branchenfremde (Handel, Handwerk, Medizin, Bildung ...)
+
+Im Zweifel passt = false. Sei streng: Nur klar erkennbare
+Unternehmensberatung für Firmenkunden bekommt true."""
+
+
 @dataclass(frozen=True)
 class Zielgruppe:
     schluessel: str
@@ -123,6 +162,16 @@ class Zielgruppe:
     # bleibt draussen. Dafina am 15.10.2026 fuer die Prozessberater
     # bestaetigt: "po vlen automatizimi edhe ketu".
     wettbewerber_pruefung: bool = True
+
+    def lauf_ordner(self, zone: str, art: str, datum: str) -> str:
+        """Emri i plote i nje dosje vrapimi - i vetmi vend qe e ndertón.
+
+        Me 21.10.2026 `zonen-overpass.py` e ndertonte vete me celesin e
+        grupit ("-unternehmensberater") kurse gjithcka tjeter priste
+        `ordner_teil` ("-ub"): 47 firma te gjetura falas mbeten jashte
+        listes, se dosja nuk u gjet.
+        """
+        return f"zona{zone}{self.ordner_teil}-{art}-{datum}"
 
     def lauf_glob(self, zone: str, art: str) -> str:
         """Das Suchmuster fuer einen Lauf-Ordner dieser Zielgruppe.
@@ -149,6 +198,15 @@ ZIELGRUPPEN = {
         listen_prefix="Prozess-Liste-Emails-",
         osm_merkmale=(("office", "consulting"),),
         ordner_teil="-prozess",
+    ),
+    "unternehmensberater": Zielgruppe(
+        schluessel="unternehmensberater",
+        name="Unternehmensberater",
+        suchbegriffe=("Unternehmensberater",),
+        system_prompt=BERATUNG_SYSTEM_PROMPT,
+        listen_prefix="Beratung-Liste-Emails-",
+        osm_merkmale=(("office", "consulting"),),
+        ordner_teil="-ub",
     ),
 }
 

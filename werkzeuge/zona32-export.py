@@ -21,6 +21,8 @@ from pathlib import Path
 PROJEKT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJEKT))
 
+from pipeline.dateiname import sicherer_teil  # noqa: E402
+
 # Welche Zone exportiert wird - per --zone umschaltbar, damit derselbe
 # Export fuer 32, 33 ... funktioniert statt fest verdrahtet zu sein.
 ZONEN = {
@@ -256,7 +258,10 @@ def bauen(nur_zone=True):
 
     stempel = datetime.now().strftime("%Y%m%d-%H%M")
     name = (ZONEN[ZONE]["name"] if nur_zone else "master-komplett")
-    ziel = PROJEKT / f"{name}-hapi1-{stempel}.xlsx"
+    # Emri i qytetit mund te kete "/" - zona 665 quhet
+    # "Neunkirchen/Saar". Pa kete, vija behet ndares dosjesh dhe
+    # shkrimi deshton me FileNotFoundError (16.10.2026).
+    ziel = PROJEKT / f"{sicherer_teil(name)}-hapi1-{stempel}.xlsx"
     wb.save(ziel)
     return ziel, zeilen, firmen, mit_person
 

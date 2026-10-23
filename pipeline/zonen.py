@@ -56,6 +56,16 @@ ZONEN = {
     # Nachgetragen am 03.09.2026 fuer den Gelbe-Seiten-Nachschlag. Die
     # Maps-Sammlung vom 21.08. lief noch ueber den alten Bielefeld-Kreis.
     # Schieder-Schwalenberg (32816) im Suedosten, 39,9 km weit.
+    # Hannover, 21.10.2026. Rajoni 30-31 ishte mbledhur ne vere me
+    # procesin e vjeter po nuk ishte zone - pra 530.000 banore mbeten
+    # jashte listave te te dy profileve. Koordinatat ketu jane te
+    # shendosha: 57 pika te ndryshme per 62 kode, pra nuk u desh OSM-ja.
+    "30": {"kreise": [
+               {"ort": "Hannover", "mitte": (52.4023, 9.693),
+                "radius": 15.4}],
+           "stadt": "Hannover",
+           "plz": "plz-liste-hannover-zona30.txt",
+           "lauf": "zona30-hannover-2026-10-21"},
     "32": {"mitte": (52.14, 8.80), "radius": 42, "stadt": "Herford",
            "plz": "plz-liste-oliver-zona32.txt",
            "lauf": "zona32-herford-2026-08-21"},
@@ -910,12 +920,25 @@ ZONEN = {
 # 30 und 31 fehlen hier noch: sie sind nie als Zone gebaut worden (der
 # Raum 30-31 wurde im Sommer mit dem alten Ablauf gesammelt, Ordner
 # "plr-30-31"), haben also keine Postleitzahl-Liste in diesem Format.
+# Nga 15.10.2026 te gjitha zonat, jo vetem 32-39: e njejta gjeografi,
+# dosje e vetja. Zonat e para u vrapuan me daten 2026-10-15; ato qe vijne
+# marrin daten e vrapimit te tyre, prandaj data rri te emri i dosjes dhe
+# jo ketu - shih `prozess_lauf`.
 ZONEN_PROZESS = {
-    nr: {**ZONEN[nr], "lauf": f"zona{nr}-prozess-2026-10-15"}
-    for nr in ("32", "33", "34", "35", "36", "37", "38", "39")
+    nr: {**eintrag, "lauf": f"zona{nr}-prozess-2026-10-15"}
+    for nr, eintrag in ZONEN.items()
 }
 
-ZONEN_JE_ZIELGRUPPE = {"it": ZONEN, "prozess": ZONEN_PROZESS}
+# Unternehmensberater, 21.10.2026 - profili i trete, po ajo gjeografi.
+# Data rri te emri i dosjes dhe eshte e ngulitur si te "prozess": nje
+# emer i vetem per zone, qe konfigurimi te mos ndryshoje me cdo vrapim.
+ZONEN_UB = {
+    nr: {**eintrag, "lauf": f"zona{nr}-ub-2026-10-21"}
+    for nr, eintrag in ZONEN.items()
+}
+
+ZONEN_JE_ZIELGRUPPE = {"it": ZONEN, "prozess": ZONEN_PROZESS,
+                       "unternehmensberater": ZONEN_UB}
 
 
 def zonen_tabelle(zielgruppe: str = "it") -> dict:

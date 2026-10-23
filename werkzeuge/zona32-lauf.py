@@ -45,6 +45,7 @@ from pipeline.automation_klassifikation import (  # noqa: E402
     urteile_je_firma, laden as pool_laden)
 from pipeline.decision_maker import sort_by_priority  # noqa: E402
 from pipeline.ki import KI  # noqa: E402
+from pipeline.ki_fehler import ist_infrastruktur_fehler  # noqa: E402
 from pipeline.sources.impressum import ImpressumQuelle  # noqa: E402
 from pipeline.website import fetch_text  # noqa: E402
 
@@ -283,18 +284,33 @@ def profil_pruefen(firmen, webtexte, ki):
                 urteil = firma_bewerten(firma, text, ki,
                                         system=ZIELGRUPPE.system_prompt)
             except Exception as fehler:      # noqa: BLE001
+                # Ein Schluessel- oder Guthaben-Problem trifft JEDE weitere
+                # Anfrage. Als Urteil gespeichert wird daraus eine
+                # abgelehnte Firma - genau so verschwanden am 21./22.10.2026
+                # 3.105 Firmen des dritten Profils lautlos, und 42 von 43
+                # Kleinstadt-Zonen kamen mit NULL Treffern heraus.
+                infra, grund = ist_infrastruktur_fehler(fehler)
+                if infra:
+                    raise RuntimeError(
+                        f"KI nicht nutzbar: {grund}. Lauf angehalten, damit "
+                        f"keine ungepruefte Firma als abgelehnt gilt. "
+                        f"Fehler war: {fehler}") from fehler
                 urteil = {"passt": False, "typ": "fehler",
                           "grund": f"Fehler: {fehler}", "quelle": "fehler"}
             with sperre:
                 urteile[schluessel] = urteil
             return urteil
 
-        with ThreadPoolExecutor(max_workers=GLEICHZEITIG) as pool:
-            for nummer, _ in enumerate(pool.map(eine, offen), 1):
-                if nummer % 50 == 0:
-                    log(f"    ... {nummer}/{len(offen)}")
-                    schreiben("02-profil.json", urteile)
-        schreiben("02-profil.json", urteile)
+        try:
+            with ThreadPoolExecutor(max_workers=GLEICHZEITIG) as pool:
+                for nummer, _ in enumerate(pool.map(eine, offen), 1):
+                    if nummer % 50 == 0:
+                        log(f"    ... {nummer}/{len(offen)}")
+                        schreiben("02-profil.json", urteile)
+        finally:
+            # Auch beim Abbruch: was schon geurteilt ist, bleibt erhalten -
+            # sonst kostet ein Abbruch die Urteile der laufenden Runde.
+            schreiben("02-profil.json", urteile)
     passt = sum(1 for u in urteile.values() if u.get("passt"))
     log(f"3/6 profil IT (kalimi i pare): {passt} brenda profilit, "
         f"{len(urteile) - passt} jashte")

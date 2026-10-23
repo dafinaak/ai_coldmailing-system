@@ -40,8 +40,17 @@ def test_unbekannte_zielgruppe_ist_ein_fehler():
         zonen.zone("32", "prozesse")
 
 
-def test_eine_zone_ohne_prozess_zeile_ist_ein_fehler():
-    """Die mittelgrossen Staedte haben keine Prozess-Zeile - danach zu
-    fragen ist ein Fehler, keine stille IT-Zone."""
-    with pytest.raises(KeyError):
-        zonen.zone("890", "prozess")
+def test_jede_zone_hat_eine_prozess_zeile():
+    """Seit dem 15.10.2026 gilt die Prozess-Zielgruppe fuer ALLE Zonen,
+    nicht nur 32-39: Dafina will sie im ganzen Gebiet.
+
+    Die Tabelle wird aus der IT-Tabelle abgeleitet, nicht abgeschrieben -
+    so kann keine Zone fehlen, und keine Geografie laeuft auseinander.
+    """
+    assert set(zonen.ZONEN_PROZESS) == set(zonen.ZONEN)
+    assert zonen.zone("890", "prozess")["stadt"] == zonen.zone("890")["stadt"]
+
+
+def test_eine_unbekannte_zone_ist_weiter_ein_fehler():
+    with pytest.raises(KeyError, match="9999"):
+        zonen.zone("9999", "prozess")

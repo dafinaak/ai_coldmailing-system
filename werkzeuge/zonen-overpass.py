@@ -63,10 +63,10 @@ def main():
         sys.exit(str(gabim))
 
     kodet = zonen.plz_kodes(nummer, zg_schluessel)
-    # Emri i dosjes mban grupin, se dy grupe kerkojne te njejtin rajon:
-    # pa te, i dyti do t'i shkruante mbi firmat e te parit.
-    pjesa = "" if zg_schluessel == "it" else f"-{zg_schluessel}"
-    ordner = f"zona{nummer}{pjesa}-overpass-{datetime.now():%Y-%m-%d}"
+    # Emri vjen nga grupi, jo nga celesi: me 21.10.2026 celesi jepte
+    # "-unternehmensberater" kurse gjithcka tjeter priste "-ub", dhe
+    # 47 firma te gjetura falas mbeten jashte listes.
+    ordner = zg.lauf_ordner(nummer, "overpass", f"{datetime.now():%Y-%m-%d}")
 
     log("=" * 62)
     log(f"ZONA {nummer} ({zone['stadt']}) - Overpass/OpenStreetMap")

@@ -18,7 +18,8 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
 from web import auth
-from web.crm_speicher import KontakteSpeicher, STUFEN, STUFEN_BESCHRIFTUNG
+from web.crm_speicher import STUFEN, STUFEN_BESCHRIFTUNG
+from web.crm_speicher_pg import geteilten_speicher
 from web.kontakte import sammle_kontakte
 from web.nav import nav_kontext
 
@@ -27,8 +28,14 @@ router = APIRouter()
 _SUCH_FELDER = ("name", "firma", "email", "kampagne")
 
 
-def _speicher(request: Request) -> KontakteSpeicher:
-    return KontakteSpeicher(Path(request.app.state.daten_dir) / "kontakte.db")
+def _speicher(request: Request):
+    """Der CRM-Speicher: Postgres (crm.kontakt) seit dem 03.11.2026.
+
+    Vorher kontakte.db im Datenverzeichnis. Eine Stelle entscheidet es -
+    web.crm_speicher_pg.geteilten_speicher -, damit nicht zwei Routen
+    verschiedene Speicher benutzen.
+    """
+    return geteilten_speicher(request.app)
 
 
 @router.get("/crm")

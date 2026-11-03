@@ -1,0 +1,111 @@
+{
+ "kennung": "20261103-142411",
+ "angelegt": "2026-11-03T14:24:11",
+ "schritt": 4,
+ "hoechster_schritt": 4,
+ "daten": {
+  "name": "Lena Hartmann",
+  "sprache": "de",
+  "anzahl_leads": 50,
+  "beschreibung": "",
+  "verkaeufer_url": "https://polepositionautomation.de",
+  "absender_email": "oliver.redschlag@poleposition-automation.site",
+  "referenz_1": "",
+  "referenz_2": "",
+  "anweisungen": "",
+  "usp": [
+   {
+    "titel": "Maßgeschneiderte Automations-Infrastruktur aus einem Guss",
+    "erklaerung": ""
+   },
+   {
+    "titel": "Integration vorhandener IT-Systeme",
+    "erklaerung": ""
+   },
+   {
+    "titel": "Hosting und Datensicherheit in Deutschland",
+    "erklaerung": ""
+   },
+   {
+    "titel": "DSGVO-konforme und ISO 9001 zertifizierte Lösungen",
+    "erklaerung": ""
+   },
+   {
+    "titel": "Datenspeicherung auf sicheren Servern in Deutschland",
+    "erklaerung": ""
+   }
+  ],
+  "icp": {
+   "firmografisch": "",
+   "technografisch": "",
+   "verhalten": "",
+   "entscheider": ""
+  },
+  "ort": "Hannover",
+  "radius_km": 50,
+  "dienste": [
+   "Computerservice",
+   "Computersupport und -dienste"
+  ],
+  "ohne_ort_mitnehmen": true,
+  "firmen_quelle": "bestand",
+  "abgewaehlt": [],
+  "firmen_domains": [
+   "luis.uni-hannover.de",
+   "torutec.com",
+   "ferchau.com",
+   "kommunity.net",
+   "tecmax.de",
+   "denkit.com",
+   "novacapta.de",
+   "nordwind.team",
+   "fundk.com",
+   "wonderl.ink",
+   "medsolve.de",
+   "itelligencegroup.com",
+   "smarte-ki.de",
+   "itfort.de",
+   "mobaconsulting.de",
+   "pelo-it.com",
+   "blueteam.de",
+   "magrathea.eu",
+   "sybit.com",
+   "operativeklarheit.de",
+   "qimia.io",
+   "appvisory.com",
+   "hpe.com",
+   "success-solutions.de",
+   "his.de",
+   "tetelestai.eu",
+   "bauleiter-guenther.de",
+   "mat3.de",
+   "taifun-software.de",
+   "thcc.de",
+   "coders.win",
+   "avsar-te.de",
+   "sxg-solutions.de",
+   "sencury.com",
+   "jrc-training.com",
+   "digitalisierer24.de",
+   "akkodis.com",
+   "conscia.de",
+   "lifecon.net",
+   "netea.de",
+   "kontextwork.de",
+   "thoemel-consulting.de",
+   "compl3te.com",
+   "graitec.de",
+   "1a-infosysteme.de",
+   "atmina.de",
+   "menio.com",
+   "id-on.de",
+   "versdiagnose.info",
+   "fb-research.de"
+  ],
+  "kunde_datei": "kunden/lena-hartmann-20261103-142411.yaml",
+  "lauf_slug": "lena-hartmann",
+  "lauf_ts": "20261103-142811",
+  "firmen_anzahl": 50
+ },
+ "geaendert": "2026-11-03T14:28:11"
+}

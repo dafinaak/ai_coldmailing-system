@@ -1,0 +1,46 @@
+name: Lena Hartmann
+webseite: https://polepositionautomation.de
+angebot: '- Maßgeschneiderte Automations-Infrastruktur aus einem Guss
+
+  - Integration vorhandener IT-Systeme
+
+  - Hosting und Datensicherheit in Deutschland
+
+  - DSGVO-konforme und ISO 9001 zertifizierte Lösungen
+
+  - Datenspeicherung auf sicheren Servern in Deutschland'
+tonalitaet: ruhig, erklärend, keine Superlative, keine Ausrufezeichen
+absender: oliver.redschlag@poleposition-automation.site
+zielgruppe:
+  titel:
+  - Geschäftsführer
+  - Inhaber
+  region:
+  - Hannover
+  firmengroesse:
+  - alle
+follow_up_tage:
+- 7
+- 14
+test_empfaenger:
+- oliver.redschlag@poleposition-automation.site
+versand_postfach: ''
+tageslimit: 20
+zeit_von: 08:00
+zeit_bis: '19:00'
+wochentage:
+- mo
+- di
+- mi
+- do
+- fr
+signatur: ''
+versand_modus: test
+maps_suche: (Assistent 20261103-142411)
+kontakt_rollen:
+- Geschäftsführer
+- Inhaber
+anbieter_reihenfolge:
+- impressum
+wettbewerber_pruefung: true
+anweisungen: ''

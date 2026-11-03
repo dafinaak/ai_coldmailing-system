@@ -1992,6 +1992,65 @@ të vërteta. Dhe migrimi aplikohet me dorë — skedarët janë idempotentë
 NOTHING`), po një mekanizëm migrimi nuk ekziston në projekt. Te serveri
 atë do t'i duhet.
 
+### Faza 6: gjithçka te Postgres (nga 03.11.2026)
+
+**Vendim i Dafinës, 03.11.2026:** *"postgras duhet me qene baza e vertet
+dhe atje duhet me shku te dhenat"* — dhe *"ki kujdes qe mos me fail
+projekti bone kadal hap pas hapi"*.
+
+Ia thashë rrezikun e Rrugës C (dosjet `laeufe/` mbajnë regjistrin e
+Dropcontact-it dhe rigjykimin — zhvendosja e tyre i ribën nga zero) dhe
+ajo e rikonfirmoi. Pra ndërtohet e tëra.
+
+**Hapat, nga rreziku më i vogël te më i madhi:**
+
+| # | Çka | Gjendja |
+|---|---|---|
+| 1 | CRM-i (`kontakte.db`, 3 rreshta) | **gati, 03.11.2026** |
+| 2 | Historia (`historie.db`, bosh) | pret |
+| 3 | Identiteti (`stamm.db`, 44.825 uid) | pret |
+| 4 | Firmat — zinxhiri shkruan drejt, `master.db` bie | pret |
+| 5 | Dosjet e vrapimeve (463 MB, 5.589 JSON) | pret |
+| 6 | Gjendja e punës (`kunden/`, `entwuerfe/`, users, sperrliste) | pret |
+
+**Hapi 1 — si u bë, se modeli vlen për të gjithë hapat:**
+
+- Skema: `crm.kontakt`, versioni **5** (`deploy/postgres/05-crm.sql`).
+  Kolonat **saktësisht** si te `kontakte.db`, përfshi datat si `text` e
+  jo `timestamptz` — testet kontrollojnë vargun ("2026-07-29T12:00:00"),
+  dhe `timestamptz` do kthente objekt datë e do thyente kontratën.
+  Përputhja para zbukurimit.
+- Zbatimi: `web/crm_speicher_pg.py::KontaktePostgres`, me të njëjtat pesë
+  metoda si `KontakteSpeicher`.
+- **Mbrojtja kryesore: `tests/test_crm_speicher.py` vrapon mbi TË DY
+  ruajtjet.** Pohimet janë të korrikut, të paprekura; vetëm burimi i
+  ruajtjes është i parametrizuar. Nëse Postgres-i sillet ndryshe kudo,
+  bie testi — jo puna. 13 teste, gjashtë mutacione të provuara.
+- Testet e Postgres-it punojnë në **skemë të përkohshme** për çdo test.
+  Arsyeja është konkrete: ato numërojnë rreshtat, pra do duhej t'i
+  fshinin — dhe do fshinin kontakte të vërteta. Me skemë të vetën nuk
+  arrijnë fare te të vërtetat. DDL-ja merret nga `05-crm.sql`, nuk
+  shkruhet dy herë.
+- Ndërrimi: `app.state.crm_speicher` — po ai model si
+  `app.state.instantly_leser`. Prodhimi merr Postgres kur duhet, testet e
+  faqes injektojnë të vetin. Ndërtohet me **vonesë**, që një Postgres i
+  rënë të mos marrë tërë ndërfaqen; bie vetëm CRM-i, me mesazh të qartë.
+  Kjo është pesha e njëjtë si "Zuverlässigkeit zuerst".
+- **Pa rënie të heshtur te `kontakte.db`.** `CrmNichtErreichbar` ndalon
+  me mesazh. Pikërisht rruga e heshtur na hëngri gjashtë herë në tetor.
+- Zhvendosja: `werkzeuge/crm-ne-postgres.py`, me kontroll fushë për
+  fushë; festgeschrieben vetëm pas tij. **`kontakte.db` nuk fshihet** —
+  mbetet origjinali i provuar derisa Postgres-i të dëshmohet. Fshirja është
+  vendim i Dafinës.
+
+**Provuar 03.11.2026:** 3 kontakte te `crm.kontakt`, të gjitha fushat
+përputhen; rruga e prodhimit (pa injektim) kthen `KontaktePostgres` dhe i
+lexon të tria me stufat e fushatat e sakta; faqja vrapon.
+
+**Çka rrjedh për serverin:** pas këtij hapi ndërfaqja kërkon Postgres për
+CRM-in. Te serveri Postgres-i **nuk ekziston** (shih më poshtë), pra duhet
+ngritur para se kodi i rij të shkojë atje.
+
 ### Nisja e dërgimit
 
 Plani i nisjes së dërgimit (baza tash është lista e RE 1.481-she, jo më e

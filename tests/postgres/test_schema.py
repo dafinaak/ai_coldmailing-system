@@ -238,7 +238,7 @@ def test_ohne_firma_bleibt_derselbe_eintrag_einer(admin, tabelle, spalten,
 # wer ein neues Skript in deploy/postgres/ ablegt, muss hier vorbei -
 # sonst faellt der Test, und genau das ist der Zweck. Eine Zahl, die
 # sich selbst berechnet, wuerde jede vergessene Migration mitdecken.
-AKTUELLE_VERSION = 4
+AKTUELLE_VERSION = 5
 
 
 def test_es_gibt_eine_schema_version(admin):

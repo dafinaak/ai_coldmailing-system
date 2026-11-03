@@ -1,0 +1,1063 @@
+[
+ {
+  "name": "Leibniz Universität IT Services",
+  "website": "http://www.luis.uni-hannover.de",
+  "domain": "luis.uni-hannover.de",
+  "address": "Schloßwender Str. 5, 30159 Hannover (Nordstadt)",
+  "categories": [
+   "IT-Dienstleistungen",
+   "Universität"
+  ],
+  "plz": "30159",
+  "telefon": "+495117622883",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "gelbe_seiten",
+   "maps"
+  ],
+  "quelle": "gelbe_seiten+maps"
+ },
+ {
+  "name": "TORUTEC GmbH",
+  "website": "https://torutec.com/it-dienstleister/hannover/",
+  "domain": "torutec.com",
+  "address": "Nikolaistr. 14, 30159 Hannover (Mitte)",
+  "categories": [
+   "IT-Dienstleistungen",
+   "IT-Berater",
+   "Computerservice",
+   "Computersupport und -dienste",
+   "IT-Dienstleister / IT-Systemhaus"
+  ],
+  "plz": "30159",
+  "telefon": "+49511592910",
+  "vorhandene_email": "kontakt@torutec.com",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "gelbe_seiten",
+   "maps",
+   "alte_liste"
+  ],
+  "quelle": "gelbe_seiten+maps+alte_liste",
+  "ort": "Hannover"
+ },
+ {
+  "name": "FERCHAU GmbH",
+  "website": "https://www.ferchau.com/de/de/ueber-uns/niederlassungen/hannover/hannover-contract-571",
+  "domain": "ferchau.com",
+  "address": "Georgsplatz 10, 30159 Hannover",
+  "categories": [
+   "Arbeitsagenturen",
+   "Finanzdienstleistungen",
+   "IT-Dienstleistungen",
+   "Ingenieurbüros",
+   "Jobvermittlung",
+   "Maschinenbau",
+   "Personalvermittlung",
+   "Computersupport und -dienste",
+   "Ingenieur",
+   "Arbeitsvermittlung",
+   "Maschinenbauunternehmen",
+   "Personalvermittler",
+   "Arbeitsamt",
+   "Technischer Berater"
+  ],
+  "plz": "30159",
+  "telefon": "+495113539710",
+  "vorhandene_email": "h-contract@ferchau.com",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "gelbe_seiten",
+   "maps"
+  ],
+  "quelle": "gelbe_seiten",
+  "mitarbeiter": "1-5",
+  "rechtsform": "GmbH",
+  "mitarbeiter_quelle": "MailCom-Firmenadressen2024-25",
+  "ort": "Neuburg an der Donau"
+ },
+ {
+  "name": "kommunity GmbH & Co. KG mac+net solutions, IT-Dienstleistung",
+  "website": "http://www.kommunity.net",
+  "domain": "kommunity.net",
+  "address": "Goseriede 4, 30159 Hannover (Mitte)",
+  "categories": [
+   "Computer und Zubehör",
+   "IT-Dienstleister / IT-Systemhaus",
+   "IT-Berater",
+   "Computersupport und -dienste",
+   "Computerservice",
+   "Computergeschäft",
+   "Datenrettungsdienst",
+   "Web-Hosting-Unternehmen",
+   "WLAN-Hotspot"
+  ],
+  "plz": "30159",
+  "telefon": "+495118072580",
+  "vorhandene_email": "info@kommunity.net",
+  "gf_name_liste": "Tom Müller-Kortkamp",
+  "ausserhalb_region": false,
+  "quellen": [
+   "gelbe_seiten",
+   "alte_liste",
+   "maps"
+  ],
+  "quelle": "gelbe_seiten+alte_liste",
+  "ort": "Hannover"
+ },
+ {
+  "name": "tecmax GmbH",
+  "website": "https://www.tecmax.de/",
+  "domain": "tecmax.de",
+  "address": "Lange Laube 7, 30159 Hannover, Deutschland",
+  "categories": [
+   "IT-Berater"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 51528860",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "mitarbeiter": "1-5",
+  "mitarbeiter_quelle": "MailCom-Firmenadressen2024-25",
+  "ort": "Hannover"
+ },
+ {
+  "name": "Denk IT GmbH",
+  "website": "https://www.denkit.com/",
+  "domain": "denkit.com",
+  "address": "Bahnhofstraße 8, 30159 Hannover, Deutschland",
+  "categories": [
+   "Computersupport und -dienste",
+   "Computersicherheitsdienst",
+   "Computerservice",
+   "IT-Berater",
+   "Informationsservice",
+   "office=it"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 93639449",
+  "vorhandene_email": "info@denkit.com",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps",
+   "overpass"
+  ],
+  "quelle": "maps",
+  "mitarbeiter": "1-5",
+  "rechtsform": "GmbH",
+  "mitarbeiter_quelle": "MailCom-Firmenadressen2024-25",
+  "ort": "München"
+ },
+ {
+  "name": "novaCapta GmbH",
+  "website": "http://www.novacapta.de/",
+  "domain": "novacapta.de",
+  "address": "Heiligerstraße 7, 30159 Hannover, Deutschland",
+  "categories": [
+   "IT-Berater"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 786430",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "ort": "Augsburg"
+ },
+ {
+  "name": "Nordwind IT Solutions GmbH",
+  "website": "https://www.nordwind.team/",
+  "domain": "nordwind.team",
+  "address": "Osterstraße 38, 30159 Hannover, Deutschland",
+  "categories": [
+   "IT-Berater"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 93678636",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "ort": "Hannover"
+ },
+ {
+  "name": "FundK Apple Premium Reseller Hannover",
+  "website": "https://www.fundk.com/",
+  "domain": "fundk.com",
+  "address": "Baringstraße 6, 30159 Hannover, Deutschland",
+  "categories": [
+   "Computergeschäft",
+   "Computerreparaturdienst",
+   "Computersupport und -dienste",
+   "Reparaturladen für Mobiltelefone"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 3684370",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "mitarbeiter": "1-5",
+  "mitarbeiter_quelle": "MailCom-Firmenadressen2024-25",
+  "ort": "Hannover"
+ },
+ {
+  "name": "Layer One GmbH",
+  "website": "https://wonderl.ink/@layerone",
+  "domain": "wonderl.ink",
+  "address": "Warmbüchenstraße 30, 30159 Hannover, Deutschland",
+  "categories": [
+   "Computersupport und -dienste"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 12290323",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps"
+ },
+ {
+  "name": "medsolve - IT Dienstleister Hannover: Beratung & Lösungen für Ärzte, Praxen & MVZ",
+  "website": "https://www.medsolve.de/standorte/hannover",
+  "domain": "medsolve.de",
+  "address": "Bahnhofstraße 8, 30159 Hannover, Deutschland",
+  "categories": [
+   "IT-Berater"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 95733112",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "ort": "München"
+ },
+ {
+  "name": "Itelligence Global Managed Services GmbH",
+  "website": "https://itelligencegroup.com/de/",
+  "domain": "itelligencegroup.com",
+  "address": "Bahnhofstraße 8, 30159 Hannover, Deutschland",
+  "categories": [
+   "IT-Berater"
+  ],
+  "plz": "30159",
+  "telefon": "+49 3591 2150",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "ort": "Hannover"
+ },
+ {
+  "name": "Smart IT Alliance GmbH",
+  "website": "https://www.smarte-ki.de/",
+  "domain": "smarte-ki.de",
+  "address": "Georgstraße 38, 30159 Hannover, Deutschland",
+  "categories": [
+   "Softwareentwickler/-hersteller"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 51512940",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "ort": "Hannover"
+ },
+ {
+  "name": "IT FORT",
+  "website": "http://itfort.de/",
+  "domain": "itfort.de",
+  "address": "Georgstraße 48, 30159 Hannover, Deutschland",
+  "categories": [
+   "Softwareentwickler/-hersteller"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 357356",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "ort": "Hannover"
+ },
+ {
+  "name": "MoBa Consulting UG",
+  "website": "https://www.mobaconsulting.de/",
+  "domain": "mobaconsulting.de",
+  "address": "Georgstraße 38, 30159 Hannover, Deutschland",
+  "categories": [
+   "IT-Berater"
+  ],
+  "plz": "30159",
+  "telefon": "",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "ort": "Hannover"
+ },
+ {
+  "name": "pelo IT GmbH",
+  "website": "https://www.pelo-it.com/",
+  "domain": "pelo-it.com",
+  "address": "Bahnhofstraße 1, 30159 Hannover, Deutschland",
+  "categories": [
+   "IT-Berater"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 84897730",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "ort": "Hannover"
+ },
+ {
+  "name": "Blueteam GmbH - SOC & IT-Sicherheit",
+  "website": "https://www.blueteam.de/",
+  "domain": "blueteam.de",
+  "address": "Georgstraße 36, 30159 Hannover, Deutschland",
+  "categories": [
+   "IT-Berater",
+   "IT-Dienstleister / IT-Systemhaus"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 87456456",
+  "vorhandene_email": "b2b@blueteam.de",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps",
+   "alte_liste"
+  ],
+  "quelle": "maps+alte_liste",
+  "mitarbeiter": "1-5",
+  "rechtsform": "GmbH",
+  "mitarbeiter_quelle": "MailCom-Firmenadressen2024-25",
+  "ort": "Hannover"
+ },
+ {
+  "name": "Magrathea Informatik GmbH",
+  "website": "http://www.magrathea.eu/",
+  "domain": "magrathea.eu",
+  "address": "Goseriede 1-5, 30159 Hannover, Deutschland",
+  "categories": [
+   "Softwareentwickler/-hersteller",
+   "IT-Berater",
+   "Ordnungscoach"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 543880",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "mitarbeiter": "11-50",
+  "rechtsform": "GmbH",
+  "mitarbeiter_quelle": "MailCom-Firmenadressen2024-25",
+  "ort": "Hannover"
+ },
+ {
+  "name": "Sybit GmbH | Experten für Customer Experience mit SAP CX Solutions",
+  "website": "https://www.sybit.com/?utm_source=googlemybusiness&utm_medium=hannover&utm_campaign=profil",
+  "domain": "sybit.com",
+  "address": "Bahnhofstraße 8 Regus Center, 30159 Hannover, Deutschland",
+  "categories": [
+   "IT-Berater",
+   "Softwareentwickler/-hersteller"
+  ],
+  "plz": "30159",
+  "telefon": "+49 7732 95080",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "ort": "Hannover"
+ },
+ {
+  "name": "Smart IT Innovation GmbH",
+  "website": "https://www.operativeklarheit.de/",
+  "domain": "operativeklarheit.de",
+  "address": "Georgstraße 38, 30159 Hannover, Deutschland",
+  "categories": [
+   "Unternehmensberater",
+   "Softwareentwickler/-hersteller"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 51512941",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "ort": "Hannover"
+ },
+ {
+  "name": "Qimia GmbH",
+  "website": "https://qimia.io/",
+  "domain": "qimia.io",
+  "address": "Lavesstraße 80, 30159 Hannover, Deutschland",
+  "categories": [
+   "Softwareentwickler/-hersteller"
+  ],
+  "plz": "30159",
+  "telefon": "",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps"
+ },
+ {
+  "name": "mediaTest digital GmbH",
+  "website": "https://www.appvisory.com/",
+  "domain": "appvisory.com",
+  "address": "Karmarschstraße 16, 30159 Hannover, Deutschland",
+  "categories": [
+   "IT-Berater",
+   "Business-to-Business-Dienst"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 35399422",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "mitarbeiter": "1-5",
+  "rechtsform": "GmbH",
+  "mitarbeiter_quelle": "MailCom-Firmenadressen2024-25",
+  "ort": "Hannover"
+ },
+ {
+  "name": "Hewlett-Packard GmbH",
+  "website": "https://www.hpe.com/de/de/home.html",
+  "domain": "hpe.com",
+  "address": "Leinstraße 31/Floor 5, 30159 Hannover, Deutschland",
+  "categories": [
+   "Geschäftsstelle",
+   "Hersteller von Computerhardware",
+   "Softwareentwickler/-hersteller",
+   "office=it"
+  ],
+  "plz": "30159",
+  "telefon": "+49 800 0007048",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps",
+   "overpass"
+  ],
+  "quelle": "maps",
+  "mitarbeiter": "1-5",
+  "mitarbeiter_quelle": "MailCom-Firmenadressen2024-25",
+  "ort": "Hannover"
+ },
+ {
+  "name": "success-solutions GmbH & Co.KG",
+  "website": "https://www.success-solutions.de/",
+  "domain": "success-solutions.de",
+  "address": "Windmühlenstraße 3, 30159 Hannover, Deutschland",
+  "categories": [
+   "IT-Berater"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 76350690",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "ort": "Hannover"
+ },
+ {
+  "name": "HIS Hochschul-Informations-System eG",
+  "website": "http://www.his.de/",
+  "domain": "his.de",
+  "address": "Goseriede 9, 30159 Hannover, Deutschland",
+  "categories": [
+   "Softwareentwickler/-hersteller",
+   "Hochschule",
+   "office=it"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 12200",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps",
+   "overpass"
+  ],
+  "quelle": "maps+overpass",
+  "mitarbeiter": "1-5",
+  "rechtsform": "e.G.",
+  "mitarbeiter_quelle": "MailCom-Firmenadressen2024-25",
+  "ort": "Hannover"
+ },
+ {
+  "name": "TETELESTAI GmbH",
+  "website": "http://tetelestai.eu/",
+  "domain": "tetelestai.eu",
+  "address": "Georgstraße 38, 30159 Hannover, Deutschland",
+  "categories": [
+   "Computersupport und -dienste"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 8071294",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "ort": "Hannover"
+ },
+ {
+  "name": "H3IT GmbH",
+  "website": "http://bauleiter-guenther.de/",
+  "domain": "bauleiter-guenther.de",
+  "address": "Thielenplatz 3, 30159 Hannover, Deutschland",
+  "categories": [
+   "Softwareentwickler/-hersteller"
+  ],
+  "plz": "30159",
+  "telefon": "+49 4951 369183000",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "ort": "Bad Lauterberg im Harz"
+ },
+ {
+  "name": "MAT3",
+  "website": "https://www.mat3.de/",
+  "domain": "mat3.de",
+  "address": "Prinzenstraße 4, 30159 Hannover, Deutschland",
+  "categories": [
+   "IT-Berater"
+  ],
+  "plz": "30159",
+  "telefon": "",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "ort": "Hannover"
+ },
+ {
+  "name": "TAIFUN Software GmbH",
+  "website": "https://www.taifun-software.de/?utm_source=my-business",
+  "domain": "taifun-software.de",
+  "address": "Joachimstraße 2, 30159 Hannover, Deutschland",
+  "categories": [
+   "Softwareentwickler/-hersteller"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 943880",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "mitarbeiter": "1-5",
+  "rechtsform": "GmbH",
+  "mitarbeiter_quelle": "MailCom-Firmenadressen2024-25",
+  "ort": "Hannover"
+ },
+ {
+  "name": "Thomas Heine",
+  "website": "https://thcc.de/",
+  "domain": "thcc.de",
+  "address": "Nordfelder Reihe 13/Eingang im Hinterhof, 30159 Hannover, Deutschland",
+  "categories": [
+   "IT-Berater"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 16581890",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "ort": "Hannover"
+ },
+ {
+  "name": "coders.win",
+  "website": "https://coders.win/",
+  "domain": "coders.win",
+  "address": "Striehlstraße 10, 30159 Hannover, Deutschland",
+  "categories": [
+   "Softwareentwickler/-hersteller",
+   "E-Commerce-Agentur",
+   "E-Commerce-Dienst",
+   "Informationsservice"
+  ],
+  "plz": "30159",
+  "telefon": "+49 15678 624492",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "ort": "Hannover"
+ },
+ {
+  "name": "Avsar Test Engineering GmbH",
+  "website": "https://www.avsar-te.de/",
+  "domain": "avsar-te.de",
+  "address": "Georgstraße 38, 30159 Hannover, Deutschland",
+  "categories": [
+   "IT-Berater",
+   "Softwareentwickler/-hersteller"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 26021575",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "ort": "Hannover"
+ },
+ {
+  "name": "SXG Design & Solutions",
+  "website": "https://www.sxg-solutions.de/",
+  "domain": "sxg-solutions.de",
+  "address": "Herrenstraße, 30159 Hannover, Deutschland",
+  "categories": [
+   "Webdesigner",
+   "Unternehmensberater"
+  ],
+  "plz": "30159",
+  "telefon": "+49 162 1993879",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "ort": "Hannover"
+ },
+ {
+  "name": "SENCURY AG",
+  "website": "https://www.sencury.com/",
+  "domain": "sencury.com",
+  "address": "Postkamp 6, 30159 Hannover, Deutschland",
+  "categories": [
+   "Softwareentwickler/-hersteller"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 51565438",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "ort": "Hannover"
+ },
+ {
+  "name": "JRC Training",
+  "website": "http://www.jrc-training.com/",
+  "domain": "jrc-training.com",
+  "address": "Walter-Gieseking-Straße 14, 30159 Hannover-Südstadt-Bult, Deutschland",
+  "categories": [
+   "IT-Berater",
+   "Personal Trainer",
+   "Softwareentwickler/-hersteller"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 4751841",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "mitarbeiter": "1-5",
+  "mitarbeiter_quelle": "MailCom-Firmenadressen2024-25"
+ },
+ {
+  "name": "Digitalisierer24®",
+  "website": "https://digitalisierer24.de/",
+  "domain": "digitalisierer24.de",
+  "address": "Georgstraße 38, 30159 Hannover, Deutschland",
+  "categories": [
+   "IT-Berater",
+   "Luftbildfotograf",
+   "Medienunternehmen"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 33098660",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps"
+ },
+ {
+  "name": "Akkodis Hannover",
+  "website": "https://www.akkodis.com/de",
+  "domain": "akkodis.com",
+  "address": "Lange Laube 14, 30159 Hannover, Deutschland",
+  "categories": [
+   "Technischer Berater",
+   "IT-Berater",
+   "office=it"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 33612740",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps",
+   "overpass"
+  ],
+  "quelle": "maps",
+  "mitarbeiter": "1-5",
+  "rechtsform": "GmbH",
+  "mitarbeiter_quelle": "MailCom-Firmenadressen2024-25",
+  "ort": "Wolfsburg"
+ },
+ {
+  "name": "Conscia Deutschland GmbH - Geschäftsstelle Hannover",
+  "website": "https://www.conscia.de/",
+  "domain": "conscia.de",
+  "address": "Herschelstraße 30, 30159 Hannover, Deutschland",
+  "categories": [
+   "IT-Berater"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 7635690",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps"
+ },
+ {
+  "name": "lifecon GmbH, Niederlassung Hannover",
+  "website": "http://www.lifecon.net/",
+  "domain": "lifecon.net",
+  "address": "Herschelstraße 30, 30159 Hannover, Deutschland",
+  "categories": [
+   "IT-Berater"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 47396030",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "mitarbeiter": "6-10",
+  "mitarbeiter_quelle": "MailCom-Firmenadressen2024-25"
+ },
+ {
+  "name": "netea GmbH",
+  "website": "http://www.netea.de/",
+  "domain": "netea.de",
+  "address": "Am Klagesmarkt 10, 30159 Hannover, Deutschland",
+  "categories": [
+   "IT-Berater"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 12356000",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "mitarbeiter": "1-5",
+  "mitarbeiter_quelle": "MailCom-Firmenadressen2024-25"
+ },
+ {
+  "name": "KontextWork",
+  "website": "https://kontextwork.de/",
+  "domain": "kontextwork.de",
+  "address": "Herrenstraße 13, 30159 Hannover, Deutschland",
+  "categories": [
+   "Softwareentwickler/-hersteller",
+   "IT-Berater"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 26091180",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "ort": "Hannover"
+ },
+ {
+  "name": "Thömel Consulting",
+  "website": "http://thoemel-consulting.de/",
+  "domain": "thoemel-consulting.de",
+  "address": "Lavesstraße 12, 30159 Hannover, Deutschland",
+  "categories": [
+   "IT-Berater",
+   "Berater"
+  ],
+  "plz": "30159",
+  "telefon": "+49 176 22684520",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "mitarbeiter": "1-5",
+  "mitarbeiter_quelle": "MailCom-Firmenadressen2024-25"
+ },
+ {
+  "name": "compl3te GmbH Hannover",
+  "website": "https://compl3te.com/",
+  "domain": "compl3te.com",
+  "address": "Dieterichsstraße 6, 30159 Hannover, Deutschland",
+  "categories": [
+   "IT-Berater",
+   "Softwareentwickler/-hersteller"
+  ],
+  "plz": "30159",
+  "telefon": "+49 341 97458330",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "mitarbeiter": "1-5",
+  "rechtsform": "GmbH",
+  "mitarbeiter_quelle": "MailCom-Firmenadressen2024-25"
+ },
+ {
+  "name": "Graitec",
+  "website": "https://www.graitec.de/",
+  "domain": "graitec.de",
+  "address": "Aegidientorpl. 2b, 30159 Hannover, Deutschland",
+  "categories": [
+   "IT-Berater",
+   "Softwareentwickler/-hersteller",
+   "Schulungszentrum",
+   "Software"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 410270",
+  "vorhandene_email": "Robert.Nagy@graitec.com",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps",
+   "gelbe_seiten"
+  ],
+  "quelle": "maps",
+  "mitarbeiter": "1-5",
+  "rechtsform": "GmbH",
+  "mitarbeiter_quelle": "MailCom-Firmenadressen2024-25",
+  "ort": "Essen"
+ },
+ {
+  "name": "1A Infosysteme GmbH",
+  "website": "https://www.1a-infosysteme.de/",
+  "domain": "1a-infosysteme.de",
+  "address": "Lavesstraße 80, 30159 Hannover, Deutschland",
+  "categories": [
+   "IT-Berater"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 4508990",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps"
+ },
+ {
+  "name": "ATMINA Solutions GmbH",
+  "website": "https://atmina.de/",
+  "domain": "atmina.de",
+  "address": "Theaterstraße 8, 30159 Hannover, Deutschland",
+  "categories": [
+   "Softwareentwickler/-hersteller",
+   "office=it"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 31014100",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps",
+   "overpass"
+  ],
+  "quelle": "maps+overpass",
+  "mitarbeiter": "1-5",
+  "rechtsform": "GmbH",
+  "mitarbeiter_quelle": "MailCom-Firmenadressen2024-25",
+  "ort": "Hannover"
+ },
+ {
+  "name": "menio GmbH",
+  "website": "http://www.menio.com/",
+  "domain": "menio.com",
+  "address": "Alexanderstraße 3, 30159 Hannover, Deutschland",
+  "categories": [
+   "Softwareentwickler/-hersteller"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 1658990",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps"
+ },
+ {
+  "name": "ID.on GmbH",
+  "website": "https://www.id-on.de/",
+  "domain": "id-on.de",
+  "address": "Prinzenstraße 6, 30159 Hannover, Deutschland",
+  "categories": [
+   "Softwareentwickler/-hersteller"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 3003450",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps"
+ },
+ {
+  "name": "versdiagnose GmbH",
+  "website": "http://versdiagnose.info/",
+  "domain": "versdiagnose.info",
+  "address": "Prinzenstraße 16, 30159 Hannover, Deutschland",
+  "categories": [
+   "Softwareentwickler/-hersteller"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 35771740",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps",
+  "mitarbeiter": "1-5",
+  "rechtsform": "GmbH",
+  "mitarbeiter_quelle": "MailCom-Firmenadressen2024-25"
+ },
+ {
+  "name": "fb research GmbH",
+  "website": "https://www.fb-research.de/",
+  "domain": "fb-research.de",
+  "address": "Prinzenstraße 16, 30159 Hannover, Deutschland",
+  "categories": [
+   "Softwareentwickler/-hersteller"
+  ],
+  "plz": "30159",
+  "telefon": "+49 511 35771700",
+  "vorhandene_email": "",
+  "gf_name_liste": "",
+  "ausserhalb_region": false,
+  "quellen": [
+   "maps"
+  ],
+  "quelle": "maps"
+ }
+]

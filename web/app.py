@@ -84,6 +84,14 @@ def create_app(daten_dir: Path) -> FastAPI:
     # web.instantly_leser.geteilten_leser ihn beim ersten Bedarf, siehe
     # dort) - Tests setzen app.state.instantly_leser weiterhin selbst
     # (gewinnt in _hole_leser vor allem anderen, unveraendertes Muster).
+    # CRM-Speicher (Phase 6 Schritt 1, 03.11.2026): die Kontakte liegen
+    # jetzt in Postgres (crm.kontakt), nicht mehr in kontakte.db. None
+    # heisst "beim ersten Bedarf aus der Umgebung bauen" - siehe
+    # web.crm_speicher_pg.geteilten_speicher, dort steht auch, warum
+    # nicht schon hier. Tests setzen app.state.crm_speicher selbst und
+    # arbeiten damit weiter gegen SQLite; dasselbe Muster wie beim
+    # instantly_leser darunter.
+    app.state.crm_speicher = None
     app.state.instantly_leser = None
     app.state._instantly_leser_lock = threading.Lock()
     app.state.instantly_antworter = None

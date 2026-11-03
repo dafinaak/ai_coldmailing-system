@@ -27,7 +27,15 @@ def app(daten_dir, monkeypatch):
                "passwort_hash": PWD_CONTEXT.hash("richtig123")}]
     (daten_dir / "users.yaml").write_text(
         yaml.safe_dump(nutzer, allow_unicode=True), encoding="utf-8")
-    return create_app(daten_dir)
+    anwendung = create_app(daten_dir)
+    # Seit dem 03.11.2026 holt die Seite die Kontakte aus Postgres. Diese
+    # Tests pruefen die SEITE, nicht den Speicher - sie setzen darum
+    # ihren eigenen (dasselbe Muster wie app.state.instantly_leser).
+    # Dass Postgres und SQLite sich gleich verhalten, prueft
+    # tests/test_crm_speicher.py gegen beide.
+    anwendung.state.crm_speicher = KontakteSpeicher(
+        daten_dir / "kontakte.db", uhr=lambda: "2026-07-30T09:00:00")
+    return anwendung
 
 
 @pytest.fixture

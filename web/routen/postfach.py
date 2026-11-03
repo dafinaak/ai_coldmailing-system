@@ -173,10 +173,14 @@ def _lade_postfach(request: Request, gewuenscht: str | None = None):
     # (Duplikat-Schutz im Speicher). Fehler hier duerfen das Postfach
     # nicht reissen - das CRM ist Beifang, nicht Zweck dieser Seite.
     try:
-        from web.crm_speicher import KontakteSpeicher
+        # Seit dem 03.11.2026 Postgres (crm.kontakt) statt kontakte.db.
+        # Das try/except darum bleibt: faellt die Datenbank aus, geht das
+        # Postfach weiter und der CRM-Zufluss wird uebersprungen - "das
+        # CRM ist Beifang, nicht Zweck dieser Seite" gilt unveraendert.
+        from web.crm_speicher_pg import geteilten_speicher
         from web.crm_zufluss import antwortende_uebernehmen
         antwortende_uebernehmen(
-            KontakteSpeicher(Path(daten_dir) / "kontakte.db"),
+            geteilten_speicher(request.app),
             konversationen,
             kontakt_info=_kontakt_info_je_email(daten_dir),
             kampagnen_namen={l["campaign_id"]: l["kunde_name"]

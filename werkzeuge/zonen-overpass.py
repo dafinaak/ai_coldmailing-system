@@ -32,7 +32,9 @@ lade_dotenv(PROJEKT / ".env")
 
 from pipeline import zonen  # noqa: E402
 from pipeline.firmen_sammeln import sammeln_bis_ziel  # noqa: E402
-from pipeline.sources.overpass import OverpassQuelle  # noqa: E402
+from pipeline.sources.overpass import OverpassQuelle
+from pipeline.zone_sources import wiederverwendbar  # noqa: E402
+from pipeline.zielgruppen import zielgruppe  # noqa: E402
 
 DIENSTE = ["IT-Dienstleister", "Computer Services", "IT-Service"]
 
@@ -46,22 +48,29 @@ def log(*teile):
 
 
 def main():
-    nummer = None
+    nummer, zg_schluessel = None, "it"
     for arg in sys.argv[1:]:
         if arg.startswith("--zone="):
             nummer = arg.split("=", 1)[1]
+        elif arg.startswith("--zielgruppe="):
+            zg_schluessel = arg.split("=", 1)[1]
     if nummer is None:
         sys.exit(f"Duhet --zone= nga: {', '.join(sorted(zonen.ZONEN))}")
     try:
-        zone = zonen.zone(nummer)
+        zg = zielgruppe(zg_schluessel)
+        zone = zonen.zone(nummer, zg_schluessel)
     except KeyError as gabim:
         sys.exit(str(gabim))
 
-    kodet = zonen.plz_kodes(nummer)
-    ordner = f"zona{nummer}-overpass-{datetime.now():%Y-%m-%d}"
+    kodet = zonen.plz_kodes(nummer, zg_schluessel)
+    # Emri vjen nga grupi, jo nga celesi: me 21.10.2026 celesi jepte
+    # "-unternehmensberater" kurse gjithcka tjeter priste "-ub", dhe
+    # 47 firma te gjetura falas mbeten jashte listes.
+    ordner = zg.lauf_ordner(nummer, "overpass", f"{datetime.now():%Y-%m-%d}")
 
     log("=" * 62)
     log(f"ZONA {nummer} ({zone['stadt']}) - Overpass/OpenStreetMap")
+    log(f"Grupi i synimit: {zg.name} | shenjat: {zg.osm_merkmale}")
     log("=" * 62)
     log(f"Kode postare: {len(kodet)}")
     log("Burimi: VETEM Overpass/OSM. Maps dhe Gelbe Seiten te fikura.")
@@ -70,7 +79,7 @@ def main():
     firmen, bericht = sammeln_bis_ziel(
         "", 25.0, DIENSTE, ZIEL,
         maps=None, gelbe_seiten=None,
-        overpass=OverpassQuelle(),
+        overpass=OverpassQuelle(merkmale=zg.osm_merkmale),
         plz_liste=kodet, daten_dir=str(PROJEKT), log=log)
 
     ziel = PROJEKT / "laeufe/leadquellen" / ordner
@@ -86,6 +95,18 @@ def main():
     log(f"Gabime burimi: {bericht.get('quellen_fehler')}")
     log(f"U ruajt te: {ziel}")
     log("=" * 62)
+
+    # Overpass kthen 500/504 me ZERO firma pa u ankuar: deri me 09.10.2026
+    # dalja ishte 0, zinxhiri vazhdonte, dhe zona mbetej me nje burim ne
+    # vend te dyve. Zonat 72 dhe 85 hyne ashtu te listat 70-79 e 80-89 me
+    # 08.10 dhe nuk i vuri re asnje. Rimarrja nuk kushton: vrapimi i
+    # paguar i Maps-it ruhet dhe merret serish.
+    if not wiederverwendbar(ziel):
+        sys.exit(
+            f"NDALIM: Overpass deshtoi te zona {nummer} "
+            f"({bericht.get('quellen_fehler')}). Mbledhja eshte gjysmake, "
+            f"pra nuk vazhdohet. Provo prape - vrapimi i paguar i Maps-it "
+            f"ruhet, rimarrja eshte falas.")
 
 
 if __name__ == "__main__":

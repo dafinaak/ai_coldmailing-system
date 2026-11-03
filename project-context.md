@@ -22,6 +22,872 @@ vërtetë.
 
 ## Gjendja tash
 
+- **21.10.2026 — PROFIL I TRETE NE MBLEDHJE: Unternehmensberater.**
+  Dafina: "okej a munesh edhe qet termin veqmas me e scrape
+  'Unternehmensberater'" - "beje njesoj si me terminin e dyte". Nje fjale
+  e vetme kerkimi, pra 0,20 $ per zone ne vend te 2,4 $.
+  - Niset me 09:46, 113 zona (Mynihu u bere me pare si prove), radha nga
+    qyteti me i madh. Lista e gatshme: `Beratung-Liste-Emails-Zonat-*`.
+  - Dosjet e veta: `zona<NR>-ub-*`. Profili rri te
+    `pipeline/zielgruppen.py` si "unternehmensberater".
+  - Kontrolli i automatizimit vlen edhe ketu, dhe firmat IT hiqen ne fund
+    me `werkzeuge/it-firmat-jashte.py --zielgruppe=unternehmensberater
+    --hiq` - levizen te fleta "IT - hequr", nuk fshihen.
+  - Hapi pas mbledhjes: Dropcontact (**paguhet, pret fjalen e Dafines**),
+    pastaj listat per zone, dhjeteshet, heqja e firmave IT.
+
+- **21.10.2026 — DY PROFILE TE PLOTA, 30 deri 89.**
+  - **IT-Dienstleister: 1.244 kontakte** ne gjashte lista
+    (`IT-Liste-Emails-Zonat-*-20261021-0907.xlsx`), 114 zona.
+  - **Konsulente procesi: 232 kontakte** ne gjashte lista
+    (`Prozess-Liste-Emails-Zonat-*`), 114 zona.
+  - **Zero dublikata** brenda secilit profil DHE mes te dyve.
+  - Baza: 42.122 firma, 3.202 vendimmarres, 1.392 gati per fushate.
+  - Apify: 156,72 $ nga 199 kete cikel. Dropcontact: 850 kredite.
+
+### Hannoveri u shtua si zone (21.10.2026)
+
+Rajoni 30-31 ishte mbledhur ne vere me procesin e vjeter (dosja
+`plr-30-31`) po **nuk ishte ndertuar kurre si zone** - pra 530.000 banore
+mbeten jashte listave te te dy profileve. Zona "30" tash mbulon Hannover,
+Garbsen dhe Langenhagen me 35 kode dergese, rreth 15,4 km.
+
+Nuk u desh OSM-ja: koordinatat atje jane te shendosha (57 pika te
+ndryshme per 62 kode), ndryshe nga Limburgu ku shtate kode uleshin ne nje
+pike. Kodet e institucioneve (Agentur fuer Arbeit, Rentenversicherung,
+Medizinische Hochschule) mbeten jashte - kode kutish postare, si 71029.
+
+Solli **95 firma IT dhe 19 konsulente per 2,75 $** - sa gjashte qytete te
+mesme bashke.
+
+### Porta e dublikatave e kapi gabimin e 17 gushtit (21.10.2026)
+
+Pas shtimit te Hannoverit, dy persona dilnin te dy lista: **SPIRIT/21**
+(zona 30 dhe 40) dhe **unique projects** (zona 30 dhe 47) - e njejta firme
+me dy zyra. Listat 40-49 ishin ndertuar me 16.10, kur zona 30 nuk
+ekzistonte, pra porta nuk kishte cka te shihte.
+
+Rindertimi i te gjitha listave te IT-se i hoqi: rregulli "zona me e vogel
+e mban personin" vendosi per Hannoverin, dhe 40-49 ra nga 306 ne 304.
+**Mesimi: kur shtohet nje zone me numer te ulet, TE GJITHA listat e atij
+profili duhen rinderuar**, jo vetem dhjeteshja e saj.
+
+### Data te emri i dosjeve - burim i perseritur gabimesh
+
+Kater here kete jave konfigurimi tregonte nje date dhe mbledhja ishte bere
+diten tjeter: 40 zona IT (16.10), 105 zona konsulentesh (20.10), dhe
+Hannoveri vete (21.10). Cdo here porta `fehlende_quellen` e ndaloi punen
+te zona e pare - pra nuk doli asnje liste gjysmake - po ndreqja me dore
+perseritet.
+
+**U ndreq me 21.10.2026.** `pipeline/lauf_ordner.py::aufloesen()` e
+zgjidh emrin sipas modelit: po mungon dosja e shkruar, kerkohet po ai
+trung me ndonje date tjeter dhe merret me e reja. Lidhur te
+`zona32-itliste-final.py` e te `zona32-dropcontact.py`.
+
+Porta mbeti: kur nuk gjendet asnje perputhje, emri i konfiguruar rri
+ashtu, qe `fehlende_quellen` te ankohet me ze - funksioni nuk guxon te
+hamendesoje ne heshtje. Trungu kerkohet bashke me kerkesen qe mbetja te
+jete VETEM nje date; pa ate, `zona45-ub-*` do te merrte edhe
+`zona45-ub-overpass-...`, pra dosja e OSM-se do te lexohej si e Maps-it.
+E ruajne 8 teste te `tests/test_lauf_ordner_datum.py` (kater mutacione
+te provuara).
+
+- **15.10.2026 — GRUP I DYTË SYNIMI: konsulentët e procesit, 39 kontakte.**
+  Dafina: "ky eshte jo IT, AMA TNJEJTIN SEN duhesh me bo me i scrap si ne
+  listat tjera". Lista e saj me 21 fjalë (Prozessberater, REFA ...) për
+  rajonin 30-39. Dalja: `Prozess-Liste-Emails-Zonat-30-39-20261015-1242.xlsx`,
+  **39 kontakte** nga të 8 zonat (32: 5, 33: 9, 34: 9, 35: 4, 36: 2, 37: 5,
+  38: 4, 39: 1). **Zero firma IT** te lista.
+  - Kostoja: **14,4 $ Apify** dhe **42 kredite Dropcontact** (1.207 mbeten).
+    Kufiri u kthye te 19 $. Çmimi doli 2,4 $ për zonë, jo 6,93 $ sa ishte
+    tavani teorik — konsulentët e procesit janë më të rrallë se firmat IT.
+  - **2.035 firma të mbledhura → 70 kaluan profilin → 47 mbetën pas
+    automatizimit → 39 me email.**
+  - Zonat 30 e 31 **nuk hynë**: nuk janë ndërtuar kurrë si zona, dhe tabela
+    e koordinatave i ka kodet e tyre të shpërndara deri 500 km (emra të
+    njëjtë qytetesh). Duan matje me OSM si zonat 70-79.
+
+### Excel-i i zones i perzien te tre profilet - PUNE E HAPUR (21.10.2026)
+
+`werkzeuge/zona32-export.py` i merr dosjet me modelin `zona<NR>-*`, pa
+pyetur per grupin. Te zona 8 (Mynih) ai model kap gjashte dosje nga tre
+profile: **1.581 firma ne nje skedar te vetem**, IT-firma brenda listes
+se konsulentit dhe anasjelltas.
+
+I padëmshëm per dergimin: Dropcontact-i i lexon dosjet nga tabela e vet
+(`laeufe` per grup), dhe lista perfundimtare nga
+`ZIELGRUPPE.lauf_glob(...)`. Pra as para nuk humben, as email i gabuar
+nuk del. Vetem kush e hap ate Excel te ndermjetem sheh perzierje.
+
+Rregulli i ndarjes eshte ndertuar dhe provuar -
+`pipeline/lauf_ordner.py::quell_ordner()`, 9 teste te
+`tests/test_lauf_ordner_zielgruppe.py`. Dosjet e IT-se nuk kane shenje
+te vete (quhen sipas qytetit), prandaj rregulli thote: i IT-se eshte cka
+i takon zones dhe NUK fillon me shenjen e nje grupi tjeter.
+
+**Pse nuk u lidh menjehere:** hapi 4 i zinxhirit e thërret eksportin pa
+`--zielgruppe`, pra lidhja kerkon edhe ndryshimin e
+`werkzeuge/zonen-komplett.sh` - dhe ai skript po vrapon mbi 113 zona.
+Bash-i i lexon skriptet pjese-pjese; ndryshimi i njerit qe vrapon e
+prish. Lidhja behet pasi mbledhja te mbaroje.
+
+### Kontrolli i dublikatave mes profileve (21.10.2026)
+
+`listen-pruefung.py` i kontrollon dublikatat vetem brenda njeri profili.
+Mes profileve nuk kontrollonte asnje vegel - dhe po dergohen te tre, i
+njejti njeri mund te marre dy a tri email nga e njejta firme jone: gabimi
+i 17.08.2026, tash mes profileve.
+
+Kontrolli rri te `werkzeuge/dublikata-mes-profileve.py`: i lexon
+vetem fletat
+"Versandfertig" te dhjetesheve dhe krahason email-in dhe çiftin
+njeri+firme. Me 21.10.2026: IT 1.244, Prozess 232, **zero perplasje**.
+
+### Si u ndërtua grupi i dytë (15.10.2026)
+
+Zinxhiri ishte i lidhur për një grup synimi të vetëm në tri vende. Tash
+grupi është ndryshues, dhe **IT-ja është parazgjedhja kudo** — çdo thirrje
+e vjetër punon saktësisht si më parë.
+
+- `pipeline/zielgruppen.py` (e re): fjalët e kërkimit, prompti i gjykimit,
+  shenjat e OSM-së (`office=it` kundrejt `office=consulting`), emri i
+  listave dhe pjesa e emrit të dosjes. IT-ja i **lexon** fjalët dhe
+  promptin aty ku ishin — një kopje e dytë do të ndahej me kohë.
+- `pipeline/zonen.py`: `ZONEN_PROZESS` ripërdor rrathët dhe listat e
+  kodeve të zonave 32-39, vetëm dosja e vrapimit është e vetja.
+- `pipeline/zone_lists.py`: emri i listave tash në **një vend të vetëm**
+  (`zone_list_muster`, `zone_list_glob`, `dekaden_glob`). Më parë ishte i
+  shkruar brenda shtatë dosjeve — pikërisht ashtu u ndanë tri portat më
+  09.10.
+- `pipeline/it_erkennung.py` (e re): njeh firmat IT që i shpëtojnë
+  gjykimit. "IT" vetëm me shkronja të mëdha, se si rrokje rri te
+  Qualität, Sicherheit, Mitarbeiter — fjalë të vetë profilit tonë.
+  Kategoria e Google-it nuk vendos vetë, sipas rregullit të 03.09.
+
+### Dy dështime të kapura brenda ditës
+
+1. **Listat dolën të zbrazëta, pa u ankuar asgjë.** Modeli i dosjes
+   `zona33-dropcontact-*` nuk mbante grupin, pra vegla lexoi dosjen e
+   IT-së nga shtatori, i hodhi firmat e saj si "jashtë zonës" dhe shkroi
+   tetë skedarë me zero rreshta — edhe pse Dropcontact-i kishte gjetur 39
+   email. Tash modeli e mban grupin (`Zielgruppe.lauf_glob`), dhe **një
+   listë e zbrazët është ndalje me zë**, jo skedar i heshtur.
+2. **Overpass-i dështoi te zonat 32 dhe 35** me 500; porta e 09.10 i
+   ndaloi të dyja në vend që të nxirrte zona gjysmake. U rimorën falas,
+   se vrapimi i paguar i Maps-it ruhet.
+
+### Vendime të Dafinës (15.10.2026)
+
+- Kontrolli i automatizimit **vlen edhe për konsulentët e procesit**:
+  kush ofron automatizim mbetet jashtë. Çmimi: te zona 33 hoqi 9 nga 22,
+  dhe prej tyre vetëm 2 ishin vërtet konkurrentë — 4 ishin konsulentë të
+  vërtetë të hedhur si "të pasigurt". Mbetet i hapur nëse "i pasigurt"
+  duhet të hyjë brenda e ta shikojë njeriu.
+- Firmat IT dalin jashtë te lista përfundimtare.
+
+- **09.10.2026 — QYTETET E MESME: 25 zona të bëra, 1.109 kontakte gjithsej.**
+  Dafina: "vazhdo me qytetet e mesme njehere lej fshatrat", pastaj "Të 25
+  qytetet tash". Gjashtë lista, një për dhjeteshe, me vulën `20261009-1401`:
+  40-49 **280** (ishin 257), 50-59 **174** (113), 60-69 **166** (135), 70-79
+  **145** (145), 80-89 **96** (76), 30-39 248 e paprekur. **1.109 kontakte,
+  1.109 email të ndryshme, zero dublikata.** Baza: 25.123 firma, 2.477
+  vendimmarrës, 1.126 gati për fushatë.
+  - **Kostoja: 18,99 $ Apify dhe 132 kredite Dropcontact** (1.249 mbeten).
+    Kufiri i Apify-t u kthye te 19 $ pas punës, si e ka rregulli. Parashikimi
+    i parë 57 $ ishte i mbivlerësuar: çmimi varet nga numri i vendeve që
+    kthen Maps-i, jo nga sipërfaqja — rreth 0,9 $ për qytet.
+  - Nga 4.684 kodet e pakërkuara të 40000-89999, vendet me >= 4 kode ishin
+    69. Prej tyre **27 grupe kutish postare** (HUK-Coburg, BARMER, zyra
+    tatimore) dhe **14 brenda rrathëve të vrapuar** — mbeten 25 qytete, 116
+    kode. Fshatrat mbeten jashtë me fjalën e Dafinës.
+  - **Rrathët u matën me zonat postare të OSM-së, jo me tabelën e
+    koordinatave:** 37 kode ulen në një pikë të vetme (7 të Limburgut, 6 të
+    Taunussteinit). Limburgu dilte 3 km, është 8,5 km.
+
+### Gjashtë dështime në heshtje, të gjitha të ndrequra me test (09.10.2026)
+
+Të gjitha kishin të njëjtën formë: hapi dështonte, puna vazhdonte, dhe
+rezultati dukej i plotë. Kjo ishte dita e gjashtë e kësaj forme në tri javë.
+
+1. **Emrat e zonave dy-tri shifrorë** (`pipeline/zone_lists.py`): regex-i
+   pranonte 1-2 shifra dhe dhjeteshja krahasohej me `int(zona)`, pra 23 nga
+   25 zonat e re do të binin jashtë listës së bashkuar — si Mynihu më 08.10.
+2. **Emri i zonës nga dy shkronjat e fundit** (`werkzeuge/listen-pruefung.py`):
+   "Zona585" lexohej "85", "Zona8" lexohej "a8".
+3. **Porta e dublikatave krahasonte dy shifra** (`zona32-itliste-final.py`):
+   për Hamm ("590") edhe rreshtat e vet dilnin zonë më e vogël, pra
+   kontaktet e Hamm-it fshiheshin nga lista e Hamm-it; dhe Arnsbergu (597xx)
+   nuk numërohej më i vogël, pra një person në dy qytete merrte dy email.
+   Tash zona e rreshtit nxirret me emrin më të gjatë që i rri në fillim.
+4. **Overpass 500/504 me zero firma** (`werkzeuge/zonen-overpass.py`,
+   `zonen-komplett.sh`, `pipeline/zone_sources.wiederverwendbar`): dosja e
+   prishur kapërcehej si "u be tashme". Zonat 72 dhe 85 hynë gjysmake te
+   listat 70-79 e 80-89 më 08.10. Tash vegla del me gabim dhe zinxhiri e
+   rimbledh. Te rimarrja zona 72 dha 16 firma të re.
+5. **Apify 502 te nisja** (`werkzeuge/zonen-maps.py`): nuk rimerrej fare.
+   Tash rimerret deri kater herë, dhe **para çdo rimarrjeje pyetet a u krijua
+   vrapimi** — se përndryshe një POST i përsëritur nis vrapim të dytë dhe i
+   njëjti qytet paguhet dy herë.
+6. **Dropcontact 5xx te marrja e batch-it** (`pipeline/sources/dropcontact.py`):
+   batch-i është paguar në atë moment, dhe një 502 e hidhte rezultatin.
+   Zonat 590 e 634 e humbën kështu. Tash 5xx e 429 rimerren. Dorëzimi
+   mbetet qëllimisht pa rimarrje: një POST i përsëritur mund të krijonte
+   batch të dytë dhe ta paguante dy herë, dhe Dropcontact-i nuk ka rrugë
+   për t'i gjetur kërkesat e pakryera.
+
+**Plus dy porta të re nga gabimet e kësaj dite:**
+
+- **Argumenti i zonës pa `--zone=`** (`tests/test_zone_argument.py`): të dy
+  veglat e lexojnë zonën vetëm nga `--zone=NN` dhe rrinin te "32". Vegla e
+  hapave ia dha numrin si argument i zhveshur, pra 25 vrapime u bënë për
+  Herfordin dhe **21 kredite shkuan dëm**. Tash argumenti i zhveshur ndalet.
+  Lista e zonës 32 u rindërtua e plotë (48), pra zero kontakte të humbura.
+- **Dosja e burimit që mungon** (`pipeline/zone_sources.fehlende_quellen`):
+  emrat e dosjeve rrijnë të shkruar te veglat; ndreqja e OSM-së i krijoi nën
+  datën e re dhe zonat 72, 83, 85, 86 tregonin dosje të vdekura. Të katër
+  listat u ndërtuan pa OSM-në, pa u ankuar asgjë (zona 86 humbi 46 firma).
+  Tash mungesa ndal veglën.
+
+- **09.10.2026 — QYTETET E MESME: 25 zona të përgatitura, hala të papaguara.**
+  Dafina: "vazhdo me qytetet e mesme njehere lej fshatrat". Nga 4.684 kodet e
+  pakërkuara të 40000-89999 u shikuan vendet me >= 4 kode: 69 sosh. Prej tyre
+  **27 ishin grupe kutish postare** (HUK-Coburg, BARMER, zyra tatimore,
+  gjykata) dhe **14 rrijnë brenda rrathëve që i kemi vrapuar** (Oberhausen,
+  Mülheim, Herne, Witten, Bottrop, Moers ...). Mbeten **25 qytete të vërteta,
+  116 kode**.
+  - Konfigurimi është i shkruar te `pipeline/zonen.py`,
+    `werkzeuge/zona32-dropcontact.py` dhe `werkzeuge/zona32-itliste-final.py`,
+    me 25 lista kodesh te `laeufe/leadquellen/plz-liste-qytete-mesme-zona*.txt`.
+    **Asnjë vrapim nuk është nisur** — pritet fjala e Dafinës për paranë.
+  - **Rrathët u matën me zonat postare të OSM-së, jo me tabelën e
+    koordinatave.** 37 nga kodet ulen në një pikë të vetme (shtatë kode të
+    Limburgut në të njëjtën pikë, gjashtë të Taunussteinit). Me tabelën
+    Limburgu dilte rreth 3 km; me OSM-in është 8,5 km. Pra parashikimi i parë
+    3.079 km² (~15 $) ishte i rrejshëm; i vërteti është **9.597 km²**.
+  - **Çmimi nxjerrur nga historia tonë, jo me hamendje:** cikli 2 okt – 9 okt
+    shpenzoi 47,92 $ për 8.005 km² kërkuar → **5,99 $ për 1.000 km²**. Pra
+    25 qytetet ~**57 $**; 15 më të mëdhenjtë ~38 $; 10 më të mëdhenjtë ~26 $.
+  - Ndarja në rrathë të vegjël **e bën më keq** këtu (11.349 km² kundrejt
+    9.597) — kodet vetë janë zona të mëdha fshatare, pra rrathët e vegjël
+    mbivendosen. Një rreth për qytet.
+  - **Tri porta u ndreqën para vrapimit**, se emrat e rinj të zonave kanë dy-tri
+    shifra (Hagen "58", Lüdenscheid "585", Iserlohn "586", Arnsberg "59",
+    Hamm "590"):
+    1. `pipeline/zone_lists.py` — regex-i pranonte 1-2 shifra dhe dhjeteshja
+       krahasohej me `int(zona)`; lista e një zone tri-shifrore binte jashtë
+       listës së bashkuar, njësoj si Mynihu më 08.10.
+    2. `werkzeuge/listen-pruefung.py` — emri i zonës nxirrej me dy shkronjat
+       e fundit: "Zona585" lexohej "85" dhe çdo kod i saj dilte "jashtë zonës";
+       "Zona8" lexohej "a8".
+    3. `werkzeuge/zona32-itliste-final.py` — porta e dublikatave krahasonte
+       vetëm dy shifrat e para të kodit. Për Hamm ("590") edhe rreshtat e vet
+       ("59" < "590") dilnin zonë më e vogël, pra kontaktet e Hamm-it do të
+       fshiheshin nga lista e Hamm-it; dhe Arnsbergu (597xx) nuk numërohej si
+       zonë më e vogël, pra një person në dy qytetet do t'i merrte dy email.
+  - Kontrolluar: **zero** nga 116 kodet rri tashmë në një zonë të vjetër (pa
+    pagesë të dyfishtë), dhe të 116 bien plotësisht brenda rrethit të vet.
+
+- **09.10.2026 — RAJONI 80-86 (Bavaria): 76 kontakte, 4 zona.**
+  `IT-Liste-Emails-Zonat-80-89-20261009-0941.xlsx`. **Gjithsej tash 974
+  kontakte në gjashtë dosje**, 974 email të ndryshëm, zero dublikata.
+  - **I tërë rajoni ka vetëm katër qytete me >= 4 kode:** München (82),
+    Augsburg (15), Ingolstadt (5), Rosenheim (4). Dhjetëshet **82 dhe 84
+    s'kanë asnjë** - fshatra. Prandaj dolën 4 zona, jo 10.
+  - **Mynihu është zona "8", jo "80".** Kodet e tij shtrihen nëpër 80xxx,
+    81xxx dhe 85xxx; emri i zonës duhet të jetë fillimi i çdo kodi.
+    Dha **55 kontakte nga 78 të pyetur (71%)** - zona më e pasur e tërë
+    projektit, me 84 vendimmarrës.
+  - Augsburg 15, Rosenheim 6, Ingolstadt **0** (2 persona, asnjë email).
+  - Baza: **22.810 firma, 2.244 vendimmarrës, 994 kampagnenfähig.**
+  - **Apify: cikli mbylli me 47,92 $** (kufiri 19 → 46 → 48 me fjalën e
+    Dafinës, pastaj prapë 19 $). Kreditet: **1.402** - blerja e 1.500-ve
+    kishte hyrë; leximi i 08.10 ishte thjesht para saj.
+- **09.10.2026 — Tri gabime të miat në një ditë, të tria rreth kufijve.**
+  - **Kufijtë e ngushtë e prenë Augsburg-un dy herë** (1,20 dhe 1,50 $).
+    Një vrapim i prerë shënohet i paplotë dhe duhet bërë prapë, pra
+    paguhet dy herë. Herën e tretë nuk pagova: dy dataset-et e paguara
+    kishin **419 vende në 14 nga 15 kodet**, mbulim i mirë, dhe zinxhirin
+    e vazhdova mbi to. Kushtoi 2,7 $ kot. **Mësimi, i shkruar edhe te
+    komentet e `pipeline/zonen.py`: kufiri i ngushtë nuk kursen asgjë.**
+  - **Mbledhësi i dhjetëshes e humbi Mynihun në heshtje.** `newest_per_zone()`
+    kërkonte emra zonash dyshifrorë, dhe `80 <= int("8") <= 89` është
+    false - pra dosja 80-89 doli me **21 kontakte në vend të 76**, pa u
+    ankuar. U ndreq: një emër zone është prefiks kodesh, dhe njëshifrori
+    mbulon tërë dhjetëshen. E ruan
+    `tests/test_zone_lists.py::test_einstellige_zone_gehoert_in_ihre_dekade`.
+  - Të dyja janë e njëjta rrënjë: **diçka dështon pa u ankuar.** Është e
+    treta javë radhazi (OSM-ja me 504, kontrolli me 0 rreshta, tash ky).
+- **08.10.2026 — RAJONI 70-79 (Baden-Württemberg): 145 kontakte, 10 zona.**
+  `IT-Liste-Emails-Zonat-70-79-20261008-1128.xlsx`. **Gjithsej tash 898
+  kontakte në pesë dosje** (30-39: 248, 40-49: 257, 50-59: 113, 60-69: 135,
+  70-79: 145), **898 email të ndryshëm — asnjë dublikatë**.
+  - **NUK është porosi e Oliverit.** Lista e tij mbaron te 69. Këtë e
+    kërkoi Dafina më 08.10. Kodet dolën nga `daten/plz-liste-70-79.csv`,
+    nxjerrë nga tabela gjermane e kodeve — pra çdo kod ekziston vërtet.
+  - **Rregull i ri për qytetet:** rrethi mbulon vetëm kodet brenda **10 km**
+    nga qendra. Tabela i quan "Karlsruhe" edhe qyteza si Bruchsal-i, 17,9 km
+    larg; pa këtë rregull rrethi do të ishte 20 km dhe do të paguante
+    1.266 km² në vend të 295. Kodet e lëna jashtë janë shënuar te çdo listë.
+  - **42 kode u matën me OSM para se të caktohej ndonjë rreth.** 15 koordinata
+    ishin të ngjeshura te qendra e qytetit dhe u ndreqën; 25 dolën kuti
+    postare pa zonë; dhe **2 përputheshin me kode të huaja** — 76110 ra
+    584 km larg (Francë), 79093 plot 9.380 km (Meksikë). Ato dy i lashë
+    jashtë; pa kontroll do të kishin prishur rrathët e Karlsruhe-s e
+    Freiburg-ut.
+  - **Kodet e kutive postare u lanë jashtë listave** (ndryshe nga 40-69, ku
+    i kishte porositur Oliveri). Arsyeja: s'kanë zonë në hartë, pra Maps
+    s'i kthen dot, dhe koordinatat e tyre janë të pasakta — testi e kapi
+    te 71029 (zyrë tatimore) që binte 13,4 km jashtë rrethit.
+  - **Rendimenti është më i ulët se te 40-69.** Karlsruhe: 620 firma → 38
+    brenda profilit (6%), kurse Këlni jepte 11%. Heilbronn: 235 firma → 8
+    me person → **5 kontakte**. Duket se rajoni ka shumë firma softueri e
+    inxhinierie (Bosch, SAP e rrethina), të cilat rregulli ynë i nxjerr
+    jashtë — ne duam mirëmbajtës IT, jo prodhues.
+  - Kontakte për zonë: Karlsruhe 22, Freiburg 19, Stuttgart 18, Offenburg
+    18, Göppingen/Aalen 17, Ludwigsburg/Böblingen 17, Tübingen 12,
+    Konstanz 11, Pforzheim 6, Heilbronn 5.
+  - Baza: **21.852 firma, 2.094 vendimmarrës, 917 kampagnenfähig.**
+  - **Apify: cikli mbylli me 39,60 $** (kufiri u ngrit 19 → 44 $ me fjalën
+    e Dafinës, pastaj u kthye në 19 $). Rajoni kushtoi ~13,8 $, pra rreth
+    20,6 $ shtesë mbi abonimin për tërë ciklin. Kreditet: **58** — mezi
+    mjaftuan; 80-86 nuk niset dot pa rimbushje.
+- **07.10.2026 — TË 20 ZONAT E POROSITURA JANË KRYER. 753 kontakte në
+  katër dosje, një për çdo dhjetëshe.**
+
+| dosja | zonat | kontakte |
+|---|---|---|
+| `IT-Liste-Emails-Zonat-30-39-20261007-1108.xlsx` | 32–39 | 248 |
+| `IT-Liste-Emails-Zonat-40-49-20260930-1511.xlsx` | 40–49 | 257 |
+| `IT-Liste-Emails-Zonat-50-59-20261007-1053.xlsx` | 50–55 | 113 |
+| `IT-Liste-Emails-Zonat-60-69-20261007-1456.xlsx` | 60–69 | 135 |
+
+  Dafina kërkoi **vetëm një dosje për dhjetëshe**; listat zonë-për-zonë
+  u fshinë (81 skedarë, shumica në git, pra të rikthyeshme).
+  **Kujdes: kjo fshirje prishi dy porta sigurie** — shih dy shënimet e
+  mëposhtme. Të dyja u ndreqën, po mësimi mbetet: këto dy vegla lexonin
+  listat zonë-për-zonë, dhe pa to **kalonin në heshtje**.
+  - **Dhjetëshja 60–69, tetë zona, 135 kontakte.** Frankfurt 39→35,
+    Mannheim 30→29, Saarbrücken 18, Wiesbaden 22→21, Darmstadt 14,
+    Ludwigshafen/Kaiserslautern 8→7, Heidelberg 7→6, Offenbach 5.
+    Apify 12,9 $, AI 2,6 $. Cikli mbylli me **25,84 $** (19 abonimi +
+    6,84 shtesë, me fjalën e Dafinës; kufiri u kthye në 19 $).
+  - **Zona 65 dhe 67 morën nga dy rrathë**, se qytetet e tyre janë larg:
+    65 → 1.521 km² me një rreth kundrejt **325** me dy; 67 → **4.072**
+    kundrejt **187** (qytetet 48 km larg). Pa këtë do të ishin paguar
+    gati 5.000 km² hartë boshe.
+  - **Tabela e koordinatave ishte seriozisht e gabuar te Saarbrücken e
+    Mannheim.** Tetë kode të 66-ës dhe katër të 68-ës rrinin te një pikë
+    e vetme, 0,5 dhe 1,9 km nga qendra; me OSM dolën deri **9,0** dhe
+    **9,5 km**. Me rrezet e vjetra **pesë kode nuk do të kërkoheshin
+    fare**. U ndreqën 12 koordinata dhe u shtuan 2 që mungonin (60312,
+    60315); rrezet u bënë 10,8 dhe 9,7 km.
+  - **Offenbach-u u shpëtua nga një 502 i Apify-t.** Vegla jonë u rrëzua
+    ndërsa pyeste për gjendjen e vrapimit; vrapimi vetë vazhdoi dhe
+    mbaroi me 301 vende (0,90 $). U mor dataset-i i tij në vend që të
+    rinisej — pa pagesë të dytë. **E metë e mbetur:** funksioni
+    `mit_wiederholung()` te `werkzeuge/zonen-maps.py` nuk e riprovon
+    502-shin, edhe pse quhet "me riprovë". Duhet ndrequr.
+  - **OSM dështoi në heshtje dy herë** (zonat 51 e 63, gabim 504): ktheu
+    0 firma dhe zinxhiri vazhdoi pa u ankuar. Riprovat dhanë 18 dhe 1
+    firmë. Rregulli: kur raporti thotë `overpass found 0`, kontrollo
+    regjistrin për 504 dhe provoje prapë — është falas.
+- **07.10.2026 — Fshirja e listave zonë-për-zonë i la dy porta të verbra.**
+  - **Kontrolli i listave** (`werkzeuge/listen-pruefung.py`) lexonte
+    vetëm `...ZonaNN-FERTIG-*.xlsx`. Pas fshirjes raportoi "0 gjetje në
+    0 rreshta" — porta e cilësisë tha "në rregull" pa kontrolluar asgjë.
+    Tash lexon edhe dosjet e dhjetësheve, dhe **një vrapim pa asnjë
+    listë është gabim, jo gjelbërim i heshtur**.
+    E ruan `tests/test_listen_pruefung_quellen.py` (6 teste).
+  - **Rregulli "një njeri, një email" mes zonave** te
+    `werkzeuge/zona32-itliste-final.py` lexonte po ato skedarë. Pa ta,
+    dhjetëshja 60–69 doli me **nëntë njerëz që rrinin tashmë** te 30–39
+    ose 40–49 (IT-HAUS, Ratiodata, Concat, Medialine, H&G, C.B.C.,
+    Compose IT, KPC, implement-IT). Ata do të kishin marrë të njëjtën
+    ofertë dy herë — gabimi i 17.08.2026. U nxor te
+    `kontakte_kleinerer_zonen()`, që lexon të dyja format; te dosja e
+    dhjetëshes vendos **kodi postar i rreshtit**, jo emri i skedarit,
+    që një zonë të mos i fshijë rreshtat e vet.
+    E ruan `tests/test_itliste_zonen_dublikate.py` (4 teste).
+- **07.10.2026 — DHJETËSHJA 50–59 E PLOTË: 113 kontakte në një dosje të
+  vetme.** `IT-Liste-Emails-Zonat-50-59-20261007-1053.xlsx`.
+  Lista e Oliverit ka vetëm pesë zona në këtë dhjetëshe — 50, 51, 52, 53
+  dhe 55. **54, 56, 57, 58, 59 nuk janë fare në porosi** (zero kode te të
+  dyja listat). Po t'i donim ndonjëherë: 54 = Trier (115 kode), 56 =
+  Koblenz e Neuwied (172), 57 = Siegen e Olpe (66), 58 = Hagen, Witten,
+  Lüdenscheid, Iserlohn (69), 59 = Hamm, Arnsberg, Lippstadt (85) —
+  gjithsej 507 kode, rajone me shumë fshatra, pra si zona 49.
+  - **Zona 53 (Bonn), 20 kode → 18 kontakte.** Një rreth 9,5 km.
+    Maps 1,81 $, AI 0,44 $. 458 firma (422 të reja), 32 brenda profilit,
+    28 me person; OSM dha 32 firma. Dropcontact: 24 të pyetur,
+    **18 email (75%)** plus 3 falas, 2 catch-all. Tre dolën në zona më
+    të vogla.
+  - **Zona 55 (Mainz, Wiesbaden), 13 kode → 24 kontakte.** Një rreth i
+    vetëm 7,2 km mbulon të dyja qytetet — qendrat janë vetëm 4,5 km larg,
+    pra një rreth i dytë do të paguante të njëjtin truall dy herë.
+    Maps 1,34 $, AI 0,33 $. 329 firma (301 të reja), 43 brenda profilit,
+    35 me person; OSM dha 20. Dropcontact: 32 të pyetur,
+    **24 email (75%)** plus 2 falas, 3 catch-all.
+  - **Ndreqje te tabela e koordinatave:** 55118 dhe 55127 rrinin te e
+    njëjta pikë (qendra e Mainz-it) dhe **nuk ishin Sonder-PLZ** — pra
+    kode të vërteta me koordinatë të ngjeshur. U maten me OSM: 55127
+    është vërtet **4,7 km** nga qendra, jo 1,2. Brenda rrethit bien
+    gjithsesi, po koordinatat u ndreqën që kontrollet të mos gënjejnë.
+  - Baza: **16.362 firma, 1.616 vendimmarrës, 642 kampagnenfähig.**
+  - Kontrolli: 8 gjetje te zonat 53 e 55, **të gjitha të provuara si të
+    padëmshme**. Gjashtë janë e njëjta firmë me dy domain. SysTrust:
+    email-i te `amcm.de`, dhe ajo faqe e përmend vetë "systrust" — firma
+    të lidhura, si COMASSIST/ACS. CebiCon: faqja s'u hap për ne, po
+    domain-i ka server web dhe **server poste te Hornetsecurity**, pra
+    firma është gjallë. `Listen-Pruefbericht-20261007-1055.xlsx`.
+  - Testet: **1.461 kaluan, asnjë nuk ra.**
+  - **Apify: 12,77 nga 19 $** — krejt brenda abonimit. Kreditet: 371.
+- **07.10.2026 — Zonat 50, 51 dhe 52 (pjesa e parë e asaj dite).**
+  - **Zona 50 (Köln), 48 kode → 41 kontakte.** Dy rrathë: qyteti 11 km dhe
+    Chorweiler 3,5 km — tri kode bien deri 12 km në veri, dhe një rreth i
+    vetëm 14,3 km do të paguante 642 km² hartë në vend të 412. Tri kode
+    (50919, 50960, 50962) janë **Sonder-PLZ**: s'kanë zonë në hartë, pra
+    nuk e drejtojnë rrethin, po mbeten në listë. Maps 2,75 $, AI 0,68 $.
+    669 firma (616 të reja), 73 brenda profilit, 59 me person.
+    Dropcontact: 56 të pyetur, **41 email (73%)** plus 3 falas, 4 catch-all.
+    Tre persona dolën tashmë në zona më të vogla.
+  - **Zona 51 (Köln-Lindja, Leverkusen), 23 kode → 16 kontakte.** Dy
+    rrathë: 10 km dhe 5,5 km. Maps 2,73 $ (shih më poshtë), AI 0,43 $.
+    441 firma, 40 brenda profilit, 31 me person. Dropcontact: 26 të
+    pyetur, **16 email (62%)** plus 4 falas, 2 catch-all; një person u
+    kapërcye se domain-i i tij dihej catch-all. Katër dolën në zona më
+    të vogla.
+  - **Zona 52 (Aachen), 10 kode → 14 kontakte.** Një rreth 8 km.
+    Maps 1,63 $, AI 0,45 $. 441 firma (413 të reja), 22 brenda profilit,
+    19 me person. Dropcontact: 19 të pyetur, **14 email (74%)**.
+  - Baza: **15.639 firma, 1.532 vendimmarrës, 601 kampagnenfähig.**
+  - Kontrolli i listave: **zona 50 zero gjetje**; 51 dhe 52 nga një, të
+    dyja të provuara si të padëmshme (softservice.de hapet normalisht —
+    ishte ndalesë e çastit; sobex.de dhe sobex-network.de japin faqen e
+    njëjtë). `Listen-Pruefbericht-20261007-1013.xlsx`.
+  - **Apify: 9,62 nga 19 $**, pra brenda abonimit, **pa asnjë dollar
+    shtesë**. Cikli i ri (2 tetor – 1 nëntor) filloi nga zero.
+- **07.10.2026 — Dy mësime nga zonat 50–52, që vlejnë për çdo zonë tjetër.**
+  - **Kufiri i parave për vrapim e shënon zonën si të paplotë.** Zona 51
+    ra në kufirin 2,50 $ që i vura; vegla e riemërtoi `apify-run-id.json`
+    në `apify-run-id-e-paplote.json` dhe zinxhiri u ndal. U rivrapua e
+    plotë me 4 $, dhe **834 vendet e paguara të provës së parë u lidhën
+    si `maps_dazu`** që të mos shkonin dëm. Mësimi: mos vër kufi aq të
+    ngushtë sa të pritet vrapimi — buxheti i Apify-t paguhet gjithsesi
+    me abonim, pra kursimi aty nuk kursen para, veç lë punë përgjysmë.
+  - **Një burim falas mund të dështojë në heshtje.** OSM-ja e zonës 51
+    ktheu **0 firma** sepse serveri dha gabim 504. Zinxhiri vazhdoi pa
+    u ankuar. Riprova e thjeshtë dha **18 firma**, prej tyre 3 brenda
+    profilit. Nga tash: kur raporti i burimeve tregon `overpass found 0`,
+    kontrollo regjistrin për 504/timeout dhe provoje prapë — është falas.
+- **30.09.2026 — Zona 49 (Osnabrück e qytezat) e gatshme: 17 kontakte.**
+  **Kjo zonë nuk është te lista e Oliverit** — as origjinali i 23.09 as
+  lista e ndrequr nuk kanë asnjë kod 49xxx. U bë me kërkesën e Dafinës.
+  - Zona 49 e plotë ka 119 kode nëpër Emsland e Osnabrücker Land,
+    kryesisht fshatra. Dafina zgjodhi "Osnabrück + qytezat e mëdha": 22
+    kode, pesë rrathë — Osnabrück 8 km, Melle 3, Ibbenbüren 3,
+    Cloppenburg 4,7, Lingen 3. Gjithsej 354 km².
+  - Jashtë mbeti **49195 (Bad Laer)**: tabela e kodeve e quan
+    "Osnabrück", po bie 20,5 km nga qendra — fshat i rrethit, jo i
+    qytetit. **Nordhorn-i nuk hyn fare te zona 49** (është 485xx).
+  - Maps **1,37 $** (kufi i fortë 3 $ për vrapimin), AI 0,43 $. 412 firma
+    (380 të reja), 34 brenda profilit, 28 me person, 0 të lëna jashtë për
+    mungesë kodi postar.
+  - Dropcontact: 25 të pyetur, **17 email (68%)** plus 2 falas, 0
+    catch-all. Kreditet 121 → **96**.
+  - Lista: 17 kontakte, 10 me pozitë (2 dolën se ishin tashmë në një zonë
+    më të vogël). Kontrolli: **zero gjetje**.
+  - Excel-i i përbashkët 40–49: **258 kontakte**
+    (`IT-Liste-Emails-Zonat-40-49-20260930-1333.xlsx`).
+  - Baza: **14.212 firma, 1.397 vendimmarrës, 531 kampagnenfähig.**
+  - **Apify:** kufiri 19 → 33 $ me fjalën e Dafinës, dhe u kthye në 19 $
+    sapo mbaroi Maps-i. Cikli mbylli me **30,68 $** = 19 $ abonimi +
+    11,68 $ shtesë. Deri më 2 tetor nuk shpenzohet më asgjë.
+- **30.09.2026 — Zona 48 (Münster) e gatshme: 23 kontakte, plus dy cepat
+  e mbetur.**
+  - **Zona 48:** 13 kode, një rreth 8 km. Maps **1,46 $**, AI 0,48 $.
+    482 firma (437 të reja), 38 brenda profilit, 33 me person, 0 të lëna
+    jashtë për mungesë kodi postar. Dropcontact: 28 të pyetur, **22 email
+    (79%)** plus 4 falas, 1 catch-all. Lista: 23 kontakte (3 dolën se
+    ishin tashmë në një zonë më të vogël).
+  - **Dy cepat** (vendim i Dafinës, 30.09): u bënë si dy mini-zona me
+    kodin e vet — `414` (Neuss-Uedesheim) dhe `452` (Essen-Kettwig) —
+    që të paguhej vetëm cepi, jo tërë zona prapë. Maps 0,17 $ bashkë
+    (Uedesheim 9 vende, Kettwig 46), AI 0,05 $.
+    - Uedesheim: 1 firmë brenda profilit, 1 person i pyetur, **1 email**
+      → zona 41 shkoi 20 → **21**.
+    - Kettwig: 5 firma brenda profilit, po të 4 personat i kishim tashmë
+      te regjistri — **zero kredite, zero kontakte të reja**. Zona 45
+      mbeti 36.
+    - Rezultatet shkojnë vetvetiu te listat e zonave 41 e 45, sepse
+      dosjet e Dropcontact-it quhen `zona41-dropcontact-cep-...` dhe
+      `zona45-dropcontact-cep-...`.
+  - Excel-i i përbashkët 40–49: **241 kontakte**
+    (`IT-Liste-Emails-Zonat-40-49-20260930-1151.xlsx`).
+  - **Apify:** kufiri 19 → 30 $ me fjalën e Dafinës; gjatë vrapimit doli
+    se kishin mbetur vetëm 0,9 $, prandaj ajo e ngriti në 32 $ që vrapimi
+    të mos pritej në mes. Pas punës u kthye në **19 $**. Cikli: 29,31 $.
+- **30.09.2026 — Zona 47 (Duisburg, Krefeld) e gatshme: 38 kontakte.**
+  Lista: `IT-Liste-Emails-Zona47-FERTIG-20260930-0946.xlsx`; Excel-i i
+  përbashkët: `IT-Liste-Emails-Zonat-40-49-20260930-0946.xlsx`
+  (**217 kontakte**).
+  - **Apify:** Dafina tha "ngrije sot në 29 $": kufiri 19 → 29 $, vrapimi,
+    pastaj prapë 19 $ (i verifikuar). Maps kushtoi **2,25 $**; shtatori
+    mbylli me **27,68 $**. Nisja u prit 2,5 minuta pas ngritjes, prandaj
+    kësaj radhe s'pati 403.
+  - 39 kode (Duisburg 28, Krefeld 11). **Tre rrathë:** Duisburg 11 km,
+    Duisburg-Walsum 4 km, Krefeld 8 km. Rrethi i vogël mbi Walsum u shtua
+    sepse 47178 bie 12,1 km nga qendra — një rreth i vetëm 14 km do të
+    paguante 816 km² hartë në vend të 631. `maps_dazu`: 56 vende tashmë
+    të paguara nga zona 40.
+  - Maps solli 428 firma, OSM 9. Gjithsej **433 firma** (409 të reja),
+    60 brenda profilit, 53 me person me emër, **0 të lëna jashtë për
+    mungesë kodi postar**. AI 0,42 $ + 0,01 $ (OSM).
+  - Dropcontact: 49 të pyetur, **38 email (78%)** plus 2 falas nga
+    regjistri; 4 adresa catch-all të paguara që nuk dërgohen. Kreditet
+    187 → **138**.
+  - Lista: 38 kontakte, 27 me pozitë. Dy vetë dolën se ishin tashmë në një
+    zonë më të vogël (Janhsen, Bagala).
+  - Kontrolli: 5 gjetje, të gjitha të shpjeguara. Tri janë e njëjta firmë
+    me `.com` dhe `.de` (pace-IT, BOVIIT, ITDISTA). INCAS: email-i te
+    `incas.com`, faqja `it-systemhaus.de` — impressum-i e tregon Roland
+    Janke si përfaqësues, pra e njëjta firmë. COMASSIST: Florian Bems
+    është drejtues i COMASSIST (HRB Krefeld 12606) po email-in e ka te
+    `acs-systemhaus.de`; impressum-i i ACS (HRB Dresden 27843) i ka **të
+    njëjtët dy drejtues**, pra firma motër dhe adresa është vërtet e tij.
+    Del vetëm një herë te baza. `Listen-Pruefbericht-20260930-0948.xlsx`.
+  - Baza: **13.377 firma, 1.322 vendimmarrës, 491 kampagnenfähig.**
+  - Testet: 1.518 kaluan, 90 u kapërcyen, asnjë nuk ra.
+- **29.09.2026 — Tabela e koordinatave i vinte disa kode te qendra e
+  qytetit; dy zona kishin mbetur me nje cep te pakerkuar.**
+  `pipeline/daten/plz_koordinaten.csv` ka 10.813 kode, po **725 prej tyre
+  (6%) ndajne nje pike me nje kod tjeter** — aty tabela vendos qendren e
+  qytetit ne vend te qendres se kodit. Testi i rrathëve e beson ate
+  tabele, prandaj nje kod i larget dukej "brenda" edhe kur s'ishte.
+  - Doli te zona 47: 47178 (Walsum) rrinte te tabela 1,0 km nga qendra e
+    Duisburgut, kurse ne te vertete eshte **12,1 km** larg. Kontrolli u
+    be me kufijte e kodeve postare te OSM.
+  - U maten te 24 kodet e tilla te zonave tashme te kryera: **22 ishin
+    brenda gjithsesi**, dy jo — **41470** (Neuss-Uedesheim) 0,7 km jashte
+    dhe **45219** (Essen-Kettwig) 0,4 km jashte. Pra nje cep i vogel i
+    ketyre dy kodeve nuk u kerkua fare; firmat atje mund te mungojne te
+    listat e zonave 41 dhe 45.
+  - U ndreqen gjashte koordinata me vlerat e OSM-se (47138, 47178, 47179,
+    47199, 41470, 45219) dhe u zgjeruan dy rrathe: Neuss 5,5 → 7 km,
+    Essen 10 → 11,5 km. Kjo e ben konfigurimin te sakte per nje vrapim te
+    ardhshem; listat e sotme nuk ndryshojne vetvetiu.
+  - **Pyetje e hapur per Dafinen:** a duam nje vrapim te vogel Maps vetem
+    per ata dy cepa (rreth 0,3–0,5 $), apo i lem ashtu.
+- **29.09.2026 — Lista bashkonte dy rreshta te njejte per te njejtin njeri.**
+  Kur nje zone ka dy dosje Dropcontact-i, rreshtat e njejte dilnin dy here:
+  filtri i fundit i krahasonte me `==` (`f in beste.values()`), jo me
+  identitet, keshtu qe te dy kopjet e njejta e kalonin porten. Do te thoshte
+  dy email te njejtit njeri nga e njejta fushate — pikerisht gabimi i ndaluar
+  me 17.08.2026. U nxor ne funksionin `ohne_doppelte_personen()` dhe u ndreq;
+  e ruan `tests/test_itliste_doppelte_personen.py` (5 teste, te provuara edhe
+  me gabimin e vjeter te futur prapa qellimisht).
+- **29.09.2026 — U gjykuan firmat e mbetura pa gjykim te zonat 40–45.**
+  Dafina tha "po beje". Ishin **66** firma që s'kishin kaluar kurrë nëpër
+  rregullin e profilit IT. Të 66-at vijnë nga **Gelbe Seiten**, nga dy
+  mbledhje të vjetra (`sammlung-verifikation-2026-08-19` dhe `plr-30-31`),
+  pra para se Gelbe Seiten të dilte nga zinxhiri më 04.09 — nuk është
+  rrjedhje e re.
+  - 11 prej tyre s'kanë fare faqe interneti, prandaj nuk gjykohen dot
+    (faqja vendos) dhe mbeten `not_checked`.
+  - 55 u gjykuan: **5 brenda profilit, 50 jashtë.** Kosto **0,03 $**
+    (59 thirrje KI). Vrapimi: `laeufe/leadquellen/zonat40-45-nachtrag-2026-09-29`.
+  - Nga të 5-at: `in-data` mbetet jashtë se kontrolli i automatizimit e
+    la të pasigurt, `Computer Service Studio` s'ka njeri me emër. Mbeten
+    **3 firma me 4 njerëz** pa email: Ingo Marcel Hoenen (COMPUTATRUM,
+    40668 Meerbusch), Florian Müller (44267 Dortmund), Bernd Gierden dhe
+    Jens Müller (BITNET EDV, 45279 Essen). Asnjëri nuk është pyetur kurrë
+    te Dropcontact-i dhe asnjë domain nuk është catch-all — pra 4 kredite
+    nëse pyeten. **Pritet fjala e Dafinës.**
+  - Baza pas gjykimit: pa gjykim 66 → **11**, vendimmarrës 1.255 → 1.259,
+    kampagnenfähig mbetet 449 (email të rinj s'ka ende).
+  - Edhe një herë e njëjta gjë që doli më 04.09: nga 55 firma Gelbe
+    Seiten, 5 kalojnë profilin dhe zero sjellin kontakt pa pagesë të re.
+- **29.09.2026 — Zona 45 (Essen, Gelsenkirchen) e gatshme: 36 kontakte.**
+  Lista: `IT-Liste-Emails-Zona45-FERTIG-20260929-1516.xlsx`; Excel-i i
+  përbashkët: `IT-Liste-Emails-Zonat-40-49-20260929-1517.xlsx` (177 kontakte).
+  - **Apify:** Dafina tha "po, sot": kufiri 19 → 27 $, vrapimi, pastaj
+    prapë 19 $ (i verifikuar). Nisja e parë u refuzua sërish me 403,
+    sepse kufiri i ri nuk kishte hyrë ende në fuqi; pas dy minutash e
+    gjysmë u nis. Shtatori mbyllet me **25,42 $**, pra 6,42 $ mbi 19 $.
+  - 45 kode (Essen 32, Gelsenkirchen 13). Dy rrathë: Essen 10 km,
+    Gelsenkirchen 9,5. Një rreth i vetëm do të kërkonte 17 km dhe do të
+    paguante 816 km² hartë në vend të 598, pjesën më të madhe jashtë
+    zonës. `maps_dazu`: 40 vende tashmë të paguara (30 nga zona 40, 10
+    nga zona 44).
+  - Maps: 799 vende për **2,40 $**, 564 brenda zonës (71%). OSM 22.
+    Gjithsej 599 firma (551 të reja), 72 të pranueshme, 54 me
+    vendimmarrës. AI 0,58 $ (1.036 thirrje).
+  - Dropcontact: 49 të pyetur, **35 email (71%)** plus 5 falas nga
+    regjistri; 6 adresa catch-all të paguara që nuk dërgohen (fleta
+    "Bezahlt, nicht versandfähig"). Kreditet 220 → 189 te leximi i
+    fundit; batch-i i vogël i raundit 2 numërohet te pyetja e radhës.
+  - Lista: 36 kontakte, 19 me pozitë. Katër persona dolën se janë tashmë
+    në zona më të vogla (Kovtun, Block, Faktorov, Homann).
+  - Kontrolli: 3 gjetje, të gjitha email me një domain të dytë të së
+    njëjtës firmë (boesner.eu/.biz, systemhausruhr.de/shr.nrw,
+    b-technics.com/.de) — asgjë për të ndrequr.
+    `Listen-Pruefbericht-20260929-1519.xlsx`.
+  - Baza: 12.968 firma, 1.255 vendimmarrës, **449** kampanjefähig.
+  - **Rendi i hapave — rindërtimi i bazës bëhet i fundit.** Më 29.09 e
+    rindërtova bazën 15:12, kurse Dropcontact-i i zonës 45 shkroi 15:16.
+    Prandaj baza tregoi vetëm 1 email për zonën 45 (dhe 414 kampanjefähig)
+    derisa u rindërtua prapë: tash 36 dhe 449. Lista ishte e saktë gjithë
+    kohën. `zonen-komplett.sh` mbaron te raporti i burimeve; Dropcontact-i,
+    lista dhe `python -m pipeline master-db` bëhen pas tij, me atë radhë.
+- **29.09.2026 — Zona 44 (Dortmund, Bochum) e gatshme: 28 kontakte.**
+  Zona 43 nuk ekziston: asnjë kod postar gjerman s'fillon me 43 (as
+  regjistri, as lista e Oliverit). Lista:
+  `IT-Liste-Emails-Zona44-FERTIG-20260929-1430.xlsx`; Excel-i i përbashkët:
+  `IT-Liste-Emails-Zonat-40-49-20260929-1431.xlsx` (141 kontakte).
+  - **Apify:** Dafina tha "po, sot": kufiri 19 → 24 $, kërkimi, pastaj
+    prapë 19 $ (i verifikuar). Nisja e parë u refuzua me 403, pa asnjë
+    vrapim e pa pagesë. Me gjasë kufiri i ri s'kishte hyrë ende në fuqi,
+    sepse kishte kaluar vetëm një minutë; pas dy minutash u nis.
+    Shtatori mbyllet me **23,02 $**, pra 4,02 $ mbi 19 $ (zonat 42 e 44).
+  - **Siguria:** gabimi 403 e shkroi çelësin e Apify-t në log, sepse
+    `zonen-maps.py` e dërgonte në URL. Tash çelësi shkon në header, dhe
+    refuzimi shkruan arsyen e Apify-t. Log-u u mbishkrua. Çelësi u shfaq
+    edhe në bisedë — Dafina vendos a ndërrohet. E hapur: e njëjta gjë
+    (çelësi në URL) te `pipeline/sources/apify_maps.py` dhe
+    `pipeline/sources/gelbe_seiten.py`.
+  - 49 kode (katër kode të veçanta brenda qyteteve mbetën). Rrathët:
+    Dortmund 11 km, Bochum 8,5. Maps: 865 vende për **2,60 $**, 685 brenda
+    zonës (79%); 5 nga 10 fjalë e prekën kufirin 110. OSM 53. Gjithsej 706
+    firma (651 të reja), 48 të pranueshme, 45 me vendimmarrës. AI 0,70 $.
+  - Dropcontact: 28 email nga 42 (67%) + 2 falas (zonat 33, 35); kreditet
+    262 → **231** = 28 email + 3 catch-all. Peter Hansemann drejton dy
+    firma (ICN, adcon) me dy adresa — u pyetën të dyja sipas rregullit
+    (emrat e firmave s'kanë gjë të përbashkët), te lista mbeti një.
+  - Lista: 28 kontakte; Dexter McGinnis (Concat) doli se është te zona
+    33. Kontrolli: 3 email me domain tjetër të së njëjtës firmë, asgjë
+    tjetër. **13 nga 28 rreshta s'e kanë qytetin** (Maps-i s'e dha).
+  - Baza: 12.417 firma, 1.199 vendimmarrës, 387 kampanjefähig.
+- **29.09.2026 — Zona 42 (Wuppertal, Solingen, Remscheid) e gatshme: 41
+  kontakte.** Lista: `IT-Liste-Emails-Zona42-FERTIG-20260929-1402.xlsx`;
+  Excel-i i përbashkët tash: `IT-Liste-Emails-Zonat-40-49-20260929-1403.xlsx`
+  (113 kontakte: 52 + 20 + 41).
+  - **Buxheti i Apify-t:** kishin mbetur 0,62 $ deri më 01.10. Dafina
+    zgjodhi "sot, me kufi më të lartë": kufiri mujor u ngrit përmes API-së
+    nga 19 $ në 23 $, dhe pas kërkimit u kthye në 19 $ (i verifikuar).
+    Harxhimi i shtatorit: 20,43 $, pra 1,43 $ mbi 19 $. Tetori nis më 02.10
+    me 19 $.
+  - 37 kode. 42895 u la jashtë: kodi i vetë bankës Volksbank
+    Remscheid-Solingen, që regjistri e vendos 78 km larg. Tre rrathë:
+    Wuppertal 10 km, Solingen 6, Remscheid 6. `maps_dazu`: vendet e
+    zonës 40 (108 në këtë zonë, 14 prej tyre s'i gjeti kërkimi i ri).
+  - Maps: 682 vende për **2,05 $**, 576 brenda zonës (84%); vetëm 3 nga
+    10 fjalë e prekën kufirin 110. OSM 21 firma. Gjithsej 589 firma (567
+    të reja), 72 të pranueshme, 60 me vendimmarrës. AI 0,58 $.
+  - Dropcontact: 40 email nga 58 (69%) + 2 falas. Kreditet 311 → **262**
+    = 40 email + 9 catch-all (domain-e të reja, tash të mbajtura mend).
+  - Lista: 41 kontakte; Björn Stange (Medialine) doli se është te zona
+    40. **13 nga 41** janë mbi kode që mungonin te lista origjinale
+    (Cronenberg, Ronsdorf, Langerfeld, Solingen-Ohligs/Wald).
+  - Kontrolli: 7 email me domain tjetër të së njëjtës firmë, Schorn IT
+    u përgjigj me HTTP 500. Asnjë dublikatë.
+    `Listen-Pruefbericht-20260929-1402.xlsx`.
+  - Për sy: Datenzeit GmbH (Datenschutz — siguria si thelb?), SIDL
+    (IT + Solar).
+  - Baza: 11.766 firma, 1.151 vendimmarrës, 347 kampanjefähig.
+- **29.09.2026 — Një Excel për çdo dhjetëshe zonash, në një fletë.**
+  Dafina: "me i bo ne nje list te vetme ... prej 40 deri 49 ne nje excel
+  pastaj per 50 deri 59 tjetrin"; pasi pa një fletë për zonë: "boni kejt te
+  nje sheet mos i ndaj hiq". `werkzeuge/zonen-sammelliste.py` (logjika te
+  `pipeline/zone_lists.py`) merr listën përfundimtare më të re të secilës
+  zonë dhe shkruan `IT-Liste-Emails-Zonat-40-49-<koha>.xlsx`: një fletë
+  "Versandfertig", zonat njëra pas tjetrës, kolonat saktësisht si te listat
+  e zonave, në fund kolona "Zona", "Nr" numëron pa ndërprerje.
+  - Vetëm kontaktet që dërgohen. Adresat catch-all ("Bezahlt, nicht
+    versandfähig") dhe "Zur Kontrolle" mbeten te listat e zonave, që një
+    adresë e padërgueshme të mos rrijë mes atyre që dërgohen; shënimet e
+    kontrollit janë gjithsesi te kolona "Hinweis".
+  - Ndalet nëse i njëjti person del te dy zona, ose nëse një listë zone ka
+    kolona të tjera. Listat e zonave nuk preken.
+  - Sot: `IT-Liste-Emails-Zonat-40-49-20260929-1323.xlsx`, 72 kontakte
+    (zona 40: 52, zona 41: 20), të gjitha me email të ndryshëm, rreshtat
+    saktësisht ata të listave të zonave. 50–59 dhe 60–69 dalin kur të ketë
+    lista.
+  - Lëshohet prapë pas çdo zone të re (`zonen-sammelliste.py 40`); del
+    skedar i ri me vulën e kohës.
+  - 5 teste të reja (`tests/test_zone_lists.py`).
+- **29.09.2026 — Dropcontact-i paguhet vetëm për atë që përdoret.**
+  Dafina: "mos te paguj dropcontact per rreshtat pa email". Doli se
+  personi pa email s'kushton gjë (kredita kthehet vetë — e thotë edhe
+  dokumentacioni i tyre, "Pay on Success"). Kushtonin dy gjëra: adresat
+  **catch-all**, që Dropcontact-i i llogarit si të gjetura e ne s'i
+  dërgojmë (8 te zona 40), dhe i njëjti person i pyetur dy herë, sepse
+  firma ka dy faqe në hartë (2 te zona 40). Dafina zgjodhi "kursimet pa
+  rrezik"; rregulli është te `AGENTS.md`.
+  - `pipeline/dropcontact_rounds.py` (i ri): `split_rounds` (një person,
+    dy faqe të së njëjtës firmë → raundi 1 një herë, raundi 2 vetëm nëse
+    s'u gjet), `paid_unusable` (adresat e paguara që s'dërgohen).
+  - Regjistri mban mend domain-et catch-all (nga `paid-not-sendable.json`)
+    dhe lexon edhe `request-id-2.json`. Kush pyet regjistrin — zonat,
+    `lauf`, `schnelllauf`, `grosslauf` — s'paguan më te ato domain-e.
+  - `zona32-dropcontact.py`: lexon së pari falas çdo batch që vrapimi e ka
+    paguar, pastaj raundet; `--nur-bezahlte` rindërton pa mundësi pagese;
+    `--nur-zeigen` tregon kush është paguar tashmë.
+  - Lista përfundimtare ka fletën e tretë "Bezahlt, nicht versandfähig".
+  - Prova: zonat 40 e 41 u rindërtuan me `--nur-bezahlte`, dhe kreditet
+    mbetën 311 para dhe pas. Fleta "Versandfertig" doli e njëjtë rresht
+    për rresht (52 dhe 20). Te zona 40 fleta e re ka 7 adresa catch-all
+    (e teta është Markus Janhsen, që ka email të kontrolluar nga faqja
+    tjetër). Listat e reja: `IT-Liste-Emails-Zona40-FERTIG-20260929-1308.xlsx`
+    dhe `IT-Liste-Emails-Zona41-FERTIG-20260929-1308.xlsx`.
+  - Kreditet sot: **311** (lexuar falas nga Dropcontact-i). Leximi falas
+    i gjendjes: GET i një batch-i të vjetër, ose POST me `{"data": [{}]}`
+    sipas dokumentacionit.
+  - 1.508 teste jeshile (13 të reja: `tests/test_dropcontact_rounds.py`,
+    5 te `test_dropcontact_register.py`, 1 te `test_dropcontact_batch.py`),
+    90 të kaluara.
+  - E hapur: `pipeline/schnelllauf.py` pyet në raundin 2 personin e dytë
+    të së njëjtës firme edhe kur i pari doli catch-all. Brenda një vrapimi
+    regjistri s'e di ende — ndreqet kur ai motor përdoret prapë.
+- **29.09.2026 — Zona 41 (Mönchengladbach, Neuss, Kaarst, Dormagen) e
+  gatshme: 20 kontakte.** Lista:
+  `IT-Liste-Emails-Zona41-FERTIG-20260929-1135.xlsx` (24 kolonat e njëjta).
+  - **Disa rrathë në një zonë.** Një rreth rreth katër qyteteve do të
+    ishte 21 km dhe do të hynte thellë në Düsseldorf, ku kufiri prej 110
+    do të harxhohej. Tash `pipeline/zonen.py` pranon `kreise` (një rreth
+    për qytet), dhe Apify-t i shkon një `MultiPolygon` (e mbështet aktori,
+    README "Custom search area"). Zonat 32–40 i shkojnë Apify-t saktësisht
+    si më parë — e ruan testi. Rrathët e zonës 41: MG 8 km, Neuss 5,5,
+    Kaarst 4, Dormagen 5.
+  - **Ripërdorim i vendeve të paguara.** `maps_dazu` te `pipeline/zonen.py`:
+    dataset-i i zonës 40 lexohet edhe për zonën 41 (99 vende në Neuss,
+    Kaarst, Dormagen; 89 i gjeti edhe vrapimi i ri, 10 erdhën vetëm prej
+    tij). `zona32-lauf.py --dataset=a.json,b.json` lexon disa dataset-e,
+    një vend i dyfishtë numërohet një herë.
+  - **Kufi parash për vrapim.** `zonen-maps.py --max-usd=` (te zinxhiri:
+    `MAX_USD=2.40 ./werkzeuge/zonen-komplett.sh 41`) i kalon Apify-t
+    `maxTotalChargeUsd`. Nëse vrapimi e prek kufirin, run-id-ja riemërohet
+    `apify-run-id-e-paplote.json`, zinxhiri ndalet, dhe nisja e radhës bën
+    kërkim të plotë.
+  - Maps: 621 vende për **1,86 $** (kufiri 2,40 nuk u prek), 448 brenda
+    zonës (72%; te zona 40 ishin 56%). Vetëm 3 nga 10 fjalë e prekën
+    kufirin 110 (te zona 40: 9). Rrethi i Neuss-it prapë preku pak
+    Düsseldorf-in (Bilk, Oberkassel — rreth 120 vende jashtë zonës).
+  - Gjithsej 460 firma (447 të reja), 38 të pranueshme, 33 me vendimmarrës.
+    AI 0,45 $. Dropcontact: 20 nga 33 (61%).
+  - 2 nga 20 kontaktet janë vetëm falë listës së ndrequr: netpoint
+    (41069) dhe IT-Consult Geromy (41239, Rheydt). Te zona 40 po ashtu 1:
+    xpert.IT (40489).
+  - Kontrolli: 2 email me domain tjetër të së njëjtës firmë (webmad,
+    megabit), te credativ fusha e telefonit ka dy numra bashkë. Asnjë faqe
+    e vdekur, asnjë dublikatë. Raporti:
+    `Listen-Pruefbericht-20260929-1136.xlsx`.
+  - Baza: 11.199 firma, 1.075 vendimmarrës, 328 kampanjefähig.
+  - 1.495 teste jeshile (3 të reja te `tests/test_zonen.py`), 90 të
+    kaluara (Postgres, Docker-i i fikur).
+  - Buxhetet: Apify 0,62 $ deri më 01.10, pastaj 19 $. Dropcontact: 298 në
+    dorëzimin e zonës 41 (të 33-at rezervohen në dorëzim, pastaj kthehen
+    disa), pra rreth 300 kredite.
+  - **Ndreqje e numrit të zonës 40:** Dropcontact-i nuk merr vetëm email-et
+    e gjetura. Nga 392 para zonës 40 mbetën 331 para zonës 41, pra zona 40
+    kushtoi **61 kredite** për 53 email, jo 53 si u shkrua në mëngjes.
+- **29.09.2026 — Zona 40 (Düsseldorf) e gatshme si provë, lista e kodeve
+  40–69 e ndrequr.** Jira AP-246 kaloi në "In Progress" (me koment).
+  - **Lista e kodeve:** nga 2.096 kode, 1.619 nuk ekzistojnë (ishin radhë
+    numrash të mbushura), dhe mungonin 50 kode të vërteta të po atyre
+    qyteteve. Lista e ndrequr: `daten/plz-liste-oliver-40-69-corrected.csv`
+    (527 kode, 35 qytetet e njëjta), origjinali i paprekur. Vegla:
+    `werkzeuge/plz-list-correction.py` (burimet: kufijtë e kodeve te OSM,
+    ruajtur te `daten/osm-postal-codes-40-69.json`, plus GeoNames). Shënimi
+    për Oliverin: `docs/postal-code-list-40-69-correction.md`. 6 firma që
+    i kishim tashmë në bazë rrinë mbi kode që mungonin.
+  - **Zona 40:** 51 kode (Düsseldorf, Ratingen, Mettmann, Hilden,
+    Langenfeld, Monheim, Meerbusch), qendra (51.23, 6.81), rrezja 19 km. Maps 1.056 vende për **3,17 $**, prej tyre 581 firma në zonë;
+    OSM 35 falas. Gjithsej 612 firma (569 të reja). Profili IT + kontrolli
+    i automatizimit → 85 të pranueshme, 74 me vendimmarrës me emër. AI
+    0,61 $. Dropcontact: 53 nga 73 (73%) + 1 falas nga zona 38.
+  - **Lista:** `IT-Liste-Emails-Zona40-FERTIG-20260929-1101.xlsx`, **52
+    kontakte**, formati i njëjtë (24 kolona si te 32–39). U hoqën 1 person
+    i dyfishtë (Fusion IT) dhe 1 që është te zona 38 (Malte Ehlers,
+    ITANIX). Kontrolli `listen-pruefung.py`: vetëm 7 email me domain
+    tjetër të së njëjtës firmë (p.sh. iacd.de/iacd.net), asnjë faqe e
+    vdekur, asnjë dublikatë. Raporti: `Listen-Pruefbericht-20260929-1103.xlsx`.
+  - **Mësimi kryesor:** në Düsseldorf 9 nga 10 fjalë kërkimi e prekën
+    kufirin prej 110 — Maps dha vetëm një pjesë të firmave të qytetit.
+    44% e vendeve ranë jashtë zonës, kryesisht Neuss (zona 41) dhe
+    Solingen (zona 42); janë të paguara te
+    `laeufe/leadquellen/apify-ds-5gLzrkb4NPjyijWbG.json` dhe mund të
+    ripërdoren kur të vijnë ato zona.
+  - Veglat e zonave morën zonën 40 (`pipeline/zonen.py`,
+    `zona32-dropcontact.py`, `zona32-itliste-final.py`);
+    `listen-pruefung.py` tash i sheh edhe listat 40+ (më parë vetëm
+    `Zona3*`, pra do t'i kapërcente heshtazi).
+  - Kopje e `stamm.db` para vrapimit:
+    `daten/stamm-kopje-2026-09-29-para-zones-40.db`.
+  - Baza pas rindërtimit: 10.752 firma, 1.032 vendimmarrës.
+  - 1.492 teste jeshile, 90 të kaluara (Postgres, Docker-i i fikur).
+  - Buxhetet pas zonës 40: Apify rreth 2,48 $ deri më 01.10 (pastaj 19 $
+    në muaj). Dropcontact dha 319 kredite në dorëzim (73 të rezervuara);
+    zona 40 kushtoi në fund 61 kredite (shih zonën 41). Që nga 03.09 (391)
+    s'ka pasur rinovim: para batch-it ishin 392, pra të 500-at mujore nuk
+    kanë ardhur ende këtë muaj.
+- **23.09.2026 — AP-210 (kontrolli i bazës) dhe AP-223 (fushat e
+  DataWarehouse-it) të mbyllura.** Asnjë ndryshim strukture, vetëm lexim.
+  - Kontrolli i plotë: `docs/kontroll-baza-vendimmarresit-2026-09-23.md`
+    (fushat e vendimmarrësit, email/telefon/celular, prejardhja, disa
+    persona për firmë, ndërfaqja dhe eksporti). Numrat nga baza e 07.09:
+    10.183 firma, 933 persona.
+  - Tri gjërat që duhen ditur para ndryshimit të strukturës: **154 email
+    të paguara nuk janë në bazë** (zonat 35–39 e disa të tjera); lista e
+    vendimmarrësve zëvendësohet nga vrapimi i ri, pra një email a telefon
+    i vjetër mund të humbasë; telefoni i firmës dhe i personit nuk janë
+    të ndarë në përmbajtje (43 persona mbajnë centralën). Celulari nuk ka
+    burim — pret AP-213.
+  - AP-223: të gjitha fushat mbushen vetë. Sot: Bundesland 92%,
+    Mitarbeiterzahl 49%, Kurzbeschreibung 33%, CEO/Inhaber 1.044,
+    Entscheider-Bereich 81%. Mbetet vetëm gjysma e fushës "për cilin
+    produkt", që kërkon listë produktesh — kemi një ofertë.
+  - 1.572 teste jeshile (vrapim i plotë 23.09, me Postgres-in e ndezur).
+- **23.09.2026 — 154 email-et që mungonin hynë në bazë.** Ndërtimi i
+  `master.db` i lexon tash vetë rezultatet e Dropcontact-it të zonave
+  (`_zonen_dropcontact_leads`), pra nuk varet më nga vegla me dorë
+  `werkzeuge/zona32-emails-in-db.py` (ajo u përdor vetëm për zonat 32–34,
+  dhe pikërisht prandaj mungonin adresat e zonave 35–39).
+  - Pas rindërtimit: email personale **331 → 485 (+154)**, telefona të
+    personit 699 → 737 (+38), LinkedIn 2 → 146 (+144) — të gjitha të
+    paguara qëmoti te i njëjti rresht i Dropcontact-it.
+  - Asgjë nuk u mbishkrua: 0 email të humbur, 0 të ndryshuar, 0 persona
+    të shtuar a të hequr. Ajo që vjen me adresën mbush vetëm fusha bosh.
+  - Kampanjefähig: 291 → 443. Të 42 firmat që kanë adresë po mbeten
+    jashtë i ndalin rregullat e automatizimit, siç duhet.
+  - 3 teste të reja (`tests/test_master_db_zone_emails.py`), 1.575 teste
+    jeshile gjithsej. Jira: shënuar te AP-221 si hap i kryer.
+- **23.09.2026 — AP-221, hapi i dytë: personat nuk mbishkruhen më.** Lista
+  e vendimmarrësve e një vrapimi të ri nuk e zëvendëson të tërën e vjetrën;
+  të dyja bashkohen (i njëjti emër = i njëjti person, mbushen vetëm fushat
+  bosh). E njëjta vlen për lead-et e një vrapimi.
+  - Pas rindërtimit: 935 persona (ishin 933) dhe 487 email (ishin 485) —
+    dy njerëz me adresë të paguar që rregulli i vjetër i hidhte. Asnjë
+    person dhe asnjë email i humbur.
+  - 3 teste të reja (`tests/test_master_db_keeps_people.py`), 1.578 teste
+    jeshile.
+- **23.09.2026 — AP-221 e mbyllur: profili IT vendos edhe te baza.**
+  `master.db` ka tash kolonën `it_profil` (yes/no/not_checked) me arsyen,
+  dhe kampanjefähig është vetëm kush ka "yes" (vendim i Dafinës, opsioni
+  A). Shih AGENTS.md.
+  - **Kampanjefähig: 443 → 275.** Dolën jashtë 2.063 firma me gjykim
+    "jo" dhe 2.780 pa gjykim (më parë dilnin si gati 110 me "jo" dhe 56
+    pa gjykim). Profili te baza: 1.046 "po", 4.344 "jo", 4.793 pa gjykim.
+  - Gjykimi i fundit fiton: 64 firma kishin gjykime të kundërta nëpër
+    vrapime (rregulli i vjetër kundrejt atij të 31.08) — 50 dalin "jo",
+    14 "po".
+  - Personat dhe email-et nuk u prekën: 935 persona, 487 email.
+  - Eksporti Excel ka kolonën e re "IT-Profil". Pamja e Oliverit me 46
+    kolona mbeti e paprekur; Postgres-i nuk e ka ende këtë fushë (vjen
+    me sync-un e Fazës 5).
+  - 4 teste të reja (`tests/test_master_db_it_profile.py`), 1.582 teste
+    jeshile.
+  - Mbetet e hapur vetëm gjykimi i 4.793 firmave pa gjykim — bëhet kur
+    një mbledhje përdoret vërtet, sepse kushton kohë dhe AI.
 - **10.09.2026 — Jira AP-216 (waterfall-i i pasurimit) e mbyllur.** Plani dhe provat:
   `docs/plan-ap216-waterfall-2026-09-10.md`. Asnjë commit, 0 kredite të
   harxhuara gjatë punës.
@@ -762,6 +1628,14 @@ vërtetë.
 
 ## Vendimet
 
+- **29.09.2026 — Zonat 40–69 (Dafina).** (1) Lista e kodeve ndreqet: mbahen
+  vetëm kodet që ekzistojnë, shtohen ato të vërteta që mungonin, origjinali
+  mbetet i paprekur, Oliverit i shkon shënimi se çka ndryshoi. Rregulli
+  është te `AGENTS.md`. (2) Së pari vetëm zona 40 si provë, me të njëjtën
+  rrugë si 32–39 (kufiri 110 për fjalë); për 19 zonat e tjera vendoset me
+  numrat e saj. (3) Pas provës: "vazhdo me tjera kode me radhë" — zonat
+  vazhdojnë me radhë (41, 42, 44 ...), njësoj si zona 40, brenda
+  buxhetit mujor.
 - **08.09.2026 — Faza 2: identiteti i firmës.** Çdo firmë ka `firma_uid`, një
   numër që nuk lëviz kurrë, i ruajtur te `daten/stamm.db` (bazë e përhershme, si
   `historie.db`). Një `kennung` = një `firma_uid`; asgjë nuk bashkohet vetvetiu
@@ -888,6 +1762,104 @@ vërtetë.
 
 ## Hapat e ardhshëm
 
+### Zonat e reja 40–69 (Jira AP-246, "In Progress" që nga 29.09.2026)
+
+Zonat 40, 41, 42, 44, 45, 47, 48 dhe 49 janë gati (shih "Gjendja tash").
+**Zonat 43 dhe 46 nuk ekzistojnë te lista e Oliverit** — ajo kërcen
+45 → 47; mos shto ndonjë pa e pyetur atë. **Zona 49 as ajo nuk është te
+lista**, po u bë me kërkesën e Dafinës më 30.09, vetëm pesë qytetet.
+Dafina tha më 29.09: "vazhdo me tjera kode me radhë" — pra zonat me
+radhë, njësoj si 40. **TË 20 ZONAT E POROSITURA JANË KRYER më 07.10.2026.**
+Nuk mbetet asnjë zonë nga lista e Oliverit.
+
+Rezultati: **753 kontakte në katër dosje**, një për çdo dhjetëshe (shih
+"Gjendja tash", 07.10). Dafina kërkoi që të mbahet vetëm një dosje për
+dhjetëshe; listat zonë-për-zonë fshihen pas çdo rindërtimi.
+
+**Çka mund të bëhet më tej, nëse kërkohet:**
+- **Zonat jashtë porosisë.** Lista e Oliverit ka 20 zona; mungojnë 43,
+  46, 49, 54, 56, 57, 58, 59, 61, 62. Zona 49 u bë me kërkesë të
+  Dafinës më 30.09. Të tjerat do të ishin: 54 Trier, 56 Koblenz e
+  Neuwied, 57 Siegen e Olpe, 58 Hagen e Iserlohn, 59 Hamm e Arnsberg —
+  gjithsej 507 kode, rajone me shumë fshatra. **Nuk nisen pa fjalën e
+  Dafinës dhe pa e ditur Oliveri.**
+- **E metë e mbetur:** `mit_wiederholung()` te `werkzeuge/zonen-maps.py`
+  nuk e riprovon një 502 të Apify-t, edhe pse quhet "me riprovë". Më
+  07.10 e rrëzoi zinxhirin te zona 63. Duhet ndrequr me test.
+
+**Buxheti (gjendja më 07.10.2026, mbrëmje).** Apify mbylli ciklin me
+**25,84 nga kufiri 28 $**; kufiri u kthye në **19 $**. Cikli i ri nis më
+2 nëntor. Dropcontact ka rreth **225 kredite**.
+
+Kur ngrihet kufiri i Apify-t, pritet 2–3 minuta para nisjes (29.09, dy
+herë: nisja një minutë pas ngritjes u refuzua me 403).
+
+**Si paguhet Apify (kontrolluar te llogaria më 30.09.2026).** Plani është
+**STARTER: 19 $ në muaj**, dhe brenda tij hyjnë 19 $ përdorim. Është
+abonim — paguhet çdo cikël edhe po të mos përdoret. Çdo dollar **mbi**
+19 $ faturohet **shtesë**. Pra kur ngremë kufirin, nuk po zhbllokojmë
+kredite të paguara: po pranojmë para shtesë.
+
+**Cikli nuk është muaji i kalendarit.** Te kjo llogari shkon **2 shtator
+→ 1 tetor 23:59**, pra numëruesi fillon nga zero më **2 tetor**, jo më 1.
+(Më herët këtu shkruhej "1 tetor" — gabim i imi, i ndrequr më 30.09.)
+**Vendim i Dafinës (29.09.2026): kufiri i Apify-t ngrihet vetëm për një
+vrapim, me fjalën e saj, dhe kthehet menjëherë në 19 $** — jo një tavan
+i përhershëm më i lartë. Pra pyetje çdo herë, para çdo zone.
+Kodet vijnë nga `daten/plz-liste-oliver-40-69-corrected.csv`;
+origjinali `daten/plz-liste-oliver-40-69.csv` nuk përdoret më për zonat.
+Pas çdo zone: `zonen-sammelliste.py 40` (ose 50, 60) për Excel-in e
+përbashkët.
+
+Si shtohet një zonë (si te zonat 40 e 41): skedari i kodeve
+`laeufe/leadquellen/plz-liste-oliver-zona<NR>.txt` nga lista e ndrequr,
+rreshti te `pipeline/zonen.py` (një rreth, ose `kreise` me një rreth për
+qytet kur qytetet janë larg njëri-tjetrit; rrezja e mbulon kodin më të
+largët; `tests/test_zonen.py` e kontrollon; `maps_dazu` për vendet që një
+vrapim fqinj i ka paguar tashmë brenda zonës), rreshtat te
+`zona32-dropcontact.py` dhe `zona32-itliste-final.py` (edhe emri i
+burimit te `QUELLE_FIRMA`), pastaj `./werkzeuge/zonen-komplett.sh <NR>`
+(me `MAX_USD=` kur buxheti është i ngushtë), `zona32-dropcontact.py
+--zone=<NR> --nur-zeigen`, pa `--nur-zeigen`, `zona32-itliste-final.py
+--zone=<NR>`, `listen-pruefung.py`, dhe në fund `zonen-sammelliste.py
+<40|50|60>` për Excel-in e përbashkët të dhjetëshes.
+
+Kosto e matur për zonë qyteti: Apify 1,90–3,20 $, AI rreth 0,50 $,
+Dropcontact 1 kredit për çdo adresë të kthyer (zona 40: 61 për 53 email
++ 8 catch-all; zona 41: 20 për 20; zona 42: 49 për 40 + 9 catch-all;
+zona 44: 31 për 28 + 3 catch-all). Personi pa email s'kushton gjë.
+Buxheti: Apify 19 $ në muaj (rreth 6 zona; nëse ngrihet kufiri, bëhet me
+API `PUT /v2/users/me/limits` dhe kthehet pas vrapimit), Dropcontact
+**231 kredite** më 29.09 (rreth 5 zona) — 500-at mujore s'kanë ardhur
+këtë muaj.
+
+E hapur, për Dafinën: **plotësia në qytetet e mëdha.** Me kufirin 110
+për fjalë, Maps-i te Düsseldorf u ndal te 9 nga 10 fjalë (te zona 41,
+me rrathë për qytet, vetëm te 3). Kölni, Frankfurti, Dortmundi, Esseni e
+Duisburgu janë po aq të dendur ose më shumë. Më plotë do të thotë kufi
+më i lartë ose qyteti i ndarë në copa, pra më shumë para.
+
+Shënime për zonat që vijnë:
+- Zonat 45 dhe 47: dataset-i i zonës 40 (`apify-ds-5gLzrkb4NPjyijWbG.json`)
+  ka tashmë 30 vende në kodet e zonës 45 (Essen-Kettwig/Werden) dhe 56 në
+  ato të zonës 47 (Duisburg-Süd) — t'i jepen si `maps_dazu`.
+- Rrathët s'duhet të hyjnë në qytetin e dendur fqinj: rrethi i Neuss-it
+  (5,5 km) preku Düsseldorf-Bilk/Oberkassel dhe solli rreth 120 vende
+  jashtë zonës. Te qytetet ngjitur (Dortmund–Bochum, Essen–Gelsenkirchen,
+  Duisburg–Krefeld) qendra zhvendoset larg fqinjit ose rrezja ngushtohet.
+- Frankfurt-West (65929–65936) fillon me 65 dhe Mainz-Kostheim (55246,
+  Wiesbaden) me 55: kur të vijnë zonat 55, 60 e 65 vendoset ku hyjnë.
+  `tests/test_zonen.py` sot kërkon që kodet e zonës të fillojnë me numrin
+  e saj.
+- Zona 67: Ludwigshafen dhe Kaiserslautern janë rreth 55 km larg —
+  duhen dy rrathë, ndryshe paguhet krejt toka mes tyre.
+- Për sy të Dafinës te lista 40: JS Dental GmbH dhe IT Service Dental
+  (IT për ordinanca dentare), kzm GmbH Software | Systeme ("Software" në
+  emër), Computacenter dhe SPIRIT/21 (firma shumë të mëdha, jo IT e
+  vogël). Te lista 41: PC-Tronic Computer Handels GmbH dhe Habel
+  Bürotechnik Handels GmbH (tregti), Kommunikationssysteme Scholz dhe
+  SCALTEL (telefoni/telekomunikim).
+
 ### Detyrë e veçantë: tri gjëra PARA Fazës 5 (hapur 08.09.2026)
 
 Sync-u i Fazës 5 do t'i bartë të dhënat ashtu siç janë, prandaj këto
@@ -913,10 +1885,112 @@ shikohen para tij, jo pas.
 
 ### Fazat e Postgres-it
 
-Faza 5 është sync-u (SQLite → Postgres). Vendimi për rreshtat jetimë te
-`zusammengelegt_in` është marrë tashmë dhe rri te "Vendimet". Numri 46 i
-kolonave pret konfirmimin e Oliverit — teksti i pyetjes iu përgatit Dafinës
-më 08.09.2026.
+**Faza 5 u ndërtua më 03.11.2026.** Dafina: "vazhdo pa konfirmimin e
+Oliverit, aj ka thon qe ti vazhdo qysh mendon qe eshte mire ska nevoj me
+pyet, vetem te kish kujdes qe me migru mire cdo pjese edhe mos me fail".
+Pra numri 46 i kolonave **nuk pritet më** — pamja mbeti si ishte, me të 46
+kolonat dhe rendin e Oliverit.
+
+Vegla: `werkzeuge/pg-sync.py`, motori te `pipeline/pg_sync.py`.
+
+**Tri vendime që shpjegojnë pjesën tjetër:**
+
+- **Firmat nuk fshihen kurrë.** `historie.kontakt`, `.uebergabe` dhe
+  `.opt_out` tregojnë te `kern.firma` me ON DELETE RESTRICT. Një sync që i
+  zbraz firmat dhe i shkruan prapë do dështonte te firma e parë me histori
+  — dhe historia është e vetmja që nuk rikthehet. Prandaj UPSERT mbi
+  `firma_uid`. Firma që bie nga `master.db` mbetet te Postgres; është
+  qëllim, më mirë se një vrapim që pritet në gjysmë.
+- **Vendimmarrësit dhe burimet rishkruhen për çdo firmë.** Nuk kanë çelës
+  natyror, pra nuk ka mbi çka të kapet një UPSERT. Varen me CASCADE nga
+  firma dhe asgjë nuk tregon te ata, pra fshi-dhe-shkruaj është i sigurt —
+  dhe pasqyron edhe fshirjet saktë.
+- **Lista e kolonave LEXOHET nga SQLite, nuk shkruhet me dorë.** Kolonë e
+  re te `master.db` pa vend te Postgres → vrapimi pritet me "column does
+  not exist". Ky është qëllimi: më mirë ndalje me zë se një vrapim që
+  raporton "gati" dhe lë jashtë një kolonë.
+
+**Dy gjëra që dolën gjatë ndërtimit:**
+
+1. **`it_profil` dhe `it_profil_grund` nuk kishin vend fare.** Skema u
+   shkrua më 08.09; ato kolona erdhën më 23.09 (rregulli i Dafinës:
+   kampanjefähig vetëm "yes"). Një sync pa ato do raportonte "gati" dhe do
+   humbte pikërisht gjykimin nga i cili varet kampanjefähigkeit. U shtuan
+   me `deploy/postgres/04-it-profil.sql` si **versioni 3** i skemës. Te
+   pamja e Oliverit NUK hyjnë — ajo ka test që kërkon saktësisht 46
+   kolona. Sync-u kontrollon versionin para se të shkruajë dhe ndalet
+   nëse mungon.
+2. **Datat do zhvendoseshin dy orë në heshtje.** `master.db` i shkruan si
+   tekst ISO pa zonë ("2026-10-22T09:43:04"), kohë gjermane; kolonat te
+   Postgres janë `timestamptz`. Pa kthim, Postgres-i do vendoste zonën e
+   sesionit (UTC te kontejneri). Tash kthimi bëhet në Python me
+   `ZoneInfo("Europe/Berlin")`, pa varësi nga sesioni. Provuar: 09:43:04
+   lokale → 07:43:04+00:00, po ai moment.
+
+**Provuar mbi të dhënat e vërteta, 03.11.2026:**
+
+| Tabela | SQLite | Postgres |
+|---|---|---|
+| `kern.firma` | 44.825 | 44.825 |
+| `kern.entscheider` | 3.808 | 3.808 |
+| `kern.firma_quelle` | 58.068 | 58.068 |
+
+Pamja `public.datawarehouse`: 44.825 rreshta, 46 kolona. 2.868 firma kanë
+vendimmarrës — po ai numër te SQLite dhe te kolona "A) Name". Të 13 firmat
+me mbi 5 vendimmarrës i mbajnë të gjithë te tabela; pamja tregon A–E, siç
+e kërkon Faza 4. Vrapimi: 6 sekonda.
+
+**Rregulli i veglës: festgeschrieben vetëm ajo që e konfirmon
+gegenrechnung.** `pruefen()` krahason të dy anët pas shkrimit; nëse gjen
+mospërputhje, bëhet rollback dhe thuhet çka ishte. `--nur-schauen` vrapon
+pa shkruar. Pse kështu: këtë javë u gjetën gjashtë hapa që shkruanin
+rezultat të gabuar në heshtje në vend që të ndalonin. Një sync i shtatë i
+tillë do ishte më i rrezikshmi — pas tij Oliveri lexon vrimën si të vërtetë.
+
+**Pamja u zgjerua te 59 kolona (03.11.2026, versioni 4).** Dafina:
+"mundesh me i shtu edhe keto dy kolona ska lidhje pse sjan te oliveri,
+mundesh me shtu edhe tjera nese nevojiten prej sqlite qe sjane te oliveri
+ideja eshte qe te funksionoj njesoj se si ka qene te SQLite".
+
+Pra kufiri i 46 kolonave **nuk vlen më** si kontratë. Pamja mban tash
+secilën fushë që `companies` i kishte te `master.db` — 13 shtesa:
+`kennung`, `domain`, `offers_automation_services`,
+`automation_check_reason`, `automation_checked_at`, `it_profil`,
+`it_profil_grund`, `campaign_eligible`, `ineligibility_reason`,
+`completeness`, `created_at`, `updated_at`, `last_enriched_at`.
+
+- **Kolonat e Oliverit mbesin 1–46, në rendin e vet.** Shtesat vijnë pas,
+  pra `SELECT *` i tij i kthen po ato kolona në po ato vende. Nëse i
+  kisha futur ndërmjet, çdo vend pas tyre do zhvendosej.
+- **Emrat e shtesave janë ata të SQLite-it**, pa përkthim. Kështu te çdo
+  emër shihet se vjen një-për-një nga tabela, dhe nuk duhet mbajtur dy
+  emra për një fushë.
+- **Jashtë mbesin tre:** `companies.id` (numër rreshti, lëviz), `synced_at`
+  dhe `zusammengelegt_in` — ato i takojnë bazës, jo të dhënave.
+- **Excel-i i Oliverit NUK u zgjerua.** Ndryshimi i kolonave të skedarit
+  që i dërgohet është ndryshim te ai, pra jashtë kësaj pune. E ruan
+  `test_die_excel_datei_bekommt_unsere_zusatzfelder_nicht`.
+
+**Një gabim renditjeje që u kap me provë, jo me lexim.** Kolonat
+`it_profil` i kisha vetëm te `04-it-profil.sql`, kurse pamja te `03`. Po
+skriptat e nisjes vrapojnë sipas emrit të skedarit — pra mbi një volum të
+ri, `03` do kërkonte kolona që `04` nuk i kishte krijuar ende. Tash
+kolonat rrijnë te `01-schema.sql` (vendi i vërtetë i një kolone), dhe
+`04` mbetet rruga e migrimit për një bazë që ekziston; dy vendet i mban
+bashkë `test_schema_und_migration_sind_sich_einig`. U provua me
+`down -v` dhe nisje nga zero: të katër skriptat kaluan pa gabim, dhe `04`
+e kapërceu shtesën me "already exists, skipping".
+
+**Provuar fushë për fushë, 03.11.2026:** 200 firma të rastit, të 28
+kolonat e secilës, **5.600 fusha, zero ndryshime** mes SQLite-it dhe
+pamjes. Pra pamja bën atë që bënte SQLite — qëllimi i migrimit.
+
+**Çka mbetet:** `historie.*` janë bosh te SQLite, pra kodi i tyre ekziston
+(shtesë-vetëm, ON CONFLICT DO NOTHING) po nuk është provuar mbi të dhëna
+të vërteta. Dhe migrimi aplikohet me dorë — skedarët janë idempotentë
+(`CREATE OR REPLACE`, `ADD COLUMN IF NOT EXISTS`, `ON CONFLICT DO
+NOTHING`), po një mekanizëm migrimi nuk ekziston në projekt. Te serveri
+atë do t'i duhet.
 
 ### Nisja e dërgimit
 

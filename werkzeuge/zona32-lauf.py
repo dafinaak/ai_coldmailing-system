@@ -36,15 +36,26 @@ from pipeline.env import lade_dotenv  # noqa: E402
 lade_dotenv(PROJEKT / ".env")
 
 from pipeline.branchen_filter import firma_bewerten  # noqa: E402
+from pipeline.zielgruppen import zielgruppe  # noqa: E402
+
+# Grupi i synimit vendos promptin e gjykimit. IT-ja mbetet
+# parazgjedhja, qe cdo thirrje e vjeter te punoje si me pare.
+ZIELGRUPPE = zielgruppe("it")
 from pipeline.automation_klassifikation import (  # noqa: E402
     urteile_je_firma, laden as pool_laden)
 from pipeline.decision_maker import sort_by_priority  # noqa: E402
 from pipeline.ki import KI  # noqa: E402
+from pipeline.ki_fehler import ist_infrastruktur_fehler  # noqa: E402
 from pipeline.sources.impressum import ImpressumQuelle  # noqa: E402
 from pipeline.website import fetch_text  # noqa: E402
 
 DATASET = PROJEKT / ("laeufe/leadquellen/"
                      "apify-ds-yP1tVCwUcW3bNsSQw.json")
+# One or more Apify raw datasets (--dataset=a.json,b.json). The zone's own
+# run comes first; after it the places a neighbour's paid run already found
+# inside the zone ("maps_dazu" in pipeline/zonen.py). A place in both counts
+# once - the first one read wins.
+DATASETS = [DATASET]
 PLZ_LISTE = PROJEKT / "laeufe/leadquellen/plz-liste-oliver-zona32.txt"
 LAUF = PROJEKT / "laeufe/leadquellen/zona32-herford-2026-08-21"
 
@@ -183,9 +194,16 @@ def firmen_laden(quelle_datei=None):
 
     kodet = {r.strip() for r in PLZ_LISTE.read_text(encoding="utf-8").splitlines()
              if r.strip().isdigit() and len(r.strip()) == 5}
-    daten = json.loads(DATASET.read_text(encoding="utf-8"))
+    daten = []
+    for pfad in DATASETS:
+        # Which paid run a company came from - until 29.09.2026 this said
+        # "yP1tVCwUcW3bNsSQw, 21.08.2026" for every zone, whatever the run.
+        herkunft = (f"apify-dataset {pfad.stem.replace('apify-ds-', '')} "
+                    f"(google-maps)")
+        daten.extend((e, herkunft)
+                     for e in json.loads(pfad.read_text(encoding="utf-8")))
     firmen, gesehen = [], set()
-    for e in daten:
+    for e, herkunft in daten:
         kode = plz_von(e)
         if kode not in kodet:
             continue
@@ -210,11 +228,11 @@ def firmen_laden(quelle_datei=None):
             "ausserhalb_region": False,
             "quellen": ["maps"],
             "quelle": "maps",
-            "herkunft_detail": ("apify-dataset yP1tVCwUcW3bNsSQw "
-                                "(google-maps, 21.08.2026)"),
+            "herkunft_detail": herkunft,
         })
     schreiben("00-firmen-roh.json", firmen)
-    log(f"1/6 firmat e papra: {len(firmen)} brenda {len(kodet)} kodeve")
+    log(f"1/6 firmat e papra: {len(firmen)} brenda {len(kodet)} kodeve "
+        f"(nga {len(DATASETS)} dataset)")
     return firmen
 
 
@@ -263,20 +281,36 @@ def profil_pruefen(firmen, webtexte, ki):
             schluessel = firma["domain"] or firma["name"].lower()
             text = webtexte.get(firma["domain"], "")
             try:
-                urteil = firma_bewerten(firma, text, ki)
+                urteil = firma_bewerten(firma, text, ki,
+                                        system=ZIELGRUPPE.system_prompt)
             except Exception as fehler:      # noqa: BLE001
+                # Ein Schluessel- oder Guthaben-Problem trifft JEDE weitere
+                # Anfrage. Als Urteil gespeichert wird daraus eine
+                # abgelehnte Firma - genau so verschwanden am 21./22.10.2026
+                # 3.105 Firmen des dritten Profils lautlos, und 42 von 43
+                # Kleinstadt-Zonen kamen mit NULL Treffern heraus.
+                infra, grund = ist_infrastruktur_fehler(fehler)
+                if infra:
+                    raise RuntimeError(
+                        f"KI nicht nutzbar: {grund}. Lauf angehalten, damit "
+                        f"keine ungepruefte Firma als abgelehnt gilt. "
+                        f"Fehler war: {fehler}") from fehler
                 urteil = {"passt": False, "typ": "fehler",
                           "grund": f"Fehler: {fehler}", "quelle": "fehler"}
             with sperre:
                 urteile[schluessel] = urteil
             return urteil
 
-        with ThreadPoolExecutor(max_workers=GLEICHZEITIG) as pool:
-            for nummer, _ in enumerate(pool.map(eine, offen), 1):
-                if nummer % 50 == 0:
-                    log(f"    ... {nummer}/{len(offen)}")
-                    schreiben("02-profil.json", urteile)
-        schreiben("02-profil.json", urteile)
+        try:
+            with ThreadPoolExecutor(max_workers=GLEICHZEITIG) as pool:
+                for nummer, _ in enumerate(pool.map(eine, offen), 1):
+                    if nummer % 50 == 0:
+                        log(f"    ... {nummer}/{len(offen)}")
+                        schreiben("02-profil.json", urteile)
+        finally:
+            # Auch beim Abbruch: was schon geurteilt ist, bleibt erhalten -
+            # sonst kostet ein Abbruch die Urteile der laufenden Runde.
+            schreiben("02-profil.json", urteile)
     passt = sum(1 for u in urteile.values() if u.get("passt"))
     log(f"3/6 profil IT (kalimi i pare): {passt} brenda profilit, "
         f"{len(urteile) - passt} jashte")
@@ -430,7 +464,7 @@ def firmen_json_bauen(firmen, profil, automation, impressum):
 # ------------------------------------------------------------------ main
 
 def main():
-    global LAUF
+    global LAUF, ZIELGRUPPE
     start = time.time()
     limit = None
     quelle_datei = None
@@ -446,14 +480,19 @@ def main():
             # fest auf Zone 32 verdrahtet.
             globals()["PLZ_LISTE"] = (
                 PROJEKT / "laeufe/leadquellen" / arg.split("=", 1)[1])
+        elif arg.startswith("--zielgruppe="):
+            ZIELGRUPPE = zielgruppe(arg.split("=", 1)[1])
         elif arg.startswith("--dataset="):
             # Ein anderer Apify-Rohdatensatz (Apify-Format, nicht unseres).
             # Zone 34 kam aus einem eigenen Lauf, nicht aus dem vom 21.08.
-            globals()["DATASET"] = (
-                PROJEKT / "laeufe/leadquellen" / arg.split("=", 1)[1])
+            # Several are comma-separated - see DATASETS above.
+            globals()["DATASETS"] = [
+                PROJEKT / "laeufe/leadquellen" / name.strip()
+                for name in arg.split("=", 1)[1].split(",") if name.strip()]
     LAUF.mkdir(parents=True, exist_ok=True)
     log("=" * 62)
-    log("ZONA 32 (Herford) - Hapi 1: profil + automatizim + impressum")
+    log(f"Hapi 1: profil + automatizim + impressum | grupi: "
+        f"{ZIELGRUPPE.name}")
     log("PA Dropcontact, PA Hunter, PA Apollo. Instantly i paprekur.")
     log("=" * 62)
 

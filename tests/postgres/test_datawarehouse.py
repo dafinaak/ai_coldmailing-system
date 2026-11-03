@@ -83,6 +83,51 @@ SPALTEN = [
     "Opt-Out (Datum, Weg)",
 ]
 
+# Unsere eigenen Felder, hinter Olivers 46 (Dafina, 03.11.2026): "mundesh
+# me i shtu edhe keto dy kolona ska lidhje pse sjan te oliveri ... ideja
+# eshte qe te funksionoj njesoj se si ka qene te SQLite".
+#
+# Die Namen sind die von master.db, nicht eingedeutscht. Das ist Absicht:
+# so ist an jedem Namen zu sehen, dass er eins zu eins aus der
+# SQLite-Tabelle kommt, und niemand muss zwei Bezeichnungen fuer dasselbe
+# Feld im Kopf halten. Olivers Felder tragen seine Namen, unsere unsere.
+#
+# Die Reihenfolge ist die von companies in master.db - die gleiche
+# Lesefolge wie dort.
+ZUSATZ = [
+    "kennung",
+    "domain",
+    "offers_automation_services",
+    "automation_check_reason",
+    "automation_checked_at",
+    "it_profil",
+    "it_profil_grund",
+    "campaign_eligible",
+    "ineligibility_reason",
+    "completeness",
+    "created_at",
+    "updated_at",
+    "last_enriched_at",
+]
+
+# Welche companies-Spalte in welcher Ansichtsspalte steckt. Die Liste
+# beantwortet eine Frage: kann die Ansicht alles, was SQLite konnte?
+# `id` fehlt bewusst - das ist die Zeilennummer, und firma_uid steht als
+# "ID" an ihrer Stelle.
+ABGEDECKT = set(ZUSATZ) | {
+    "firma_uid",        # ID
+    "name",             # Firma
+    "website",          # www
+    "strasse", "plz", "ort", "bundesland", "land",
+    "telefon",          # Tel
+    "email_allgemein",  # E-Mail (allgemein)
+    "sektor",           # Branche
+    "keywords",         # Selektions-Keywords
+    "beschreibung",     # Kurzbeschreibung
+    "mitarbeiter",      # Mitarbeiterzahl
+    "ceo_owner",        # CEO/Inhaber
+}
+
 VORSILBE = "f-dwtest"
 UID = f"{VORSILBE}-a"
 UID_ZUSAMMEN = f"{VORSILBE}-b"
@@ -196,28 +241,89 @@ def test_die_spalten_kommen_aus_der_vorhandenen_vorgabe():
     assert SPALTEN == vorgabe
 
 
-def test_die_ansicht_hat_genau_46_spalten(admin):
+def test_die_excel_datei_bekommt_unsere_zusatzfelder_nicht():
+    """Die Ansicht wuchs am 03.11.2026, die Excel-Kopfzeile nicht.
+
+    Oliver bekommt die Datei zugeschickt - ihre Spalten zu aendern ist
+    eine Aenderung bei IHM, keine bei uns, und darum nicht Teil dieser
+    Arbeit. Die Ansicht traegt mehr; die Datei bleibt, wie sie seit
+    August aussieht. Wer das umdreht, soll es bewusst tun und hier
+    vorbeikommen.
+    """
+    from pipeline.master_db import KOPF_FIRMEN
+
+    assert set(ZUSATZ) & set(KOPF_FIRMEN) == set()
+
+
+def test_die_ansicht_hat_olivers_46_plus_unsere_felder(admin):
     with admin.cursor() as c:
         c.execute("SELECT COUNT(*) FROM information_schema.columns "
                   "WHERE table_name='datawarehouse'")
-        assert c.fetchone()[0] == 46
+        assert c.fetchone()[0] == len(SPALTEN) + len(ZUSATZ)
 
 
-def test_die_spalten_stehen_in_olivers_reihenfolge(admin):
-    with admin.cursor() as c:
+def test_olivers_46_stehen_vorn_und_in_seiner_reihenfolge(admin):
+    """Seine Spalten bleiben auf Platz 1 bis 46.
+
+    Darum stehen die unseren HINTEN: `SELECT *` gibt ihm dieselben
+    Spalten an denselben Stellen wie vorher. Haetten wir dazwischen
+    etwas eingeschoben, waere jede Stelle danach verrutscht.
+    """
+    assert _spalten(admin)[:len(SPALTEN)] == SPALTEN
+
+
+def test_dahinter_stehen_genau_unsere_felder(admin):
+    """Was ueber Olivers Liste hinausgeht, ist abgezaehlt.
+
+    Dafina, 03.11.2026: "mundesh me i shtu edhe keto dy kolona ska
+    lidhje pse sjan te oliveri ... ideja eshte qe te funksionoj njesoj
+    se si ka qene te SQLite". Die Ansicht traegt darum jedes Feld, das
+    companies in master.db hat. Abgezaehlt bleibt es trotzdem: synced_at
+    und zusammengelegt_in gehoeren der Datenbank, nicht den Daten, und
+    haben hier nichts zu suchen.
+    """
+    assert _spalten(admin)[len(SPALTEN):] == ZUSATZ
+
+
+def test_kein_feld_der_datenbank_selbst(admin):
+    """synced_at sagt, wann der Spiegel lief - nichts ueber die Firma."""
+    gefunden = set(_spalten(admin))
+    assert "synced_at" not in gefunden
+    assert "zusammengelegt_in" not in gefunden
+
+
+def test_jede_spalte_aus_master_db_ist_in_der_ansicht_zu_finden():
+    """Die Zusage, die Dafina gemeint hat: die Ansicht kann alles, was
+    SQLite konnte.
+
+    Gelesen wird die echte companies-Tabelle, nicht eine abgeschriebene
+    Liste - kommt dort eine Spalte dazu, faellt dieser Test, und dann
+    ist zu entscheiden, ob die Ansicht mitgeht. Laeuft ohne Postgres.
+    """
+    import sqlite3
+    from pathlib import Path
+
+    master = Path(__file__).resolve().parents[2] / "daten/master.db"
+    if not master.exists():
+        pytest.skip("daten/master.db ist nicht da")
+    db = sqlite3.connect(f"file:{master}?mode=ro", uri=True)
+    try:
+        spalten = [r[1] for r in db.execute("PRAGMA table_info(companies)")]
+    finally:
+        db.close()
+
+    # companies.id ist die Zeilennummer und wandert bei jedem Neuaufbau -
+    # kein System draussen darf sie speichern. Die Ansicht fuehrt sie
+    # darum nicht; firma_uid steht als "ID" an ihrer Stelle.
+    offen = [s for s in spalten if s != "id" and s not in ABGEDECKT]
+    assert offen == [], f"ohne Platz in der Ansicht: {offen}"
+
+
+def _spalten(db) -> list:
+    with db.cursor() as c:
         c.execute("SELECT column_name FROM information_schema.columns "
                   "WHERE table_name='datawarehouse' ORDER BY ordinal_position")
-        assert [z[0] for z in c.fetchall()] == SPALTEN
-
-
-def test_es_gibt_keine_zusatzspalten(admin):
-    """Kein synced_at, kein completeness, kein "Weitere Entscheider" -
-    Oliver bekommt seine Tabelle, nicht unsere."""
-    with admin.cursor() as c:
-        c.execute("SELECT column_name FROM information_schema.columns "
-                  "WHERE table_name='datawarehouse'")
-        gefunden = {z[0] for z in c.fetchall()}
-    assert gefunden - set(SPALTEN) == set()
+        return [z[0] for z in c.fetchall()]
 
 
 def test_oliver_kann_sie_ohne_schema_ansprechen(admin):

@@ -27,6 +27,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
+from pipeline.ki_fehler import ist_infrastruktur_fehler
+
 DATEI = "daten/automation-klassifikation.json"
 
 
@@ -165,6 +167,15 @@ def urteile_je_firma(firmen: list, ki, *, vorwissen=None, text_lesen=None,
             return nummer, ist_wettbewerber(firma, text, ki)
         except Exception as fehler:      # noqa: BLE001 - eine kaputte
             # Antwort darf nicht als "unbedenklich" durchgehen
+            # Leeres Guthaben oder ein falscher Schluessel trifft jede
+            # weitere Anfrage - dann ist jedes "unsicher" eine Luege ueber
+            # den Bestand, nicht ueber eine Firma (21./22.10.2026).
+            infra, grund = ist_infrastruktur_fehler(fehler)
+            if infra:
+                raise RuntimeError(
+                    f"KI nicht nutzbar: {grund}. Lauf angehalten, damit "
+                    f"keine ungepruefte Firma ein Urteil bekommt. "
+                    f"Fehler war: {fehler}") from fehler
             return nummer, unsicheres_urteil(f"Fehler: {fehler}", "fehler")
 
     with ThreadPoolExecutor(
@@ -224,7 +235,14 @@ def klassifizieren(daten_dir=".", ki=None, fetch=None, limit=None,
         try:
             urteil = ist_wettbewerber(firma, text, _ki())
         except Exception as fehler:      # noqa: BLE001 - eine kaputte
-            # KI-Antwort darf den Pool-Lauf nicht stoppen
+            # KI-Antwort darf den Pool-Lauf nicht stoppen. Ein leeres
+            # Guthaben schon: sonst bekommt der ganze Bestand "unsicher"
+            # und niemand merkt, dass nie geurteilt wurde.
+            infra, grund = ist_infrastruktur_fehler(fehler)
+            if infra:
+                raise RuntimeError(
+                    f"KI nicht nutzbar: {grund}. Lauf angehalten. "
+                    f"Fehler war: {fehler}") from fehler
             urteil = {"unsicher": True, "belege": f"Fehler: {fehler}"}
         return _kennung(firma), _eintrag(urteil, firma.get("name", ""))
 

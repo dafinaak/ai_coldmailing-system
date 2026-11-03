@@ -29,3 +29,10 @@ daten/master.db
 firmen-master.xlsx
 gelbeseiten-arkiv/
 arkiv-listat-vjetra/
+
+# Sicherungen von stamm.db und historie.db (werkzeuge/bazat-backup.py).
+# Jede ist eine vollstaendige Kopie mit echten Firmendaten, mehrere
+# Megabyte, und bei jedem Lauf kommt eine dazu - im Repo waere das ein
+# wachsender Haufen Datendubletten. Die Sicherung gehoert auf den Server
+# (/opt/coldmailing/backups), nicht in die Versionsgeschichte.
+daten/backup/

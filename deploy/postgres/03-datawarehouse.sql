@@ -43,7 +43,30 @@
 
 BEGIN;
 
-CREATE VIEW public.datawarehouse AS
+-- ERWEITERT AM 03.11.2026 (Phase 5, schema_version 4). Dafina: "mundesh
+-- me i shtu edhe keto dy kolona ska lidhje pse sjan te oliveri, mundesh
+-- me shtu edhe tjera nese nevojiten prej sqlite qe sjane te oliveri ideja
+-- eshte qe te funksionoj njesoj se si ka qene te SQLite".
+--
+-- Die Ansicht traegt seitdem HINTEN dreizehn weitere Spalten: jedes Feld,
+-- das companies in master.db hat und das in Olivers Liste fehlte. Mit
+-- ihnen kann die Datenbank alles, was die SQLite-Datei konnte - das war
+-- der Sinn des Umzugs.
+--
+-- Olivers 46 bleiben Spalte 1 bis 46, in seiner Reihenfolge. Darum stehen
+-- die unseren hinten: sein `SELECT *` gibt dieselben Spalten an denselben
+-- Stellen wie vorher. Die Namen der neuen sind die von master.db, nicht
+-- eingedeutscht - so ist an jedem zu sehen, woher er kommt.
+--
+-- Die Excel-Datei, die Oliver zugeschickt bekommt, waechst NICHT mit:
+-- ihre Spalten zu aendern ist eine Aenderung bei ihm. Festgehalten in
+-- test_die_excel_datei_bekommt_unsere_zusatzfelder_nicht.
+--
+-- CREATE OR REPLACE statt CREATE: so laeuft diese Datei auch auf einer
+-- Datenbank, die die Ansicht schon hat (Spalten duerfen dabei nur hinten
+-- dazukommen, genau das passiert hier).
+
+CREATE OR REPLACE VIEW public.datawarehouse AS
 
 -- Herkunft je Firma, wie in der Excel-Liste: bis zu vier Belege, danach
 -- ein Auslassungszeichen, damit niemand die Aufzaehlung fuer vollstaendig
@@ -225,7 +248,29 @@ SELECT
     k.k1    AS "1. Kontakt",
     k.k2    AS "2. Kontakt",
     k.k3    AS "3. Kontakt",
-    o.text  AS "Opt-Out (Datum, Weg)"
+    o.text  AS "Opt-Out (Datum, Weg)",
+
+    -- Ab hier unsere eigenen Felder (03.11.2026), in der Lesefolge von
+    -- companies in master.db. Die Namen sind die der SQLite-Spalten.
+    -- Nicht dabei: companies.id (Zeilennummer, wandert bei jedem
+    -- Neuaufbau - firma_uid steht als "ID" an ihrer Stelle), synced_at
+    -- und zusammengelegt_in (die gehoeren der Datenbank, nicht den
+    -- Daten).
+    f.kennung,
+    f.domain,
+    f.offers_automation_services,
+    f.automation_check_reason,
+    f.automation_checked_at,
+    -- Das Urteil, an dem die Kampagnenfaehigkeit haengt (Dafina,
+    -- 23.09.2026): kampagnenfaehig ist nur ein klares "yes".
+    f.it_profil,
+    f.it_profil_grund,
+    f.campaign_eligible,
+    f.ineligibility_reason,
+    f.completeness,
+    f.created_at,
+    f.updated_at,
+    f.last_enriched_at
 
 FROM kern.firma f
 -- Alle LEFT: eine Firma ohne Personen und ohne Historie steht trotzdem
@@ -244,14 +289,25 @@ WHERE f.zusammengelegt_in IS NULL;
 
 
 COMMENT ON VIEW public.datawarehouse IS
-    'Olivers Tabelle: 46 Spalten, A-E flach, zusammengelegte Firmen '
-    'ausgeblendet. Spaltenzahl entspricht Olivers Feldliste (46).';
+    'Olivers Tabelle (Spalte 1-46, seine Reihenfolge) plus unsere eigenen '
+    'Felder aus master.db dahinter (ab 03.11.2026, Spalte 47-59). A-E '
+    'flach, zusammengelegte Firmen ausgeblendet.';
 
 -- Nur der Lesezugriff. coldmail_sync braucht die Ansicht nicht: er
 -- schreibt in die Tabellen darunter und liest hier nichts.
 GRANT SELECT ON public.datawarehouse TO coldmail_read;
 
+-- Zwei Zeilen, weil hier zwei Schritte stehen: die Ansicht selbst (Phase
+-- 4) und ihre Erweiterung (Phase 5). ON CONFLICT, damit die Datei auch
+-- auf einer Datenbank laufen kann, die den ersten Schritt schon hat -
+-- siehe CREATE OR REPLACE oben.
+--
+-- Version 3 (kern.firma.it_profil) steht in 04-it-profil.sql. Die
+-- Nummern sind die Reihenfolge der Schritte, nicht die der Dateien: die
+-- Spalten muessen in der Tabelle stehen, bevor die Ansicht sie zeigt.
 INSERT INTO public.schema_version (version, notiz) VALUES
-    (2, 'Phase 4: Ansicht public.datawarehouse (46 Spalten) fuer coldmail_read');
+    (2, 'Phase 4: Ansicht public.datawarehouse (46 Spalten) fuer coldmail_read'),
+    (4, 'Phase 5: Ansicht um unsere 13 Felder aus master.db erweitert (59)')
+ON CONFLICT (version) DO NOTHING;
 
 COMMIT;

@@ -38,6 +38,17 @@ sys.path.insert(0, str(PROJEKT))
 import openpyxl  # noqa: E402
 import requests  # noqa: E402
 
+from pipeline.zielgruppen import zielgruppe  # noqa: E402
+from pipeline.zone_lists import dekaden_glob  # noqa: E402
+
+# Cilat lista kontrollohen. --zielgruppe=prozess merr listat e
+# konsulenteve te procesit; pa te mbetet IT-ja, pra cdo thirrje
+# e vjeter punon si me pare (nga 15.10.2026).
+ZIELGRUPPE = zielgruppe(next(
+    (a.split("=", 1)[1] for a in sys.argv[1:]
+     if a.startswith("--zielgruppe=")), "it"))
+PREFIX = ZIELGRUPPE.listen_prefix
+
 GJENERALE = re.compile(
     r"^(info|kontakt|office|mail|service|hallo|team|zentrale|anfrage|"
     r"vertrieb|support|buero|kontact|post|verwaltung)@", re.I)
@@ -84,12 +95,56 @@ def faqja_hapet(url):
     return "NUK HAPET", gabim if "gabim" in dir() else "pa pergjigje"
 
 
+def plz_passt_zu_zone(plz: str, zona: str) -> bool:
+    """A i takon ky kod postar zones se listes nga erdhi?
+
+    Zona eshte ose nje numer ("40"), ose nje dhjeteshe ("40-49") kur
+    lista eshte e perbashket. Me 07.10.2026, pa kete, dhjeteshja
+    krahasohej si tekst dhe CDO rresht dilte "jashte zones" - 761 gjetje
+    te rreme qe i mbulonin 72 te verteta.
+    """
+    if "-" in zona:
+        nga, deri = zona.split("-", 1)
+        return nga <= plz[:2] <= deri
+    return plz.startswith(zona)
+
+
 def listat_e_fundit():
+    """{zona: skedari} - listat qe duhen kontrolluar, me te rejat.
+
+    Dy formate, sepse te dyja perdoren:
+
+    1. Listat per zone (`...ZonaNN-FERTIG-...`). Cdo zone dyshifrore, jo
+       vetem 3x: me "Zona3*" listat e zonave 40-69 kapercehesin pa fjale
+       (gjetur 29.09.2026 te zona 40).
+    2. Listat e dhjetesheve (`...Zonat-40-49-...`), nje per dekade. Nga
+       07.10.2026 mbahen vetem keto, dhe pa to kontrolli nuk gjente asgje
+       fare per te kontrolluar.
+
+    Kur jane te dyja, zene vend listat per zone - perndryshe i njejti
+    rresht do te kontrollohej dy here dhe do te dilte si dublikate.
+    """
     fs = {}
-    for f in glob.glob(str(PROJEKT / "IT-Liste-Emails-Zona3*-FERTIG-*.xlsx")):
-        z = os.path.basename(f).split("-")[3][-2:]
+    for f in glob.glob(str(PROJEKT / f"{PREFIX}Zona[0-9]*-FERTIG-*.xlsx")):
+        # Emri i zones ka 1-3 shifra: "8" (Mynihu), "58", "585". Dy
+        # shkronjat e fundit do te bejne "a8" dhe "85" - zona e gabuar,
+        # dhe cdo kod i saj do te dilte "jashte zones".
+        m = re.match(rf"{re.escape(PREFIX)}Zona(\d{{1,4}})-FERTIG-",
+                     os.path.basename(f))
+        if not m:
+            continue
+        z = m.group(1)
         if z not in fs or os.path.getmtime(f) > os.path.getmtime(fs[z]):
             fs[z] = f
+    if fs:
+        return dict(sorted(fs.items()))
+
+    for f in glob.glob(str(PROJEKT / dekaden_glob(PREFIX))):
+        # IT-Liste-Emails-Zonat-40-49-<data>-<ora>.xlsx -> "40-49"
+        teile = os.path.basename(f).split("-")
+        dekade = f"{teile[4]}-{teile[5]}"
+        if dekade not in fs or os.path.getmtime(f) > os.path.getmtime(fs[dekade]):
+            fs[dekade] = f
     return dict(sorted(fs.items()))
 
 
@@ -100,7 +155,17 @@ def main():
     faqet = {}           # domain -> url (per kontrollin e gjalle)
     rreshta = 0
 
-    for z, f in listat_e_fundit().items():
+    listat = listat_e_fundit()
+    if not listat:
+        # Nje kontroll qe nuk gjen asgje nuk guxon te thote "ne rregull":
+        # me 07.10.2026 pikerisht kjo ndodhi pasi listat per zone u
+        # fshine, dhe raporti doli "0 gjetje ne 0 rreshta".
+        raise SystemExit(
+            "NDALIM: asnje liste per kontroll. Pritet ose "
+            f"'{PREFIX}ZonaNN-FERTIG-*.xlsx' ose "
+            f"'{PREFIX}Zonat-NN-NN-*.xlsx' te dosja e projektit.")
+
+    for z, f in listat.items():
         ws = openpyxl.load_workbook(f).active
         for r in range(2, ws.max_row + 1):
             rreshta += 1
@@ -154,7 +219,7 @@ def main():
 
             if not (plz.isdigit() and len(plz) == 5):
                 g("PLZ", "jo 5 shifra", plz)
-            elif not plz.startswith(z):
+            elif not plz_passt_zu_zone(plz, z):
                 g("PLZ", f"jashte zones {z}", plz)
 
             kyc = (person.casefold(), domain(web))

@@ -1885,10 +1885,112 @@ shikohen para tij, jo pas.
 
 ### Fazat e Postgres-it
 
-Faza 5 është sync-u (SQLite → Postgres). Vendimi për rreshtat jetimë te
-`zusammengelegt_in` është marrë tashmë dhe rri te "Vendimet". Numri 46 i
-kolonave pret konfirmimin e Oliverit — teksti i pyetjes iu përgatit Dafinës
-më 08.09.2026.
+**Faza 5 u ndërtua më 03.11.2026.** Dafina: "vazhdo pa konfirmimin e
+Oliverit, aj ka thon qe ti vazhdo qysh mendon qe eshte mire ska nevoj me
+pyet, vetem te kish kujdes qe me migru mire cdo pjese edhe mos me fail".
+Pra numri 46 i kolonave **nuk pritet më** — pamja mbeti si ishte, me të 46
+kolonat dhe rendin e Oliverit.
+
+Vegla: `werkzeuge/pg-sync.py`, motori te `pipeline/pg_sync.py`.
+
+**Tri vendime që shpjegojnë pjesën tjetër:**
+
+- **Firmat nuk fshihen kurrë.** `historie.kontakt`, `.uebergabe` dhe
+  `.opt_out` tregojnë te `kern.firma` me ON DELETE RESTRICT. Një sync që i
+  zbraz firmat dhe i shkruan prapë do dështonte te firma e parë me histori
+  — dhe historia është e vetmja që nuk rikthehet. Prandaj UPSERT mbi
+  `firma_uid`. Firma që bie nga `master.db` mbetet te Postgres; është
+  qëllim, më mirë se një vrapim që pritet në gjysmë.
+- **Vendimmarrësit dhe burimet rishkruhen për çdo firmë.** Nuk kanë çelës
+  natyror, pra nuk ka mbi çka të kapet një UPSERT. Varen me CASCADE nga
+  firma dhe asgjë nuk tregon te ata, pra fshi-dhe-shkruaj është i sigurt —
+  dhe pasqyron edhe fshirjet saktë.
+- **Lista e kolonave LEXOHET nga SQLite, nuk shkruhet me dorë.** Kolonë e
+  re te `master.db` pa vend te Postgres → vrapimi pritet me "column does
+  not exist". Ky është qëllimi: më mirë ndalje me zë se një vrapim që
+  raporton "gati" dhe lë jashtë një kolonë.
+
+**Dy gjëra që dolën gjatë ndërtimit:**
+
+1. **`it_profil` dhe `it_profil_grund` nuk kishin vend fare.** Skema u
+   shkrua më 08.09; ato kolona erdhën më 23.09 (rregulli i Dafinës:
+   kampanjefähig vetëm "yes"). Një sync pa ato do raportonte "gati" dhe do
+   humbte pikërisht gjykimin nga i cili varet kampanjefähigkeit. U shtuan
+   me `deploy/postgres/04-it-profil.sql` si **versioni 3** i skemës. Te
+   pamja e Oliverit NUK hyjnë — ajo ka test që kërkon saktësisht 46
+   kolona. Sync-u kontrollon versionin para se të shkruajë dhe ndalet
+   nëse mungon.
+2. **Datat do zhvendoseshin dy orë në heshtje.** `master.db` i shkruan si
+   tekst ISO pa zonë ("2026-10-22T09:43:04"), kohë gjermane; kolonat te
+   Postgres janë `timestamptz`. Pa kthim, Postgres-i do vendoste zonën e
+   sesionit (UTC te kontejneri). Tash kthimi bëhet në Python me
+   `ZoneInfo("Europe/Berlin")`, pa varësi nga sesioni. Provuar: 09:43:04
+   lokale → 07:43:04+00:00, po ai moment.
+
+**Provuar mbi të dhënat e vërteta, 03.11.2026:**
+
+| Tabela | SQLite | Postgres |
+|---|---|---|
+| `kern.firma` | 44.825 | 44.825 |
+| `kern.entscheider` | 3.808 | 3.808 |
+| `kern.firma_quelle` | 58.068 | 58.068 |
+
+Pamja `public.datawarehouse`: 44.825 rreshta, 46 kolona. 2.868 firma kanë
+vendimmarrës — po ai numër te SQLite dhe te kolona "A) Name". Të 13 firmat
+me mbi 5 vendimmarrës i mbajnë të gjithë te tabela; pamja tregon A–E, siç
+e kërkon Faza 4. Vrapimi: 6 sekonda.
+
+**Rregulli i veglës: festgeschrieben vetëm ajo që e konfirmon
+gegenrechnung.** `pruefen()` krahason të dy anët pas shkrimit; nëse gjen
+mospërputhje, bëhet rollback dhe thuhet çka ishte. `--nur-schauen` vrapon
+pa shkruar. Pse kështu: këtë javë u gjetën gjashtë hapa që shkruanin
+rezultat të gabuar në heshtje në vend që të ndalonin. Një sync i shtatë i
+tillë do ishte më i rrezikshmi — pas tij Oliveri lexon vrimën si të vërtetë.
+
+**Pamja u zgjerua te 59 kolona (03.11.2026, versioni 4).** Dafina:
+"mundesh me i shtu edhe keto dy kolona ska lidhje pse sjan te oliveri,
+mundesh me shtu edhe tjera nese nevojiten prej sqlite qe sjane te oliveri
+ideja eshte qe te funksionoj njesoj se si ka qene te SQLite".
+
+Pra kufiri i 46 kolonave **nuk vlen më** si kontratë. Pamja mban tash
+secilën fushë që `companies` i kishte te `master.db` — 13 shtesa:
+`kennung`, `domain`, `offers_automation_services`,
+`automation_check_reason`, `automation_checked_at`, `it_profil`,
+`it_profil_grund`, `campaign_eligible`, `ineligibility_reason`,
+`completeness`, `created_at`, `updated_at`, `last_enriched_at`.
+
+- **Kolonat e Oliverit mbesin 1–46, në rendin e vet.** Shtesat vijnë pas,
+  pra `SELECT *` i tij i kthen po ato kolona në po ato vende. Nëse i
+  kisha futur ndërmjet, çdo vend pas tyre do zhvendosej.
+- **Emrat e shtesave janë ata të SQLite-it**, pa përkthim. Kështu te çdo
+  emër shihet se vjen një-për-një nga tabela, dhe nuk duhet mbajtur dy
+  emra për një fushë.
+- **Jashtë mbesin tre:** `companies.id` (numër rreshti, lëviz), `synced_at`
+  dhe `zusammengelegt_in` — ato i takojnë bazës, jo të dhënave.
+- **Excel-i i Oliverit NUK u zgjerua.** Ndryshimi i kolonave të skedarit
+  që i dërgohet është ndryshim te ai, pra jashtë kësaj pune. E ruan
+  `test_die_excel_datei_bekommt_unsere_zusatzfelder_nicht`.
+
+**Një gabim renditjeje që u kap me provë, jo me lexim.** Kolonat
+`it_profil` i kisha vetëm te `04-it-profil.sql`, kurse pamja te `03`. Po
+skriptat e nisjes vrapojnë sipas emrit të skedarit — pra mbi një volum të
+ri, `03` do kërkonte kolona që `04` nuk i kishte krijuar ende. Tash
+kolonat rrijnë te `01-schema.sql` (vendi i vërtetë i një kolone), dhe
+`04` mbetet rruga e migrimit për një bazë që ekziston; dy vendet i mban
+bashkë `test_schema_und_migration_sind_sich_einig`. U provua me
+`down -v` dhe nisje nga zero: të katër skriptat kaluan pa gabim, dhe `04`
+e kapërceu shtesën me "already exists, skipping".
+
+**Provuar fushë për fushë, 03.11.2026:** 200 firma të rastit, të 28
+kolonat e secilës, **5.600 fusha, zero ndryshime** mes SQLite-it dhe
+pamjes. Pra pamja bën atë që bënte SQLite — qëllimi i migrimit.
+
+**Çka mbetet:** `historie.*` janë bosh te SQLite, pra kodi i tyre ekziston
+(shtesë-vetëm, ON CONFLICT DO NOTHING) po nuk është provuar mbi të dhëna
+të vërteta. Dhe migrimi aplikohet me dorë — skedarët janë idempotentë
+(`CREATE OR REPLACE`, `ADD COLUMN IF NOT EXISTS`, `ON CONFLICT DO
+NOTHING`), po një mekanizëm migrimi nuk ekziston në projekt. Te serveri
+atë do t'i duhet.
 
 ### Nisja e dërgimit
 

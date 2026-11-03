@@ -86,18 +86,42 @@ der Passwoerter, startet der Container absichtlich nicht.
 SELECT * FROM datawarehouse;
 ```
 
-Eine Ansicht in `public` mit 46 Spalten in seiner Reihenfolge (Phase 4,
-`deploy/postgres/03-datawarehouse.sql`). Nur `coldmail_read` darf sie
-lesen; `coldmail_sync` bekommt bewusst kein Recht darauf.
+Eine Ansicht in `public` mit **59 Spalten** (Phase 4 + 5,
+`deploy/postgres/03-datawarehouse.sql`): Olivers 46 auf Platz 1 bis 46 in
+seiner Reihenfolge, dahinter unsere 13 eigenen Felder aus master.db. Nur
+`coldmail_read` darf sie lesen; `coldmail_sync` bekommt bewusst kein
+Recht darauf.
 
 Zusammengelegte Firmen (`zusammengelegt_in` gesetzt) erscheinen NICHT -
 sonst saehe er die alte Zeile und die ueberlebende nebeneinander. Die
 Zeile selbst bleibt in `kern.firma` stehen, damit ihre Historie lesbar
 bleibt.
 
-**Die Spaltenzahl 46 stimmt mit Olivers Feldliste ueberein** (Mail "AW:
-DataWarehouse - Datenbank-Felder"): seine Liste hat genau 46 Eintraege,
-jeder hat hier seine Spalte.
+**Die ersten 46 Spalten stimmen mit Olivers Feldliste ueberein** (Mail
+"AW: DataWarehouse - Datenbank-Felder"): seine Liste hat genau 46
+Eintraege, jeder hat hier seine Spalte, an derselben Stelle wie vorher.
+
+**Dahinter stehen seit dem 03.11.2026 unsere 13 eigenen Felder** aus
+`companies` in master.db: `kennung`, `domain`,
+`offers_automation_services`, `automation_check_reason`,
+`automation_checked_at`, `it_profil`, `it_profil_grund`,
+`campaign_eligible`, `ineligibility_reason`, `completeness`,
+`created_at`, `updated_at`, `last_enriched_at`.
+
+Dafina am 03.11.2026: "mundesh me i shtu edhe keto dy kolona ska lidhje
+pse sjan te oliveri ... ideja eshte qe te funksionoj njesoj se si ka qene
+te SQLite". Die Datenbank kann damit alles, was die SQLite-Datei konnte -
+das war der Sinn des Umzugs. Nachgerechnet am 03.11.2026: 200 Firmen,
+alle 28 Spalten, 5.600 Felder, kein Unterschied.
+
+Nicht in der Ansicht: `companies.id` (Zeilennummer, wandert bei jedem
+Neuaufbau - `firma_uid` steht als "ID" an ihrer Stelle), `synced_at` und
+`zusammengelegt_in`. Die gehoeren der Datenbank, nicht den Daten.
+
+**Die Excel-Datei, die Oliver zugeschickt bekommt, hat die 13 NICHT.**
+Ihre Spalten zu aendern waere eine Aenderung bei ihm; das ist nicht
+passiert. Festgehalten in
+`test_die_excel_datei_bekommt_unsere_zusatzfelder_nicht`.
 
 Olivers Bezeichnungen wurden ueberall dort uebernommen, wo der
 Unterschied ein echter ist (Entscheidung Dafina, 08./09.09.2026):
@@ -140,17 +164,58 @@ leerem Volume. Auf einem Server mit Daten ist eine Aenderung deshalb ein
 `public.schema_version` (Version hochzaehlen, Notiz dazu), sonst weiss
 niemand mehr, welchen Stand eine Datenbank hat.
 
-Stand heute: **Version 2** (1 = Schema und Rollen, 2 = Ansicht
-datawarehouse). Auf einer Datenbank, die schon auf Version 1 laeuft,
-wird `03-datawarehouse.sql` einmal von Hand eingespielt:
+Stand heute: **Version 4**
+
+| Version | Was |
+|---|---|
+| 1 | Schema `kern` + `historie`, Rollen (01-schema.sql) |
+| 2 | Ansicht `datawarehouse`, 46 Spalten (03-datawarehouse.sql) |
+| 3 | `kern.firma.it_profil` + `it_profil_grund` (04-it-profil.sql) |
+| 4 | Ansicht um unsere 13 Felder erweitert, 59 Spalten (03-datawarehouse.sql) |
+
+**Eine Datenbank, die schon Daten haelt, auf Version 4 bringen** - in
+dieser Reihenfolge, denn die Ansicht zeigt die Spalten, die das erste
+Skript anlegt:
 
 ```
 sudo docker exec -i coldmail-postgres psql -U coldmail -d coldmail \
-     < deploy/postgres/03-datawarehouse.sql
+     < deploy/postgres/04-it-profil.sql          # Version 3
+sudo docker exec -i coldmail-postgres psql -U coldmail -d coldmail \
+     < deploy/postgres/03-datawarehouse.sql      # Version 4
 ```
 
-Das Skript traegt seine Version selbst ein. Pruefen mit
-`SELECT MAX(version) FROM public.schema_version;`
+Beide Skripte sind idempotent (`ADD COLUMN IF NOT EXISTS`, `CREATE OR
+REPLACE VIEW`, `ON CONFLICT DO NOTHING`) und tragen ihre Version selbst
+ein - ein zweiter Durchlauf schadet nicht. Pruefen mit:
+
+```
+SELECT MAX(version) FROM public.schema_version;        -- 4
+SELECT count(*) FROM information_schema.columns
+  WHERE table_name = 'datawarehouse';                  -- 59
+```
+
+Auf einem **leeren** Volume laufen alle vier Skripte von selbst in
+Dateinamen-Reihenfolge: 01 legt die Spalten mit an, darum kommt die
+Ansicht in 03 damit zurecht, und 04 findet sie schon vor ("already
+exists, skipping"). Am 03.11.2026 so geprueft: `down -v`, neu hoch, kein
+Fehler, 59 Spalten.
+
+### Den Spiegel ziehen (Phase 5)
+
+```
+.venv/bin/python werkzeuge/pg-sync.py                 # schreibt
+.venv/bin/python werkzeuge/pg-sync.py --nur-schauen   # rechnet nur nach
+```
+
+Das Werkzeug schreibt erst in einer Transaktion und rechnet dann gegen
+master.db nach; **festgeschrieben wird nur, was die Gegenrechnung
+bestaetigt.** Fehlt etwas, rollt es zurueck und nennt es. 44.825 Firmen
+brauchen rund sechs Sekunden.
+
+Firmen werden dabei **nie geloescht** - `historie.*` zeigt mit ON DELETE
+RESTRICT auf sie, und die Historie ist das eine, was sich nicht wieder
+herstellen laesst. Eine Firma, die aus master.db faellt, bleibt im
+Spiegel stehen.
 
 `down -v` loescht das Volume und spielt das Schema neu ein. Auf dem
 Server heisst das: alle gespiegelten Daten weg. `down` ohne `-v` ist

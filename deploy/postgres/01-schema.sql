@@ -79,6 +79,23 @@ CREATE TABLE kern.firma (
     automation_check_reason    text,
     automation_checked_at      text,
 
+    -- Nachgetragen am 03.11.2026 (Phase 5). In master.db stehen die zwei
+    -- seit dem 23.09.2026, hier fehlten sie: dieses Schema ist vom 08.09.
+    -- Dafinas Regel dazu - kampagnenfaehig ist nur, wer ein klares "yes"
+    -- hat; wer nicht eindeutig geurteilt ist, kommt in keine Kampagne.
+    --
+    -- "not_checked" wie oben, nicht NULL: "kein Urteil" und "Urteil nein"
+    -- sind nicht dasselbe, und ein NULL wuerde beides zu einem machen.
+    --
+    -- Sie stehen HIER, weil 03-datawarehouse.sql sie zeigt und die
+    -- initdb-Skripte in Dateinamen-Reihenfolge laufen - die Spalten
+    -- muessen also vor der Ansicht da sein. Fuer eine Datenbank, die es
+    -- schon gibt, traegt 04-it-profil.sql dasselbe nach (ADD COLUMN IF
+    -- NOT EXISTS); test_schema_und_migration_sind_sich_einig haelt die
+    -- zwei Stellen zusammen.
+    it_profil       text DEFAULT 'not_checked',
+    it_profil_grund text,
+
     campaign_eligible   boolean,
     ineligibility_reason text,
     completeness        integer,

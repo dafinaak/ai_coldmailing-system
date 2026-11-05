@@ -44,8 +44,45 @@ direkt im Datenverzeichnis.
 
 ## Ablauf (einmalig)
 
-1. Code synchronisieren:
-   `rsync -a --delete --exclude .venv --exclude .env --exclude laeufe --exclude .superpowers --exclude .git "AI Coldmailing system/" admin@178.104.175.42:/opt/coldmailing/app/`
+1. Code synchronisieren - MIT diesen Ausschluessen:
+
+   ```
+   rsync -a --delete \
+     --exclude .venv --exclude .env --exclude .git --exclude .superpowers \
+     --exclude laeufe --exclude daten --exclude entwuerfe \
+     --exclude kontakte.db --exclude __pycache__ --exclude '*.pyc' \
+     "AI Coldmailing system/" admin@178.104.175.42:/opt/coldmailing/app/
+   ```
+
+   **`--exclude daten` ist am 05.11.2026 dazugekommen, und das war ein
+   Fehler mit Folgen:** ohne ihn schiebt rsync die lokalen Datenbanken
+   (master.db 112 MB, stamm.db, die drei stamm-Kopien) nach
+   `app/daten/` - also 130 MB in den CODE-Ordner, an eine Stelle, von
+   der sie niemand liest. Die Daten gehoeren nach `/opt/coldmailing/daten`,
+   und der Code liest sie von dort ueber DATEN_DIR.
+
+   `--exclude laeufe` war schon richtig (463 MB Laufdaten).
+
+2. **Die Referenzdaten getrennt kopieren** (NICHT im Code-Ordner!).
+   `daten/` enthaelt neben den Datenbanken Dateien, die der Zinxhir
+   braucht, und die sucht er unter `<DATEN_DIR>/daten/`:
+
+   ```
+   ssh admin@178.104.175.42 'mkdir -p /opt/coldmailing/daten/daten'
+   rsync -a \
+     "AI Coldmailing system/daten/automation-klassifikation.json" \
+     "AI Coldmailing system/daten/plz-bundesland.json" \
+     "AI Coldmailing system/daten/osm-postal-codes-40-69.json" \
+     "AI Coldmailing system/daten/"*.csv \
+     admin@178.104.175.42:/opt/coldmailing/daten/daten/
+   ```
+
+   Ohne sie laeuft die Automatisierungs-Pruefung ins Leere: der Pool mit
+   4.964 geurteilten Firmen waere leer, und dann gilt jede Firma als
+   ungeprueft (Regel vom 21.08.2026) - kampagnenfaehig waere niemand
+   mehr.
+
+3. Alte Nummerierung ab hier (war 2.):
 2. `.env` auf dem Server anlegen (nie committen), `daten/`-Struktur anlegen,
    `users.yaml` mit Team-Namen + bcrypt-Hashes (Hash erzeugen:
    `python3 -c "from passlib.hash import bcrypt; print(bcrypt.hash('...'))"`)
@@ -282,7 +319,67 @@ und waeren mitten im Umzug gescheitert (gefunden am 05.11.2026 beim
 Vorbereiten, nicht auf dem Server). Jedes Werkzeug sagt in der ersten
 Zeile, welche Orte es benutzt - das gehoert mitgelesen.
 
-**Schritt 0: erst nachsehen, was ueberhaupt da ist.** Der Server hat die
+**Schritt 0 ist am 05.11.2026 GELAUFEN - hier das Ergebnis**, damit
+niemand es wieder raten muss:
+
+| auf dem Server | Stand 05.11.2026 |
+|---|---|
+| `coldmail-web` | laeuft, seit 3 Monaten |
+| `app/pipeline/*.py` | **23** Module (lokal: 60) |
+| `app/deploy/postgres/` | **fehlt** |
+| `app/werkzeuge/` | **leer** |
+| Postgres fuer coldmail | **gibt es nicht** (nur `ci-postgres`, anderer Stack) |
+| `daten/daten/` | **gibt es nicht** -> keine master.db, stamm.db, historie.db |
+| `daten/kontakte.db` | da, **0 Kontakte** |
+| `daten/sperrliste-global.yaml` | **0 Bytes - LEER** |
+| `daten/users.yaml` | 2 Nutzer |
+| `daten/laeufe/` | 2 Laufordner (lokal: 915) |
+| `backups/` | stamm.db + historie.db vom 03.11.2026 |
+| `.env` | 5 Variablen, **keine POSTGRES_** |
+
+**Zwei Funde daraus, die zaehlen:**
+
+1. **Der Zinxhir ist auf dem Server nie gelaufen.** Es gibt dort keine
+   master.db. `pg-sync.py` haette also nichts zu spiegeln - die Firmen,
+   die Identitaet und die Historie kommen aus dem DUMP (siehe unten),
+   nicht vom Server.
+
+2. **Die Sperrliste auf dem Server ist leer.** Lokal stehen dort 12
+   Eintraege, darunter zwei echte Widersprueche (nivako.de, grtnr.it).
+   Wuerde vom Server aus versendet, waere keiner davon gesperrt. Der
+   Dump bringt sie mit.
+
+**Der Weg ueber den Dump (14 MB statt 463 MB).** Auf der Arbeitsmaschine:
+
+```
+docker exec coldmail-postgres pg_dump -U coldmail -d coldmail -Fc -Z9 \
+    --exclude-table-data=public.schema_version > coldmail-postgres.dump
+```
+
+`--exclude-table-data=public.schema_version` gehoert dazu: die Tabelle
+fuellen die initdb-Skripte selbst, und ohne den Ausschluss meldet der
+Restore genau einen Konflikt darauf. (`-T` am pg_restore ist NICHT der
+Ausschluss - das ist die Trigger-Option.)
+
+Auf dem Server, nachdem Postgres laeuft:
+
+```
+cat coldmail-postgres.dump | sudo docker exec -i coldmail-postgres \
+    pg_restore -U coldmail -d coldmail --data-only --no-owner \
+    --disable-triggers
+```
+
+Am 05.11.2026 gegen ein LEERES Postgres durchgeprobt: keine Fehler, und
+danach 44.825 Firmen / 3.808 Entscheider / 58.118 Belege / 44.825 uids /
+12 Sperrlisten-Eintraege / Ansicht 44.825 Zeilen.
+
+**Was aus dem Dump NICHT auf den Server gehoert: `crm.kontakt`.** Die
+fuenf Zeilen dort sind lokale Testkontakte (drei aus dem August, zwei
+Proben vom 03.11.). Die Server-CRM ist leer und soll es bleiben, bis
+echte Antworten hereinkommen. Wer sie ausschliessen will, nimmt beim
+pg_dump zusaetzlich `--exclude-table-data=crm.kontakt`.
+
+**Schritt 0 (fuer das naechste Mal): erst nachsehen, was ueberhaupt da ist.** Der Server hat die
 Oberflaeche laufen, aber der Zinxhir ist dort womoeglich nie gelaufen -
 am 03.11.2026 hatte `app/` nur 23 der 60 pipeline-Module und ein leeres
 `werkzeuge/`. Dann gibt es dort KEINE master.db, und `pg-sync.py` haette

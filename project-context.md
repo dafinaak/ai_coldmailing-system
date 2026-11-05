@@ -2561,7 +2561,47 @@ tjerët.
 skedarë), `entwuerfe/` (50). Të vogla, dhe asnjëri nuk është i
 rrezikshëm si sperrliste-ja.
 
-### Serveri: gati dhe i provuar, po i bllokuar nga hyrja (05.11.2026)
+### Serveri: hyra, shikova, po shkrimi u ndal (05.11.2026, mbrëma)
+
+**Çelësi u gjet** te `~/Desktop/ViralLab/server/id_ed25519` — saktësisht
+ku thotë `DEPLOY.md`. Fjalëkalimi vjen nga keychain-i vetvetiu me
+`ssh-add --apple-use-keychain`. Hyrja punon: `prod-srv01-automations`,
+user `admin`.
+
+**Çka u pa (hapi 0, vetëm lexim):** gjendja e plotë rri te
+`deploy/DEPLOY.md` si tabelë. Dy gjetjet që numërojnë:
+
+1. **Zinxhiri nuk ka vrapuar kurrë te serveri.** `daten/daten/` nuk
+   ekziston — pa `master.db`, pa `stamm.db`, pa `historie.db`. Pra
+   `pg-sync.py` nuk ka çka pasqyron: firmat, identiteti dhe historia
+   vijnë nga **dump-i 14 MB**, nuk nga serveri.
+2. **Sperrliste-ja e serverit është 0 bajt — bosh.** Lokalisht ka 12
+   zëra, prej tyre dy kundërshtime të vërteta (nivako.de, grtnr.it).
+   Nëse dërgohej nga serveri, asnjëri nuk do ishte i ndaluar. Dump-i i
+   merr me vete.
+
+Veç tyre: `app/pipeline/` ka 23 nga 60 modulet, `deploy/postgres/`
+mungon, `werkzeuge/` bosh, Postgres i coldmail-it nuk ekziston, dhe
+`.env` nuk ka asnjë variabël `POSTGRES_`.
+
+**Shkrimi u ndal nga roja e lejeve** ("Production Deploy") te `rsync`-u i
+kodit. Leximet kaluan, shkrimet jo. Nuk u anashkalua. Pra migrimi pret
+lejen e Dafinës.
+
+**Tri gabime te udhëzuesi, gjetur gjatë përgatitjes dhe të ndrequr:**
+
+- `rsync`-u **nuk** e përjashtonte `daten/` — do kishte shtyrë 130 MB
+  bazash te dosja e **kodit**, në vend që nuk i lexon njeri.
+- Të dhënat referencë (`automation-klassifikation.json`, listat e
+  kodeve postare, `plz-bundesland.json`) duhen te `<DATEN_DIR>/daten/`,
+  dosje që te serveri nuk ekziston. Pa ato, kontrolli i automatizimit
+  vraponte bosh — dhe me rregullin e 21.08 **asnjë firmë** nuk do ishte
+  kampanjefähig.
+- `crm.kontakt` nga dump-i **nuk** duhet te serveri: të 5 rreshtat janë
+  kontakte prove lokale. CRM-i i serverit është bosh dhe duhet të
+  mbetet ashtu derisa të vijnë përgjigje të vërteta.
+
+### Serveri: radha e provuar (05.11.2026)
 
 Dafina: *"hyr te serveri edhe migroje aty databazen e plote tash me
 postgres, por mos e fshi ato tkalumen me sqlite"*.

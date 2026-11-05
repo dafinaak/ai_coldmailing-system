@@ -1760,6 +1760,64 @@ rezultati dukej i plotë. Kjo ishte dita e gjashtë e kësaj forme në tri javë
   projekti (dosja "wholix interface screenshots", e kopjuar nga desktopi i
   Leonardit).
 
+## DORËZIM: puna kaloi te Lenovo-ja (05.11.2026)
+
+Shkruar për seancën e radhës, në makinë tjetër. Lexoje këtë pjesë para
+se të premtosh gjë.
+
+### Të dhënat NUK udhëtojnë me kodin
+
+Kjo është gjëja që e kap njeriun në befasi. Gjendja e matur më 05.11:
+
+| skedari | te git? | pasoja te makina e re |
+|---|---|---|
+| `daten/stamm.db` (44.825 uid) | **po** | identiteti zhvendoset aty ✓ |
+| `daten/historie.db` (bosh) | **po** | ✓ |
+| `sperrliste-global.yaml` (12 zëra) | **po** | sperrliste-ja zhvendoset ✓ |
+| `daten/master.db` (112 MB, firmat) | **jo** | firmat **nuk** vijnë ✗ |
+| `kontakte.db` (3 kontakte CRM) | **jo** | CRM-i **nuk** vjen ✗ |
+| `users.yaml` (hyrja) | **jo** | pa hyrje te ndërfaqja ✗ |
+| `laeufe/` (463 MB, 5.596 JSON) | **jo** | ndërtimi nxjerr pothuaj zero ✗ |
+
+Dhe më e rëndësishmja: **të dhënat e Postgres rrijnë te një volum Docker
+në Mac-un.** Ato nuk udhëtojnë fare. Te makina e re Postgres-i nis
+**bosh** — skema vjen e plotë vetvetiu (versioni 9, provuar), po pa
+rreshta.
+
+Pra te Lenovo-ja punojnë: `identiteti-ne-postgres.py` dhe
+`sperrliste-ne-postgres.py`. **Nuk** punojnë: `pg-sync.py`,
+`crm-ne-postgres.py`, dhe `python -m pipeline master-db` (nuk ka
+`laeufe/`).
+
+Nëse duhet të vazhdohet vërtet me firmat atje, duhet njëra nga dy, dhe
+është vendim i Dafinës: `laeufe/` me rsync (463 MB), ose një dump i
+Postgres-it nga Mac-u.
+
+### Çka duhet bërë te makina e re, me radhë
+
+1. `git pull` — po para kësaj Dafina duhet t'i komitojë e shtyjë 8
+   skedarët e mbetur (shih fundin e seancës).
+2. `.env` e vet: `.env` nuk është te git, me arsye. Variablat e
+   Postgres-it rrijnë te `.env.example` (7 sosh). Fjalëkalimet duhen
+   vendosur, dhe **ato tri** i duhen edhe kontejnerit:
+   `POSTGRES_PASSWORD`, `COLDMAIL_SYNC_PASSWORD`, `COLDMAIL_READ_PASSWORD`.
+3. `docker compose --env-file .env -f deploy/docker-compose.postgres.yml up -d`
+   → skema versioni 9 vjen vetvetiu.
+4. `identiteti-ne-postgres.py`, pastaj `sperrliste-ne-postgres.py`.
+5. `pytest tests/ -q` → pritet **1.776 kalojnë, 2 të kapërcyer**.
+
+### Dy bllokime që nuk zgjidhen me kod
+
+- **OpenAI pa kredite** (`credit_balance_exhausted`, i kontrolluar edhe
+  më 05.11). Profili i tretë rri te 86 nga 114 zona, **5.113 gjykime të
+  pabëra**. Email-i për Ketin është i shkruar, nuk u dërgua. Rreth
+  **20–30 $** mbulojnë çdo gjë që dihet (0,50 $ për zonë e matur).
+- **Serveri: pa çelës SSH.** `ssh-agent` bosh, çelësi i dokumentuar te
+  `DEPLOY.md` nuk ekziston te Mac-u, dhe ai i parazgjedhur refuzohet.
+  Provimi i çelësave me radhë u ndal nga roja e lejeve, me të drejtë.
+  Radha e serverit është e shkruar dhe e provuar e tëra (shih
+  `deploy/DEPLOY.md`, "Der Umzug auf dem Server") — pret vetëm hyrjen.
+
 ## Hapat e ardhshëm
 
 ### Zonat e reja 40–69 (Jira AP-246, "In Progress" që nga 29.09.2026)
@@ -2502,6 +2560,102 @@ tjerët.
 **Mbetet nga hapi 6:** `users.yaml` (91 bajt, 1 user), `kunden/` (19
 skedarë), `entwuerfe/` (50). Të vogla, dhe asnjëri nuk është i
 rrezikshëm si sperrliste-ja.
+
+### Serveri: gati dhe i provuar, po i bllokuar nga hyrja (05.11.2026)
+
+Dafina: *"hyr te serveri edhe migroje aty databazen e plote tash me
+postgres, por mos e fshi ato tkalumen me sqlite"*.
+
+**NUK hyra dot.** `ssh-agent` pa çelësa, çelësi i dokumentuar te
+`DEPLOY.md` ("ViralLab-Ordner") nuk ekziston te kjo makinë, dhe çelësi i
+parazgjedhur refuzohet (`Permission denied (publickey)`). Provimi i
+çelësave me radhë u ndal nga roja e lejeve — **me të drejtë**; ajo është
+pikërisht gjuetia e kredencialeve që nuk duhet bërë, dhe nuk e anashkalova.
+Pra pret fjalën/çelësin e Dafinës.
+
+**Çka u bë ndërkohë — dhe një gjetje e vërtetë.**
+
+Kodi te serveri shkon me **rsync**, nuk me git (DEPLOY.md hapi 1). Pra
+commit-i nuk është kusht.
+
+Po të katër veglat e zhvendosjes **do kishin dështuar atje**: e kërkonin
+`daten/` dhe `.env` **brenda** dosjes së kodit, kurse serveri i ka ndaras
+(`app/`, `daten/`, `.env`). Do binin me zë, po mitten im Umzug. Gjetur
+nga të menduarit për serverin, nuk nga vrapimi — vrapimi do e tregonte
+atje, para ekipit.
+
+Ndreqja: `pipeline/orte.py` (8 teste) — `DATEN_DIR` (po ajo variabël që
+serveri përdor) dhe `ENV_DATEI`, me dy rregulla me qëllim:
+- një `DATEN_DIR` që nuk ekziston është **gabim**, nuk kthim te dosja e
+  projektit. Një gabim shkrimi ndryshe do thoshte: vegla punon te dosja
+  e gabuar dhe raporton sukses.
+- `woher()` e shkruan te rreshti i parë **cilën `.env`** kapi. Një `.env`
+  e gabuar do thoshte: çelësa nga tjetërkund.
+
+**Dy prova që e bëjnë radhën e serverit një komandë, nuk dhjetë:**
+
+1. **Volum bosh → skema vjen e plotë vetvetiu.** Ngrita një Postgres të
+   dytë bosh dhe e lashë të vrapojë vetë: të **nëntë** skriptet me radhë,
+   zero gabime, versioni 9, 59 kolona te pamja, të pesë skemat, dhe të
+   drejtat e sakta. Këtë radhë e kisha provuar vetëm për 01–04; 05–09 i
+   shtova më vonë dhe **kurrë nuk e kisha provuar** — dhe pikërisht ajo
+   radhë më gënjeu dy herë këtë javë.
+2. **Prova e thatë e tërë radhës, në ndarjen e serverit.** Strukturë si
+   atje (kodi veç, të dhënat veç, `.env` veç), Postgres bosh, dhe të
+   katër veglat me `DATEN_DIR`: të katra punuan, çdo gegenrechnung e
+   pastër, dhe në fund 44.825 firma / 3.808 vendimmarrës / 58.118 burime
+   / 44.825 uid / 3 CRM / 12 sperrliste, pamja 44.825 rreshta.
+
+Radha e provuar rri te `deploy/DEPLOY.md`. Një hollësi që kushton:
+**`sudo -E`** — pa `-E` humb `DATEN_DIR` dhe veglat kërkojnë prapë te
+dosja e kodit.
+
+**Pyetja e shtegut — e zgjidhur nga kodi (05.11.2026, me kërkesë të
+Dafinës: "kontrlloje ti").**
+
+Përgjigjja rri te `deploy/docker-compose.coldmail.yml`:
+
+```
+environment:  DATEN_DIR: /daten
+volumes:      /opt/coldmailing/daten:/daten
+```
+
+Dhe tri modulet e kanë `DB_NAME = "daten/<emri>.db"`, relative ndaj
+dosjes së të dhënave. Pra:
+
+```
+kontejneri   /daten/daten/master.db
+serveri      /opt/coldmailing/daten/daten/master.db
+```
+
+**Dosja e dytë `daten/daten/` nuk është gabim shkrimi.** `DEPLOY.md` e
+përshkruante `daten/` pa të — udhëzuesi ishte i paplotë, nuk kodi. U
+ndrequr, me të tri shtegjet të treguara pranë moduleve që i përcaktojnë.
+Forma e plotë:
+
+```
+<DATEN_DIR>/
+├── daten/{master,stamm,historie}.db
+├── kontakte.db
+├── sperrliste-global.yaml
+├── users.yaml
+├── kunden/
+└── laeufe/leadquellen/
+```
+
+Lokalisht është po ai model, vetëm se aty dosja e projektit **është**
+dosja e të dhënave. Pra prova e thatë e 05.11 ishte ndërtuar saktë.
+
+**Pyetja e re, dhe kjo nuk zgjidhet pa hyrë:** a ka serveri fare
+`master.db`. Më 03.11 `app/` kishte 23 nga 60 modulet e `pipeline/` dhe
+`werkzeuge/` bosh — pra zinxhiri mund të mos ketë vrapuar kurrë atje.
+Atëherë `pg-sync.py` nuk ka çka pasqyron, dhe firmat e identiteti duhen
+sjellë **nga këtu**: ose `laeufe/` me rsync atje e ndërtim aty (463 MB),
+ose një dump i bazës lokale. Zgjedhja është e Dafinës; u shkrua te
+`DEPLOY.md` si "Schritt 0: erst nachsehen" — shiko para se të prekësh.
+
+**Asnjë skedar SQLite nuk fshihet** — urdhër i Dafinës, dhe veglat
+gjithsesi nuk e bëjnë.
 
 ### Nisja e dërgimit
 

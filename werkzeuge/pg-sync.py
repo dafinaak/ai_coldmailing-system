@@ -47,12 +47,22 @@ sys.path.insert(0, str(PROJEKT))
 
 from pipeline import pg_sync  # noqa: E402
 from pipeline.env import lade_dotenv  # noqa: E402
+from pipeline.orte import (  # noqa: E402
+    daten_dir, env_datei, woher)
+# Wo die Daten und die .env liegen, entscheidet pipeline/orte (seit dem
+# 05.11.2026): hier der Projektordner, auf dem Server
+# /opt/coldmailing/daten bzw. /opt/coldmailing/.env. Vorher griff dieses
+# Werkzeug fest in den Code-Ordner und waere auf dem Server mitten im
+# Umzug gescheitert.
+
+DATEN = daten_dir()
 
 NUR_SCHAUEN = "--nur-schauen" in sys.argv[1:]
 
 
 def main() -> int:
-    lade_dotenv(str(PROJEKT / ".env"))
+    lade_dotenv(str(env_datei()))
+    print(woher())
     url = os.environ.get("POSTGRES_SYNC_URL") or os.environ.get("POSTGRES_URL")
     if not url:
         print("NDALIM: POSTGRES_SYNC_URL nuk rri te .env (shih .env.example)")
@@ -63,8 +73,8 @@ def main() -> int:
         print("NDALIM: psycopg mungon - pip install 'psycopg[binary]'")
         return 2
 
-    master = PROJEKT / "daten/master.db"
-    historie = PROJEKT / "daten/historie.db"
+    master = DATEN / "daten/master.db"
+    historie = DATEN / "daten/historie.db"
     # stamm.db steht hier nicht mehr: seit dem 03.11.2026 (Phase 6,
     # Schritt 3) liest der Sync die Identitaet aus Postgres, ueber
     # dieselbe Verbindung. Die Datei bleibt als geprueftes Original

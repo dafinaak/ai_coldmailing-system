@@ -12,11 +12,35 @@ Server: prod-srv01-automations (Hetzner, 178.104.175.42), Zugang per SSH
 │   ├── Dockerfile
 │   ├── deploy/…
 │   ├── pipeline/  web/  prompts/
-├── daten/            Volume: kunden/, laeufe/, sperrliste-global.yaml, users.yaml
+├── daten/            Volume -> im Container /daten (DATEN_DIR)
+│   ├── daten/            die Datenbanken (ja, noch eine Ebene "daten")
+│   │   ├── master.db         pipeline/master_db.py:   DB_NAME="daten/master.db"
+│   │   ├── stamm.db          pipeline/stamm_db.py:    DB_NAME="daten/stamm.db"
+│   │   └── historie.db       pipeline/historie_db.py: DB_NAME="daten/historie.db"
+│   ├── kontakte.db       CRM (daten_dir/kontakte.db)
+│   ├── sperrliste-global.yaml
+│   ├── users.yaml
+│   ├── kunden/
+│   └── laeufe/leadquellen/
 ├── .env              Schluessel (APIFY/HUNTER/DROPCONTACT/OPENROUTER|ANTHROPIC/INSTANTLY, WEB_SECRET)
 │                     -> wird per compose env_file in den Container injiziert
 └── ERSTZUGANG.txt    Start-Passwoerter (chmod 600) - nach Uebergabe LOESCHEN
 ```
+
+**Die zweite Ebene `daten/daten/` ist kein Tippfehler** (nachgesehen am
+05.11.2026, weil die Beschreibung hier sie verschwieg und ich sie nicht
+raten wollte). Der Weg steht in drei Modulen als `DB_NAME =
+"daten/<name>.db"`, jeweils relativ zum Datenverzeichnis. Und
+`docker-compose.coldmail.yml` setzt `DATEN_DIR: /daten` mit
+`/opt/coldmailing/daten:/daten` - also:
+
+    Container   /daten/daten/master.db
+    Server      /opt/coldmailing/daten/daten/master.db
+
+Lokal ist es dasselbe Muster, nur ist dort das Projektverzeichnis das
+Datenverzeichnis: `<projekt>/daten/master.db`. `kontakte.db`,
+`sperrliste-global.yaml` und `users.yaml` liegen eine Ebene darueber,
+direkt im Datenverzeichnis.
 
 ## Ablauf (einmalig)
 
@@ -235,6 +259,80 @@ nicht:** der Inhalt ist verschieden. Einen Kunden oder Partner von der
 Liste zu nehmen ist eine normale Entscheidung, die die Oberflaeche
 anbietet. Einen Widerspruch zurueckzunehmen ist es nicht - der liegt
 darum in der anderen Tabelle, mit anderen Rechten.
+
+### Der Umzug auf dem Server - die ganze Reihenfolge (05.11.2026)
+
+**Zuerst die gute Nachricht, nachgemessen:** auf einem LEEREN Volume
+laufen alle neun Schema-Skripte von selbst, in Dateinamen-Reihenfolge.
+Am 05.11.2026 mit einem zweiten, leeren Postgres geprueft: 01 bis 09
+ohne Fehler, Version 9, 59 Spalten in Olivers Ansicht, alle fuenf
+Schemata, und die Rechte richtig (coldmail_sync darf die Identitaet
+NICHT loeschen, die Sperrliste schon). Auf einem frischen Server gibt es
+also KEINE Migration von Hand - ein `up -d` genuegt.
+
+**DATEN_DIR ist auf dem Server Pflicht.** Die Werkzeuge suchen die Daten
+sonst im Code-Ordner:
+
+    /opt/coldmailing/app/      der Code
+    /opt/coldmailing/daten/    die Daten    <- DATEN_DIR
+    /opt/coldmailing/.env      die Schluessel
+
+Ohne `DATEN_DIR` griffen sie nach `/opt/coldmailing/app/daten/master.db`
+und waeren mitten im Umzug gescheitert (gefunden am 05.11.2026 beim
+Vorbereiten, nicht auf dem Server). Jedes Werkzeug sagt in der ersten
+Zeile, welche Orte es benutzt - das gehoert mitgelesen.
+
+**Schritt 0: erst nachsehen, was ueberhaupt da ist.** Der Server hat die
+Oberflaeche laufen, aber der Zinxhir ist dort womoeglich nie gelaufen -
+am 03.11.2026 hatte `app/` nur 23 der 60 pipeline-Module und ein leeres
+`werkzeuge/`. Dann gibt es dort KEINE master.db, und `pg-sync.py` haette
+nichts zu spiegeln. Also zuerst:
+
+```
+ls -la /opt/coldmailing/daten/ /opt/coldmailing/daten/daten/ 2>&1
+```
+
+* **master.db ist da** -> der Ablauf unten, Schritt 1 bis 3.
+* **master.db fehlt** -> die Firmen und die Identitaet kommen NICHT vom
+  Server. Dann: Postgres starten (Schritt 1), nur `crm-ne-postgres.py`
+  und `sperrliste-ne-postgres.py` laufen lassen (die Dateien dafuer sind
+  da), und die Firmen von HIER aus einspielen - entweder `laeufe/` per
+  rsync hinueber und dort bauen, oder den Spiegel aus der lokalen
+  Datenbank ziehen. Welches von beiden, entscheidet Dafina; es ist ein
+  Unterschied von 463 MB Uebertragung gegen einen Dump.
+
+```
+cd /opt/coldmailing/app
+export DATEN_DIR=/opt/coldmailing/daten
+
+# 1. Postgres starten (Schema kommt von selbst, Version 9)
+sudo docker compose --env-file /opt/coldmailing/.env \
+     -f deploy/docker-compose.postgres.yml up -d
+sudo docker exec coldmail-postgres psql -U coldmail -d coldmail \
+     -c "SELECT MAX(version) FROM public.schema_version"      # 9
+
+# 2. Die Daten - in DIESER Reihenfolge, jede mit Gegenrechnung
+sudo -E .venv/bin/python werkzeuge/pg-sync.py --nur-schauen
+sudo -E .venv/bin/python werkzeuge/pg-sync.py                 # Firmen
+sudo -E .venv/bin/python werkzeuge/identiteti-ne-postgres.py   # Identitaet
+sudo -E .venv/bin/python werkzeuge/crm-ne-postgres.py          # CRM
+sudo -E .venv/bin/python werkzeuge/sperrliste-ne-postgres.py   # Sperrliste
+
+# 3. Ab jetzt baut der Zinxhir selbst dorthin
+sudo -E .venv/bin/python -m pipeline master-db                 # postgres:kern
+```
+
+`sudo -E` ist kein Detail: ohne `-E` ist `DATEN_DIR` weg und die
+Werkzeuge suchen wieder im Code-Ordner.
+
+**Am 05.11.2026 komplett geprobt**, mit genau dieser Ordner-Trennung und
+einem leeren Postgres: alle vier Werkzeuge liefen durch, jede
+Gegenrechnung ohne Abweichung, und am Ende stand 44.825 / 3.808 /
+58.118 / 44.825 uids / 3 CRM / 12 Sperrliste, Ansicht 44.825 Zeilen.
+
+**Erst DANACH der neue Interface-Code.** Die Reihenfolge ist keine Wahl:
+er BRAUCHT Postgres fuer CRM, Sperrliste und Firmen. Umgekehrt stuende
+die Oberflaeche ohne Datenbank da.
 
 ### Der erste Bau auf dem Server (Phase 6, Schritt 4b)
 

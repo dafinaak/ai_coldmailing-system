@@ -31,21 +31,31 @@ sys.path.insert(0, str(PROJEKT))
 
 from pipeline import sperrliste_speicher as speicher  # noqa: E402
 from pipeline.env import lade_dotenv  # noqa: E402
+from pipeline.orte import (  # noqa: E402
+    daten_dir, env_datei, woher)
+# Wo die Daten und die .env liegen, entscheidet pipeline/orte (seit dem
+# 05.11.2026): hier der Projektordner, auf dem Server
+# /opt/coldmailing/daten bzw. /opt/coldmailing/.env. Vorher griff dieses
+# Werkzeug fest in den Code-Ordner und waere auf dem Server mitten im
+# Umzug gescheitert.
+
+DATEN = daten_dir()
 
 NUR_SCHAUEN = "--nur-schauen" in sys.argv[1:]
 BRAUCHT_VERSION = 9
 
 
 def main() -> int:
-    quelle = PROJEKT / speicher.DATEINAME
+    quelle = DATEN / speicher.DATEINAME
     if not quelle.exists():
         print(f"NDALIM: {speicher.DATEINAME} nuk ekziston")
         return 2
-    lade_dotenv(str(PROJEKT / ".env"))
+    lade_dotenv(str(env_datei()))
+    print(woher())
 
     # Aus der DATEI lesen, ganz gleich was im Betrieb gilt.
     speicher.ABLAGE = speicher.DATEI
-    aus_datei = speicher.laden(PROJEKT)
+    aus_datei = speicher.laden(DATEN)
     print(f"{speicher.DATEINAME}: {len(aus_datei)} zera")
     for e in aus_datei:
         wert = e if isinstance(e, str) else (e.get("domain") or e.get("email"))
@@ -70,12 +80,12 @@ def main() -> int:
         return 2
 
     if NUR_SCHAUEN:
-        drueben = speicher.laden(PROJEKT)
+        drueben = speicher.laden(DATEN)
         print(f"--- gjendja tash te Postgres: {len(drueben)} zera ---")
         print("--nur-schauen: asgje nuk u shkrua.")
         return 0
 
-    speicher.speichern(PROJEKT, aus_datei)
+    speicher.speichern(DATEN, aus_datei)
 
     # ------------------------------------------------- Gegenrechnung
     #
@@ -83,7 +93,7 @@ def main() -> int:
     # pipeline/config.py daraus macht: das ist die Form, die der Versand
     # wirklich sieht. Stimmt die rohe Liste und die abgeleitete nicht,
     # waere der Umzug "erfolgreich" und der Schutz trotzdem anders.
-    drueben = speicher.laden(PROJEKT)
+    drueben = speicher.laden(DATEN)
     gjetje = []
     if drueben != aus_datei:
         gjetje.append(f"lista e papërpunuar ndryshon: {len(aus_datei)} "
@@ -95,9 +105,9 @@ def main() -> int:
     from pipeline.config import lade_globale_sperrlisten_eintraege
 
     speicher.ABLAGE = speicher.DATEI
-    nga_datei = lade_globale_sperrlisten_eintraege(str(PROJEKT))
+    nga_datei = lade_globale_sperrlisten_eintraege(str(DATEN))
     speicher.ABLAGE = speicher.POSTGRES
-    nga_pg = lade_globale_sperrlisten_eintraege(str(PROJEKT))
+    nga_pg = lade_globale_sperrlisten_eintraege(str(DATEN))
     if nga_datei != nga_pg:
         gjetje.append(f"lista e derivuar (ajo qe e shikon dergimi) "
                       f"ndryshon: {len(nga_datei)} kundrejt {len(nga_pg)}")

@@ -164,7 +164,7 @@ leerem Volume. Auf einem Server mit Daten ist eine Aenderung deshalb ein
 `public.schema_version` (Version hochzaehlen, Notiz dazu), sonst weiss
 niemand mehr, welchen Stand eine Datenbank hat.
 
-Stand heute: **Version 7**
+Stand heute: **Version 9**
 
 | Version | Was |
 |---|---|
@@ -175,8 +175,10 @@ Stand heute: **Version 7**
 | 5 | `crm.kontakt` - die frueheren CRM-Kontakte (05-crm.sql) |
 | 6 | `historie.kennung` in allen drei Tabellen (06-historie-kennung.sql) |
 | 7 | Schema `stamm` - die fruehere stamm.db (07-stamm.sql) |
+| 8 | `kern.firma.zuletzt_gebaut` - der Export nimmt nur den letzten Bau (08-firmen-bau.sql) |
+| 9 | Schema `betrieb` mit `sperrliste` - die fruehere sperrliste-global.yaml (09-sperrliste.sql) |
 
-**Eine Datenbank, die schon Daten haelt, auf Version 7 bringen** - in
+**Eine Datenbank, die schon Daten haelt, auf Version 9 bringen** - in
 DIESER Reihenfolge. Die Ansicht in 03 zeigt Spalten, die 04 und 06
 anlegen, also laeuft sie zuletzt:
 
@@ -190,6 +192,10 @@ sudo docker exec -i coldmail-postgres psql -U coldmail -d coldmail \
 sudo docker exec -i coldmail-postgres psql -U coldmail -d coldmail \
      < deploy/postgres/07-stamm.sql              # Version 7
 sudo docker exec -i coldmail-postgres psql -U coldmail -d coldmail \
+     < deploy/postgres/08-firmen-bau.sql         # Version 8
+sudo docker exec -i coldmail-postgres psql -U coldmail -d coldmail \
+     < deploy/postgres/09-sperrliste.sql         # Version 9
+sudo docker exec -i coldmail-postgres psql -U coldmail -d coldmail \
      < deploy/postgres/03-datawarehouse.sql      # Version 4, zuletzt
 ```
 
@@ -199,7 +205,7 @@ NOTHING`) und tragen ihre Version selbst ein - ein zweiter Durchlauf
 schadet nicht. Pruefen mit:
 
 ```
-SELECT MAX(version) FROM public.schema_version;        -- 7
+SELECT MAX(version) FROM public.schema_version;        -- 9
 SELECT count(*) FROM information_schema.columns
   WHERE table_name = 'datawarehouse';                  -- 59
 SELECT count(*) FROM information_schema.columns        -- 3
@@ -207,7 +213,55 @@ SELECT count(*) FROM information_schema.columns        -- 3
 -- coldmail_sync darf die Identitaet NICHT loeschen (Version 7):
 SELECT has_table_privilege('coldmail_sync','stamm.firma_uid','DELETE');  -- f
 SELECT has_table_privilege('coldmail_sync','stamm.alias','DELETE');      -- t
+-- Version 8: der Stempel des letzten Baus
+SELECT count(DISTINCT zuletzt_gebaut) FROM kern.firma;   -- 1 nach einem Bau
+-- Version 9: die Sperrliste, und wer sie aendern darf
+SELECT count(*) FROM betrieb.sperrliste;                      -- 12 am 05.11.
+SELECT has_table_privilege('coldmail_sync','betrieb.sperrliste','DELETE');
+                                                              -- t (anders als
+                                                              -- historie.opt_out)
 ```
+
+**Die Sperrliste nach dem Umzug fuellen** (Version 9), auf dem Server
+nach dem ersten Spiegeln:
+
+```
+sudo .venv/bin/python werkzeuge/sperrliste-ne-postgres.py --nur-schauen
+sudo .venv/bin/python werkzeuge/sperrliste-ne-postgres.py
+```
+
+**Warum `betrieb.sperrliste` DELETE erlaubt und `historie.opt_out`
+nicht:** der Inhalt ist verschieden. Einen Kunden oder Partner von der
+Liste zu nehmen ist eine normale Entscheidung, die die Oberflaeche
+anbietet. Einen Widerspruch zurueckzunehmen ist es nicht - der liegt
+darum in der anderen Tabelle, mit anderen Rechten.
+
+### Der erste Bau auf dem Server (Phase 6, Schritt 4b)
+
+Seit dem 05.11.2026 schreibt `master_db.bauen()` direkt nach Postgres.
+Auf dem Server liegt aber noch eine alte `master.db` und ein leeres
+Postgres. Reihenfolge dort:
+
+```
+# 1. einmal spiegeln, damit die Datenbank ihren Anfangsstand hat
+sudo .venv/bin/python werkzeuge/pg-sync.py --nur-schauen
+sudo .venv/bin/python werkzeuge/pg-sync.py
+
+# 2. ab jetzt baut der Zinxhir selbst dorthin
+sudo .venv/bin/python -m pipeline master-db
+```
+
+**Wichtig zum Verstehen:** Firmen werden in Postgres NIE geloescht - die
+Historie zeigt mit ON DELETE RESTRICT auf sie. Eine Firma, die aus den
+gesammelten Daten herausfaellt, bleibt also stehen. Damit der Export
+trotzdem dasselbe zeigt wie fruehe das `DROP + CREATE` in SQLite, traegt
+jede Firma `zuletzt_gebaut`, und der Export nimmt nur den letzten Bau.
+Nicht in der Liste, aber in der Tabelle.
+
+Hat noch KEIN Bau gestempelt (alle NULL - genau der Zustand direkt nach
+dem Spiegeln), kommen alle Firmen. Eine leere Liste waere dort das
+falsche Ergebnis: sie saehe aus wie "keine Firmen" statt wie "noch kein
+Bau".
 
 Auf einem **leeren** Volume laufen alle Skripte von selbst in
 Dateinamen-Reihenfolge: 01 legt die Spalten mit an, darum kommt die

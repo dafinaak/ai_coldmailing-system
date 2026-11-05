@@ -161,15 +161,24 @@ def lade_globale_sperrlisten_eintraege(daten_dir) -> list[dict]:
     sie die einzige Quelle, deshalb wird hier nicht mehr frueh mit einer
     leeren Liste abgebrochen.
     """
-    pfad = Path(daten_dir) / "sperrliste-global.yaml"
-    if not pfad.exists():
+    # WO die Liste liegt, entscheidet pipeline/sperrliste_speicher - seit
+    # dem 05.11.2026 (Phase 6, Schritt 6a) ist das Postgres.
+    #
+    # Hier stand vorher ein direkter Griff auf sperrliste-global.yaml,
+    # waehrend die Widerspruch-Haelfte darunter schon aus Postgres kam.
+    # Die Liste, an der haengt WEM NICHT GESCHRIEBEN WIRD, lag damit in
+    # zwei Buechern - genau das, wovor der Kommentar unten seit dem
+    # 28.08.2026 warnt. Der Riss ist bei Schritt 2 entstanden.
+    #
+    # Nichts wird abgefangen: ein Fehler beim Lesen muss durchschlagen.
+    # Eine leere Liste sieht aus wie "niemand ist gesperrt", und unter
+    # dieser Annahme wird versendet.
+    from pipeline.sperrliste_speicher import laden as _sperrliste_laden
+
+    inhalt = _sperrliste_laden(daten_dir)
+    if not inhalt:
         return _opt_outs_aus_historie(daten_dir)
-    inhalt = yaml.safe_load(pfad.read_text(encoding="utf-8")) or []
-    if not isinstance(inhalt, list):
-        raise ValueError(
-            f"sperrliste-global.yaml in {pfad} ist falsch aufgebaut: erwartet wird eine "
-            f"Liste von Domains (z.B. '- konkurrent-ki.de'), gefunden wurde "
-            f"stattdessen: {type(inhalt).__name__}.")
+    pfad = Path(daten_dir) / "sperrliste-global.yaml"
     ergebnis = []
     for eintrag in inhalt:
         if isinstance(eintrag, str):

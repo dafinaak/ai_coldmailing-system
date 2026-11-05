@@ -114,3 +114,47 @@ def _stamm_liegt_in_sqlite(monkeypatch):
     from pipeline import stamm_db, stamm_speicher
 
     monkeypatch.setattr(stamm_speicher, "UEBERSCHRIEBEN", stamm_db)
+
+
+# --------------------------------------------------------------------------
+# Wo die Firmen liegen (05.11.2026, Phase 6 Schritt 4b)
+#
+# Seit diesem Tag sind die Firmen in Postgres - bauen() schreibt dorthin,
+# der Export liest von dort. Im Betrieb ist das richtig und soll bei
+# fehlendem Postgres auch laut scheitern.
+#
+# bauen() wird in dieser Suite an 76 Stellen gerufen, in zwoelf Dateien.
+# Ohne diese Vorgabe braeuchte jeder davon einen Container. Darum steht
+# sie HIER, in der Test-Einrichtung, und nicht als Rueckfall im
+# Produktionscode - derselbe Unterschied wie bei der Historie und beim
+# Stamm darueber.
+#
+# tests/test_firmen_lesen.py und tests/test_firmen_schreiben.py
+# ueberschreiben das und laufen gegen beide Ablagen.
+
+@pytest.fixture(autouse=True)
+def _firmen_liegen_in_sqlite(monkeypatch):
+    from pipeline import firmen_speicher
+
+    monkeypatch.setattr(firmen_speicher, "ABLAGE", firmen_speicher.SQLITE)
+
+
+# --------------------------------------------------------------------------
+# Wo die Sperrliste liegt (05.11.2026, Phase 6 Schritt 6a)
+#
+# Seit diesem Tag liegt sie in Postgres - vorher sperrliste-global.yaml.
+# Im Betrieb ist das richtig und soll bei fehlendem Postgres laut
+# scheitern: eine leere Sperrliste sieht aus wie "niemand ist gesperrt".
+#
+# Die Suite braucht kein Postgres. Vorgabe darum HIER, wie bei der
+# Historie, beim Stamm und bei den Firmen darueber.
+#
+# tests/test_sperrliste_speicher.py ueberschreibt das und laeuft gegen
+# beide Ablagen.
+
+@pytest.fixture(autouse=True)
+def _sperrliste_liegt_in_der_datei(monkeypatch):
+    from pipeline import sperrliste_speicher
+
+    monkeypatch.setattr(sperrliste_speicher, "ABLAGE",
+                        sperrliste_speicher.DATEI)

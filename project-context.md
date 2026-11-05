@@ -2009,9 +2009,9 @@ ajo e rikonfirmoi. Pra ndërtohet e tëra.
 | 1 | CRM-i (`kontakte.db`, 3 rreshta) | **gati, 03.11.2026** |
 | 2 | Historia (`historie.db`, bosh) | **gati, 03.11.2026** |
 | 3 | Identiteti (`stamm.db`, 44.825 uid) | **gati, 03.11.2026** |
-| 4 | Firmat — zinxhiri shkruan drejt, `master.db` bie | pret |
-| 5 | Dosjet e vrapimeve (463 MB, 5.589 JSON) | pret |
-| 6 | Gjendja e punës (`kunden/`, `entwuerfe/`, users, sperrliste) | pret |
+| 4 | Firmat — zinxhiri shkruan drejt, `master.db` bie | **gati, 05.11.2026** |
+| 5 | Dosjet e vrapimeve (463 MB, 5.596 JSON) | **nuk zhvendoset — shih më poshtë** |
+| 6 | Gjendja e punës (`kunden/`, `entwuerfe/`, users, sperrliste) | sperrliste **gati 05.11.2026**; pjesa tjetër pret |
 
 **Hapi 1 — si u bë, se modeli vlen për të gjithë hapat:**
 
@@ -2254,6 +2254,254 @@ SQLite-it.
 rreshta dhe thirret 76 herë te testet e në katër vegla. Skema te Postgres
 është gati (`kern.firma` i ka të 28 kolonat e `companies`), pra puna është
 rruga e shkrimit dhe eksportet që lexojnë prej saj.
+
+### Faza 6, hapi 4a: leximi i firmave (05.11.2026)
+
+**Radha: leximi para shkrimit.** Postgres tash është pasqyrë e **provuar**
+e `master.db`. Sa kohë që është ashtu, i njëjti eksport mund të vrapojë
+nga të dyja anët dhe të krahasohet qeli për qeli. Të ndërrosh shkrimin i
+pari do thoshte t'i heqësh vetes këtë mundësi krahasimi para se ta kishe
+përdorur.
+
+**Çka u ndërtuar:** `pipeline/firmen_lesen.py` — një sesion leximi
+(`alle()`, `personen(firma)`, `quellen(firma)`), një vend vendos ruajtjen.
+Katër thirrësit u ndërruan: eksporti i Excel-it te `master_db.py` dhe tri
+veglat ([zona32-export.py](werkzeuge/zona32-export.py),
+[zona32-itliste.py](werkzeuge/zona32-itliste.py),
+[bundesland-fuellen.py](werkzeuge/bundesland-fuellen.py)).
+
+Dy gjëra që nuk shkonin ashtu si ishin:
+
+- **`companies.id` nuk ekziston te Postgres.** Çelësi është `firma_uid`.
+  Prandaj moduli merr **firmën vetë** si çelës, nuk numrin e rreshtit —
+  asnjë thirrës nuk duhet ta dijë cila kolonë mban identitetin, dhe
+  asnjëri nuk mund ta ngatërrojë.
+- **Një pyetje për firmë = ~90.000 pyetje** për 44.825 firma. Mbi skedar
+  ngadalë, përmes lidhjes e papërdorshme. Tash tri pyetje dhe grupimi
+  bëhet te moduli — **njësoj te dy ruajtjet**, që renditja të mos varet
+  nga ruajtja.
+
+**GJETJA — renditja, dhe një arsyetim i gabuar nga unë.**
+
+Krahasimi i parë i eksportit të vërtetë dha **4.535 qeli të ndryshme**, dhe
+te rreshti 2 nuk ishte fare e njëjta firmë. Shpjegimi i parë që dhashë
+ishte collation-i (SQLite bajta, Postgres gjuhë). **Matja e rrëzoi:** ky
+Postgres është `postgres:16-alpine`, dhe musl-libc nuk ka të dhëna
+locale — `en_US.utf8` aty sillet si `C`, pra edhe ai bajta. Të dy anët
+dhanë po atë radhë për provën.
+
+Shkaku i vërtetë janë **barazimet**: **77 firma pa emër fare** dhe **288
+emra që vijnë më shumë se një herë**. Te barazimi, pa rregull tjetër,
+vendos ruajtja — dhe të dyja vendosin ndryshe.
+
+**Ndreqja:** renditja bëhet **në Python**, njësoj për të dyja — sipas
+bajtave të UTF-8, `NULL` i pari (si SQLite), dhe prerësi i fundit i
+barazimit është **`firma_uid`**. `ORDER BY` u hoq fare nga SQL-i.
+
+Pse uid-i si prerës është përmirësim dhe jo ndryshim i rastit: te emrat
+e dyfishtë radha **tashmë lëviz** sot, sepse `companies.id` lëviz te çdo
+rindërtim (matur 08.09.2026: dy rindërtime, të 10.183 numrat ndryshuan,
+0 uid ndryshuan). Pra Oliveri ato rreshta i merrte në radhë tjetër te
+çdo dorëzim, pa arsye. Tash rrijnë fiks.
+
+**Ç'u provua:**
+
+- **Eksporti i vërtetë, i njëjti nga dy anët: 2.375.778 qeli të
+  krahasuara, 0 ndryshime.** 44.826 rreshta (koka + 44.825 firma).
+- **Kundrejt radhës që Oliveri e merr sot:** të njëjtat firma, dhe
+  **392 rreshta nga 44.825 (0,9 %)** në pozitë tjetër — të gjithë te
+  emrat e dyfishtë. **Asnjë firmë me emër të vetëm nuk ndryshoi vend.**
+- 25 teste, kontrata mbi **të dyja** ruajtjet.
+- **Nëntë mutacione të kapura**, çdoherë nga testi i saktë.
+- **Tri teste të mia dështuan si roje dhe u ndreqën**, të gjitha nga
+  prova e mutacionit: renditja brenda firmës (SQL-i i prishur i kapte
+  gabimin, nuk testi), `NULL` kundrejt tekstit bosh (uid-i e mbuloi), dhe
+  `.lower()` që nuk është fare renditje sipas gjuhës (Python krahason
+  kodet; duhet një çift shkronjë e madhe/e vogël).
+- Suita e plotë: **1.722 teste kalojnë** (ishin 1.697).
+
+**Një thirrës i pesë, i harruar dhe i ndrequr:**
+`werkzeuge/audit-not-automation.py` hapte `master.db` vetë. Doli vetëm
+kur u numëruan **të gjitha** vendet që hapin ende SQLite, nuk nga leximi
+i kodit. Aty renditja mban më shumë peshë sesa duket: mostra tërhiqet me
+farë fikse, pra radha vendos **cilat firma kontrollohen**. Prandaj u shtua
+renditja e tretë `KENNUNG`, me testin e vet.
+
+Mësimi, i përgjithshëm: pas çdo ndërrimi të tillë, numëroji vendet me
+`grep`, mos u mbështet në listën që e mban në kokë.
+
+**Ç'nuk u provua, që të dihet:** eksporti i Excel-it është provuar mbi të
+dhënat e vërteta; `zona32-export.py`, `zona32-itliste.py` dhe
+`audit-not-automation.py` u ndryshuan njësoj dhe kompilohen, po një vrapim
+i plotë zone nuk u bë — ai rindërton bazën dhe kërkon një zonë. Provohen
+te zona e radhës.
+
+**E RËNDËSISHME — 4a është i ndërtuar e i provuar, NUK i ndezur.**
+`firmen_lesen.UEBERSCHRIEBEN` rri te `"sqlite"`. Pra eksporti aktualisht
+lexon ende `master.db`. Kjo është me qëllim: `master.db` është ende ajo
+që shkruhet, dhe Postgres përtërihet vetëm kur vrapon `pg-sync.py`. Nëse
+leximi do kalonte te Postgres tash, Excel-i do tregonte gjendjen e
+sync-ut të fundit, jo të ndërtimit të fundit. Ndezja bëhet te 4b, kur
+Postgres bëhet ajo që shkruhet.
+
+### Faza 6, hapi 4b: shkrimi i firmave (05.11.2026)
+
+**Postgres tash është baza që shkruhet.** `master.db` nuk shkruhet më.
+
+**GJETJA që duhej zgjidhur para kodit.** Te SQLite `bauen()` është
+`DROP + CREATE`. Një firmë që **bie jashtë** të dhënave të mbledhura —
+p.sh. kur rregulli i profilit IT ndryshon, si më 31.08.2026 — zhduket
+nga baza dhe nga Excel-i.
+
+Te Postgres nuk mundet: historia tregon te firmat me `ON DELETE
+RESTRICT`. Pra firma mbetet — dhe pa rregull tjetër do **shfaqej prapë te
+eksporti** si lead i tanishëm. Rreshti dukat si çdo tjetër; nuk e kap
+njeri.
+
+**Zgjidhja:** çdo firmë mban `zuletzt_gebaut`, vulën e ndërtimit që e
+shkroi (versioni 8, `deploy/postgres/08-firmen-bau.sql`). Eksporti merr
+vetëm ndërtimin e fundit. Të tjerat rrijnë te tabela — historia i kërkon
+— po jashtë listës. **Njësoj si te SQLite.**
+
+Dhe një përmirësim që vjen falas: vula vendoset për të gjitha firmat
+brenda **një transaksioni**. Nëse ndërtimi ndërpritet, rri ende vula e
+ndërtimit të mëparshëm, **të plotë**. Te SQLite ndërprerja në gjysmë e
+lë bazën gjysmake, se `DROP` ka ndodhur tashmë.
+
+Rast i veçantë, i zgjidhur: nëse **asnjë** ndërtim nuk ka vulosur (të
+gjitha `NULL` — pikërisht gjendja pas pasqyrimit të Fazës 5), kthehen të
+gjitha. Lista bosh aty do ishte përgjigjja e gabuar: dukat si "pa firma"
+në vend të "pa ndërtim ende".
+
+**Rruga e kodit:**
+
+- `pipeline/firmen_schreiben.py` — shkruesi, dy ruajtje. Logjika e 743
+  rreshtave te `bauen()` **nuk u prek**; ndryshoi vetëm se kush i ul
+  rreshtat e gatshëm. Thirrësi nuk emërton kurrë numër rreshti, vetëm
+  `firma_uid`.
+- `pipeline/firmen_speicher.py` — **një ndërresë për lexim DHE shkrim.**
+  Dy ndërresa do mund të shkonin ndryshe: ndërto te Postgres, lexo te
+  `master.db` — çdo anë në rregull për vete, dhe lista e Oliverit nga
+  ndërtimi i parafundit, pa gabim. Parazgjedhja e kodit është Postgres;
+  testet e ndërrojnë te `tests/conftest.py`.
+- Tri konvertime, se Postgres i mban ndryshe: `campaign_eligible`
+  (`boolean`), `created_at`/`updated_at` (`timestamptz`), `felder`
+  (`jsonb`). Shkruhen të kthyera, **dhe lexohen të kthyera prapë** — që
+  nga dy ruajtjet të dalë e njëjta formë.
+- `werkzeuge/pg-sync.py` nuk ka më punë lokalisht (nuk ka çka pasqyrohet).
+  Mbetet për **serverin**: aty ka një `master.db` të vjetër dhe Postgres
+  bosh — një pasqyrim i jep gjendjen e fillimit.
+
+**Një kufizim i shkruar, që të dihet:** `felder` kthehet si varg nga të
+dyja, **po nuk është vargu i njëjtë** — `jsonb` i rirenditë kyçet. Te
+krahasimi i parë dolën të 58.118 belgjet "të ndryshme", me përmbajtje
+identike. Nuk normalizohet (do kërkonte lexim të 58.118 JSON-eve te çdo
+lexim, për një fushë që asnjë stelë nuk e lexon prapë; është provë
+prejardhjeje). Kush e krahason, e krahason **të lexuar** — e mban testi.
+
+**Ç'u provua, mbi të dhënat e vërteta:**
+
+- I njëjti `bauen()` në të dyja ruajtjet, nga të njëjtat dosje vrapimi:
+  **1.484.635 fusha të krahasuara, 0 ndryshime.** Numrat identikë:
+  44.825 firma, 3.808 vendimmarrës, 1.336 kampanjefähig, 58.118 burime.
+- Eksporti i Excel-it nga dy anët: **2.375.778 qeli, 0 ndryshime.**
+- Komanda e vërteta e prodhimit (`python -m pipeline master-db`), pa
+  asnjë ndërrim me dorë: shkroi te `postgres:kern`, dhe **`master.db`
+  nuk u prek fare** (vula e kohës mbeti e papërditësuar).
+- Shpejtësia: ndërtimi te SQLite 4,0 s, te Postgres 7,7 s. Më ngadalë,
+  pa problem.
+- Suita e plotë: **1.748 teste kalojnë.**
+
+**Çmimi, i pranuar:** pa Postgres në vrapim nuk ka më as ndërtim as
+eksport. Në këmbim nuk ka më dy libra.
+
+`master.db` **nuk u fshi** — mbetet origjinali i provuar, njësoj si
+`kontakte.db`, `historie.db` dhe `stamm.db`. Fshirja është vendim i
+Dafinës.
+
+### Hapi 5: dosjet e vrapimeve — rekomandim: NUK zhvendosen (05.11.2026)
+
+Hapi 5 u mat para se të punohej, dhe matja e ndryshoi gjykimin. Shkruar
+që vendimi të mbetet i shpjeguar, jo i harruar.
+
+**Çka ka brenda:** 915 dosje vrapimi, 463 MB, 5.596 JSON — me struktura
+hapash (`00-firmen-roh.json`, `01-webtext`, `02-profil`,
+`03-automation`, `04-impressum`, `kosten`, `ergebnisse` ...).
+
+**Pse nuk i besoj zhvendosjen:**
+
+1. **Nuk janë të formës së bazës.** Janë provë e papërpunuar: çka u
+   mblodh, nga ku, sa u pagua. Shkruhen një herë për hap, lexohen në
+   masë dhe reduktohen në struktura kujtese. Si blloqe JSON te Postgres
+   do ishin sistem skedarësh më i keq — pa dobi, dhe me rrezik se çdo
+   shkrues i zinxhirit (pjesa që shpenzon para) duhet rishkruar.
+2. **Pjesët e formës së bazës i marrëm tashmë.** Firmat (hapi 4),
+   gjykimi i profilit te `kern.firma.it_profil` (nga 23.09), identiteti
+   (hapi 3), historia (hapi 2), CRM-i (hapi 1).
+3. **Regjistri i Dropcontact-it nuk ka problem që zhvendosja ta
+   zgjidhte.** E matura: mban **2.508 përgjigje personash dhe 207
+   domain-e catch-all**, dhe ndërtohet në **0,2 s**. Është i plotë nga
+   vetë ndërtimi — shëtit tërë `laeufe/`. Si tabelë Postgres, plotësia
+   do varej nga se çdo shkrues të mos harrohet — pra **një rrugë e re
+   dështimi** për të ndrequr një të vjetër që nuk po ndodh.
+   Kontrollova edhe dyshimin konkret: `gelbeseiten-arkiv/` (jashtë
+   `laeufe/` me qëllim) ka **0** prova pagese, pra asgjë e fshehur.
+
+**Nëse Dafina e do gjithsesi**, rruga më e sigurt do ishte një pasqyrë
+Postgres e regjistrit e shkruar nga po atë shëtitje skedarësh, me
+krahasim — pra prapë pasqyrë, si Faza 5, nuk zhvendosje.
+
+### Faza 6, hapi 6a: sperrliste-ja (05.11.2026)
+
+**Rreziku që u mbyll, dhe e kishte shkaktuar hapi 2 im.**
+
+`pipeline/config.py` e ndërtonte sperrliste-n nga **dy burime**:
+kundërshtimet (te Postgres nga 03.11) dhe `sperrliste-global.yaml` (një
+skedar). Pra lista nga e cila varet **kujt nuk i shkruhet** rrinte në dy
+libra. Pikërisht ajo kundër së cilës paralajmëron komenti te `config.py`
+nga 28.08.2026.
+
+Dhe skedari është vend i gabuar edhe pa atë: ndërfaqja e shkruan te çdo
+shtim/ndryshim/heqje, dhe dërgimi e lexon. E shkruar përgjysmë → lista
+bosh — dhe **sperrliste bosh dukat saktësisht si "nuk është i ndaluar
+njeri"**.
+
+**Çka u bë:** skema e re `betrieb` me `betrieb.sperrliste` (versioni 9),
+`pipeline/sperrliste_speicher.py` me të njëjtën formë kthimi si skedari,
+dhe një vend i vetëm vendos. `config.py` (lexuesi) dhe
+`web/routen/sperrliste.py` (shkruesi) kaluan te ai.
+
+**Ndarja e qëllimshme:** kundërshtimet **mbetën** te `historie.opt_out`,
+me zotimin e vet — sync-u nuk i ndryshon e nuk i fshin. `betrieb.sperrliste`
+është gjysma tjetër: klientë, partnerë, konkurrentë. Atë njeriu mund ta
+heqë nga ndërfaqja; një kundërshtim nuk. **Dy përmbajtje, dy zotime, dy
+tabela** — dhe `betrieb.sperrliste` **ka** të drejtën e fshirjes,
+ndryshe nga `historie.opt_out`.
+
+**Ç'u provua:**
+
+- 20 teste, kontrata mbi të dyja ruajtjet. Përfshi atë që ka më shumë
+  peshë: **kur sperrliste-ja nuk arrihet, bie me zë** — nuk kthen listë
+  bosh.
+- "Gjithçka jashtë, gjithçka brenda" bëhet **brenda një transaksioni**
+  (Postgres) ose pas `os.replace` (skedar). Pa të, lista do ishte bosh
+  mes fshirjes dhe futjes së fundit — dhe një dërgim në atë moment do
+  shkruante te të gjithë të ndaluarit, pa lënë gjurmë.
+- **Katër mutacione të kapura**, çdoherë nga testi i saktë: fshirja
+  jashtë transaksionit, pa kontrollin e dyfisheve, renditja e ndryshuar,
+  dhe gabimi i lidhjes i shndërruar në listë bosh.
+- Zhvendosja e 12 zërave të vërtetë: gegenrechnung krahason **edhe
+  listën e derivuar** — atë që dërgimi e shikon vërtet, nuk vetëm
+  rreshtat.
+- Mbi gjendjen e vërtetë: të **dyja** gjysmat vijnë tash nga Postgres.
+- Suita e plotë: **1.768 teste kalojnë** (ishin 1.748).
+
+`sperrliste-global.yaml` **nuk u fshi** — origjinali i provuar, si të
+tjerët.
+
+**Mbetet nga hapi 6:** `users.yaml` (91 bajt, 1 user), `kunden/` (19
+skedarë), `entwuerfe/` (50). Të vogla, dhe asnjëri nuk është i
+rrezikshëm si sperrliste-ja.
 
 ### Nisja e dërgimit
 

@@ -96,6 +96,23 @@ CREATE TABLE kern.firma (
     it_profil       text DEFAULT 'not_checked',
     it_profil_grund text,
 
+    -- Nachgetragen am 05.11.2026 (Phase 6 Schritt 4b): der Zeitstempel
+    -- des Baus, der diese Zeile geschrieben hat.
+    --
+    -- In SQLite ist bauen() ein DROP + CREATE, eine herausgefallene
+    -- Firma ist danach weg. Hier kann sie nicht weg sein - die Historie
+    -- zeigt mit ON DELETE RESTRICT auf sie. Ohne diesen Stempel wuerde
+    -- sie im Export WIEDER AUFTAUCHEN, als waere sie ein aktueller
+    -- Lead, und niemand erkennt das als Fehler.
+    --
+    -- NULL ist erlaubt: eine Firma aus dem Phase-5-Spiegel hat keinen
+    -- Stempel. Eine Vorgabe "jetzt" wuerde jede alte Firma zum letzten
+    -- Bau zaehlen, also genau das Gegenteil.
+    --
+    -- 08-firmen-bau.sql traegt dasselbe fuer eine Datenbank nach, die es
+    -- schon gibt; test_firmen_bau.py haelt die zwei Stellen zusammen.
+    zuletzt_gebaut  text,
+
     campaign_eligible   boolean,
     ineligibility_reason text,
     completeness        integer,

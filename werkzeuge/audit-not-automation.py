@@ -21,7 +21,6 @@ import json
 import os
 import random
 import re
-import sqlite3
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -128,13 +127,18 @@ def eine_firma(firma: dict) -> dict:
 
 
 def main() -> int:
-    db = sqlite3.connect("daten/master.db")
-    db.row_factory = sqlite3.Row
-    pool = [dict(r) for r in db.execute(
-        "SELECT kennung, name, domain, website, automation_check_reason "
-        "FROM companies WHERE offers_automation_services='no' "
-        "ORDER BY kennung")]
-    db.close()
+    # Seit dem 05.11.2026 (Phase 6, Schritt 4a) ueber
+    # pipeline/firmen_lesen - eine Stelle entscheidet die Ablage.
+    # Die Ordnung bleibt kennung: die Stichprobe unten wird mit festem
+    # Startwert gezogen, eine andere Reihenfolge waere eine andere
+    # Stichprobe.
+    from pipeline import firmen_lesen
+
+    with firmen_lesen.oeffnen(".") as lesen:
+        pool = [{s: f[s] for s in ("kennung", "name", "domain", "website",
+                                   "automation_check_reason")}
+                for f in lesen.alle(firmen_lesen.KENNUNG)
+                if f["offers_automation_services"] == "no"]
     print(f"Grundgesamtheit 'no': {len(pool)} Firmen")
 
     zufall = random.Random(STARTWERT)

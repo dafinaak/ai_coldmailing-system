@@ -22,6 +22,22 @@ Postgres starten, falls er nicht laeuft:
 
 ASNJE email nuk dergohet. Instantly nuk preket fare.
 """
+
+# ---------------------------------------------------------------------------
+# SEIT DEM 05.11.2026 BRAUCHT DER LAUFENDE BETRIEB DIESES WERKZEUG NICHT
+# MEHR (Phase 6, Schritt 4b): master_db.bauen() schreibt direkt nach
+# Postgres, master.db wird nicht mehr geschrieben. Es gibt also nichts
+# mehr zu spiegeln - dieses Werkzeug las master.db.
+#
+# Es bleibt stehen, weil es auf dem SERVER noch gebraucht wird: dort
+# liegt eine alte master.db und ein leeres Postgres. Einmal spiegeln, und
+# die Datenbank hat ihren Anfangsstand; danach baut der Zinxhir selbst
+# dorthin.
+#
+# Geloescht wird es nicht von einem Skript - das ist Dafinas
+# Entscheidung, wie bei kontakte.db, historie.db und stamm.db.
+# ---------------------------------------------------------------------------
+
 import os
 import sys
 from pathlib import Path

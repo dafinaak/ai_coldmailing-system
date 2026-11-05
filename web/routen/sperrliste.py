@@ -1,17 +1,15 @@
 """Zuverlaessige globale Domain-Sperrliste mit alten und neuen Eintraegen."""
 from __future__ import annotations
 
-import os
 import re
-import tempfile
 import threading
 from pathlib import Path
 
-import yaml
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
 
 from pipeline.config import lade_globale_sperrlisten_eintraege
+from pipeline import sperrliste_speicher
 from web import auth
 from web.nav import nav_kontext
 
@@ -57,10 +55,11 @@ def muster_deckt_domain(muster: str, domain: str) -> bool:
 def _roh_laden(daten_dir: Path) -> list[str | dict]:
     # Zuerst ueber den gemeinsamen strengen Leser validieren.
     lade_globale_sperrlisten_eintraege(daten_dir)
-    pfad = Path(daten_dir) / DATEINAME
-    if not pfad.exists():
-        return []
-    return yaml.safe_load(pfad.read_text(encoding="utf-8")) or []
+    # WO die Liste liegt, entscheidet pipeline/sperrliste_speicher - seit
+    # dem 05.11.2026 (Phase 6, Schritt 6a) ist das Postgres. Vorher las
+    # diese Stelle die YAML-Datei selbst, waehrend die
+    # Widerspruch-Haelfte schon in Postgres lag.
+    return sperrliste_speicher.laden(daten_dir)
 
 
 def _domain_aus_roh(eintrag: str | dict) -> str:
@@ -68,21 +67,14 @@ def _domain_aus_roh(eintrag: str | dict) -> str:
 
 
 def _speichern(daten_dir: Path, eintraege: list[str | dict]) -> None:
-    """Schreibt atomar und entfernt die Temp-Datei auch bei einem Fehler."""
-    daten_dir = Path(daten_dir)
-    ziel = daten_dir / DATEINAME
-    tmp_pfad = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            "w", dir=daten_dir, prefix=f".{DATEINAME}-", suffix=".tmp",
-            delete=False, encoding="utf-8",
-        ) as tmp:
-            yaml.safe_dump(eintraege, tmp, allow_unicode=True, sort_keys=False)
-            tmp_pfad = Path(tmp.name)
-        os.replace(tmp_pfad, ziel)
-    finally:
-        if tmp_pfad is not None and tmp_pfad.exists():
-            tmp_pfad.unlink()
+    """Ersetzt die ganze Liste - ueber pipeline/sperrliste_speicher.
+
+    Das "alles weg, alles neu" ist dort in einer Transaktion (Postgres)
+    bzw. hinter os.replace (Datei) gekapselt. Beides aus demselben
+    Grund: eine halb geschriebene Sperrliste ist eine Liste, in der ein
+    Teil der Gesperrten nicht mehr gesperrt ist.
+    """
+    sperrliste_speicher.speichern(daten_dir, eintraege)
 
 
 def _angaben_pruefen(

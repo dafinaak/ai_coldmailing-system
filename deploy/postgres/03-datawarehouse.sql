@@ -168,13 +168,19 @@ kontakte AS (
     GROUP BY firma_uid
 ),
 
--- Widersprueche. Zwei Wege hierhin, und der zweite ist der wichtige:
+-- Widersprueche. DREI Wege hierhin, und nur der erste ist der einfache:
 --
 --   1. o.firma_uid = f.firma_uid          - der normale Fall
 --   2. Domain der E-Mail = kennung        - fuer die Zeilen, die mit
 --      Absicht firma_uid = NULL haben (Phase 3, "nur E-Mail"). Ohne
 --      diesen Weg saehe Oliver eine Firma als anschreibbar, obwohl dort
 --      jemand nein gesagt hat.
+--   3. o.kennung = f.kennung              - seit dem 03.11.2026 (Phase 6
+--      Schritt 2). Ein Widerspruch "diese Firma nicht mehr anschreiben"
+--      hat oft gar kein Postfach, nur eine Domain. Wurde die Firma erst
+--      SPAETER gesammelt, hat die Zeile keine uid und keine E-Mail -
+--      Weg 1 und 2 finden beide nichts. Genau diese Firma stand dann
+--      als anschreibbar da.
 --
 -- btrim beim Vergleich: eine kennung wie 'eq24pay.de ' gibt es wirklich.
 -- Das ist KEIN Aufweichen der Identitaetsregel - hier wird nichts
@@ -191,6 +197,9 @@ opt_outs AS (
       ON o.firma_uid = f.firma_uid
          OR (o.firma_uid IS NULL
              AND NULLIF(split_part(lower(o.email), '@', 2), '')
+                 = NULLIF(btrim(lower(f.kennung)), ''))
+         OR (o.firma_uid IS NULL
+             AND NULLIF(btrim(lower(o.kennung)), '')
                  = NULLIF(btrim(lower(f.kennung)), ''))
     GROUP BY f.firma_uid
 )

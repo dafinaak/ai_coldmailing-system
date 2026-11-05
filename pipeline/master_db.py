@@ -493,11 +493,27 @@ def bauen(daten_dir=".") -> dict:
                          "automation_check_reason", "automation_checked_at"):
                 satz[feld] = urteil.get(feld, "")
 
-    # Die bleibenden Firmen-IDs. stamm.db wird dabei NICHT neu gebaut -
-    # sie ueberlebt jeden Neubau, genau wie historie.db. Zusammengefasst
+    # Die bleibenden Firmen-IDs. Der Stamm wird dabei NICHT neu gebaut -
+    # er ueberlebt jeden Neubau, genau wie die Historie. Zusammengefasst
     # wird hier nichts: eine kennung = eine firma_uid, ein Zusammenlegen
-    # passiert nur von Hand ueber stamm_db.set_alias().
-    uids = stamm_db.uids_fuer(daten_dir, firmen.keys())
+    # passiert nur von Hand ueber set_alias().
+    #
+    # WO der Stamm liegt, entscheidet pipeline/stamm_speicher - seit dem
+    # 03.11.2026 (Phase 6, Schritt 3) ist das Postgres.
+    #
+    # Hier steht der Umschalter und bei der Historie (oben) nicht, und
+    # das hat einen Grund: diese Stelle ERZEUGT Nummern, die andere liest
+    # nur Anzeige-Spalten. Schriebe bauen() weiter nach stamm.db, waehrend
+    # Postgres die Wahrheit ist, dann entstuenden Nummern in zwei
+    # Buechern - und das faellt niemandem auf, weil beide dieselbe Formel
+    # benutzen. Erst eine von Hand gemachte Zusammenlegung wuerde fehlen,
+    # und genau die laesst sich nicht nachrechnen.
+    #
+    # Preis, bewusst bezahlt: ein Neubau braucht ab jetzt ein laufendes
+    # Postgres. Ab Schritt 4 braucht er es sowieso, weil die Firmen dann
+    # dort landen - der Preis kommt also nur einen Schritt frueher.
+    from pipeline.stamm_speicher import modul as _stamm
+    uids = _stamm().uids_fuer(daten_dir, firmen.keys())
 
     ziel = daten_dir / DB_NAME
     ziel.parent.mkdir(parents=True, exist_ok=True)
@@ -681,6 +697,23 @@ def export_excel(daten_dir=".", ziel=None):
     kopf += KOPF_WEITERE + KOPF_HISTORIE + KOPF_SYSTEM
     blatt.append(kopf)
 
+    # BEWUSST noch historie_db (SQLite), nicht historie_speicher wie in
+    # pipeline/config.py. Entscheidung vom 03.11.2026 (Phase 6, Schritt 2):
+    #
+    #   bauen() laeuft an 76 Stellen in den Tests und in vier Werkzeugen
+    #   (jeder Zonen-Export). Ein Pflicht-Postgres hier hiesse: kein
+    #   Listen-Bau mehr ohne laufende Datenbank. Das ist Schritt 4, wo
+    #   master.db ganz verschwindet - nicht dieser Schritt. Dafina:
+    #   "bone kadal hap pas hapi".
+    #
+    # Der SCHUTZ haengt nicht hieran. Gesperrt wird ueber
+    # pipeline/config.py, und das liest Postgres. Diese Spalten hier sind
+    # Olivers Anzeige - und seine Ansicht public.datawarehouse rechnet
+    # sie in Postgres selbst aus, aus denselben Zeilen.
+    #
+    # Festgehalten von
+    # tests/test_historie_db.py::test_master_db_liest_die_historie_noch_aus_sqlite,
+    # damit das eine Entscheidung bleibt und nicht zu einem Versehen wird.
     from pipeline.historie_db import historie as _historie
     verlauf = _historie(daten_dir)
 

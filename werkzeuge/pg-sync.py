@@ -48,12 +48,14 @@ def main() -> int:
         return 2
 
     master = PROJEKT / "daten/master.db"
-    stamm = PROJEKT / "daten/stamm.db"
     historie = PROJEKT / "daten/historie.db"
-    for p in (master, stamm):
-        if not p.exists():
-            print(f"NDALIM: {p.name} mungon")
-            return 2
+    # stamm.db steht hier nicht mehr: seit dem 03.11.2026 (Phase 6,
+    # Schritt 3) liest der Sync die Identitaet aus Postgres, ueber
+    # dieselbe Verbindung. Die Datei bleibt als geprueftes Original
+    # liegen, wird aber von nichts mehr gelesen.
+    if not master.exists():
+        print(f"NDALIM: {master.name} mungon")
+        return 2
 
     try:
         lidhja = psycopg.connect(url, connect_timeout=10)
@@ -68,7 +70,7 @@ def main() -> int:
               f"(duhet >= {pg_sync.BRAUCHT_VERSION})")
         print("--- shkrimi ---")
         try:
-            bericht = pg_sync.sync(lidhja, str(master), str(stamm),
+            bericht = pg_sync.sync(lidhja, str(master),
                                    str(historie) if historie.exists() else None)
         except pg_sync.SyncFehler as gabim:
             lidhja.rollback()
@@ -81,7 +83,7 @@ def main() -> int:
             return 1
 
         print("--- gegenrechnung ---")
-        gjetje = pg_sync.pruefen(lidhja, str(master), str(stamm))
+        gjetje = pg_sync.pruefen(lidhja, str(master))
         for g in gjetje:
             print(f"  !! {g}")
         for z in bericht["gemeldet"][:20]:

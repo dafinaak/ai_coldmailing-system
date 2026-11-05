@@ -164,7 +164,7 @@ leerem Volume. Auf einem Server mit Daten ist eine Aenderung deshalb ein
 `public.schema_version` (Version hochzaehlen, Notiz dazu), sonst weiss
 niemand mehr, welchen Stand eine Datenbank hat.
 
-Stand heute: **Version 4**
+Stand heute: **Version 7**
 
 | Version | Was |
 |---|---|
@@ -172,33 +172,57 @@ Stand heute: **Version 4**
 | 2 | Ansicht `datawarehouse`, 46 Spalten (03-datawarehouse.sql) |
 | 3 | `kern.firma.it_profil` + `it_profil_grund` (04-it-profil.sql) |
 | 4 | Ansicht um unsere 13 Felder erweitert, 59 Spalten (03-datawarehouse.sql) |
+| 5 | `crm.kontakt` - die frueheren CRM-Kontakte (05-crm.sql) |
+| 6 | `historie.kennung` in allen drei Tabellen (06-historie-kennung.sql) |
+| 7 | Schema `stamm` - die fruehere stamm.db (07-stamm.sql) |
 
-**Eine Datenbank, die schon Daten haelt, auf Version 4 bringen** - in
-dieser Reihenfolge, denn die Ansicht zeigt die Spalten, die das erste
-Skript anlegt:
+**Eine Datenbank, die schon Daten haelt, auf Version 7 bringen** - in
+DIESER Reihenfolge. Die Ansicht in 03 zeigt Spalten, die 04 und 06
+anlegen, also laeuft sie zuletzt:
 
 ```
 sudo docker exec -i coldmail-postgres psql -U coldmail -d coldmail \
      < deploy/postgres/04-it-profil.sql          # Version 3
 sudo docker exec -i coldmail-postgres psql -U coldmail -d coldmail \
-     < deploy/postgres/03-datawarehouse.sql      # Version 4
+     < deploy/postgres/05-crm.sql                # Version 5
+sudo docker exec -i coldmail-postgres psql -U coldmail -d coldmail \
+     < deploy/postgres/06-historie-kennung.sql   # Version 6
+sudo docker exec -i coldmail-postgres psql -U coldmail -d coldmail \
+     < deploy/postgres/07-stamm.sql              # Version 7
+sudo docker exec -i coldmail-postgres psql -U coldmail -d coldmail \
+     < deploy/postgres/03-datawarehouse.sql      # Version 4, zuletzt
 ```
 
-Beide Skripte sind idempotent (`ADD COLUMN IF NOT EXISTS`, `CREATE OR
-REPLACE VIEW`, `ON CONFLICT DO NOTHING`) und tragen ihre Version selbst
-ein - ein zweiter Durchlauf schadet nicht. Pruefen mit:
+Alle Skripte sind idempotent (`ADD COLUMN IF NOT EXISTS`, `DROP
+CONSTRAINT IF EXISTS` + `ADD`, `CREATE OR REPLACE VIEW`, `ON CONFLICT DO
+NOTHING`) und tragen ihre Version selbst ein - ein zweiter Durchlauf
+schadet nicht. Pruefen mit:
 
 ```
-SELECT MAX(version) FROM public.schema_version;        -- 4
+SELECT MAX(version) FROM public.schema_version;        -- 7
 SELECT count(*) FROM information_schema.columns
   WHERE table_name = 'datawarehouse';                  -- 59
+SELECT count(*) FROM information_schema.columns        -- 3
+  WHERE table_schema='historie' AND column_name='kennung';
+-- coldmail_sync darf die Identitaet NICHT loeschen (Version 7):
+SELECT has_table_privilege('coldmail_sync','stamm.firma_uid','DELETE');  -- f
+SELECT has_table_privilege('coldmail_sync','stamm.alias','DELETE');      -- t
 ```
 
-Auf einem **leeren** Volume laufen alle vier Skripte von selbst in
+Auf einem **leeren** Volume laufen alle Skripte von selbst in
 Dateinamen-Reihenfolge: 01 legt die Spalten mit an, darum kommt die
-Ansicht in 03 damit zurecht, und 04 findet sie schon vor ("already
+Ansicht in 03 damit zurecht, und 04/06 finden sie schon vor ("already
 exists, skipping"). Am 03.11.2026 so geprueft: `down -v`, neu hoch, kein
 Fehler, 59 Spalten.
+
+**Warum Version 6 nicht nur Kosmetik ist.** `historie.db` ist ueber die
+Domain (`kennung`) geschluesselt, Postgres kannte nur `firma_uid`. Ein
+Widerspruch "diese Firma nicht mehr anschreiben" hat oft gar kein
+persoenliches Postfach - der hatte damit firma_uid NULL und email '' und
+lief in die CHECK-Bedingung: der Sync waere beim ersten solchen
+Widerspruch gescheitert. Und wo er durchkam, war die Domain weg, aus der
+`pipeline/config.py` die Sperrliste baut. Gefunden am 03.11.2026, solange
+die Tabellen noch leer waren.
 
 ### Den Spiegel ziehen (Phase 5)
 

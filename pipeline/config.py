@@ -1,6 +1,5 @@
 from dataclasses import dataclass, field
 from pathlib import Path
-import sqlite3
 import yaml
 
 PFLICHTFELDER = ["name", "zielgruppe", "angebot", "tonalitaet",
@@ -206,26 +205,27 @@ def lade_globale_sperrlisten_eintraege(daten_dir) -> list[dict]:
 
 
 def _opt_outs_aus_historie(daten_dir) -> list[dict]:
-    """Widersprueche aus historie.db kommen ueber denselben Weg zur Wirkung
-    wie die YAML-Eintraege.
+    """Widersprueche aus der Historie kommen ueber denselben Weg zur
+    Wirkung wie die YAML-Eintraege.
 
-    Seit 28.08.2026 (Weg A) wird ein Opt-Out in historie.db festgehalten,
-    damit es einen Neubau von master.db ueberlebt. Es darf aber KEINEN
-    zweiten, parallelen Schutz geben - sonst haengt es davon ab, welchen
-    von beiden eine Stelle im Code gerade fragt. Deshalb liefert diese
+    Seit 28.08.2026 (Weg A) wird ein Opt-Out festgehalten, damit es einen
+    Neubau von master.db ueberlebt. Es darf aber KEINEN zweiten,
+    parallelen Schutz geben - sonst haengt es davon ab, welchen von
+    beiden eine Stelle im Code gerade fragt. Deshalb liefert diese
     Funktion sie hier mit ein, und alle bisherigen Aufrufer wirken
     unveraendert weiter.
+
+    Seit 03.11.2026 (Phase 6, Schritt 2) liegt die Historie in Postgres.
+    WO sie liegt, entscheidet pipeline/historie_speicher - eine Stelle
+    fuer alle, aus demselben Grund wie oben.
+
+    Nichts wird hier abgefangen. Ein Fehler beim Lesen der Widersprueche
+    muss durchschlagen: eine leere Liste sieht aus wie "niemand hat
+    widersprochen", und unter dieser Annahme wird versendet.
     """
-    try:
-        from pipeline.historie_db import opt_outs
-    except ImportError:          # pragma: no cover - nur bei Teil-Installation
-        return []
-    try:
-        eintraege = opt_outs(daten_dir)
-    except sqlite3.DatabaseError:
-        # Eine kaputte Historie-Datei darf den Versand nicht durchwinken,
-        # aber auch nicht stumm bleiben.
-        raise
+    from pipeline.historie_speicher import modul
+
+    eintraege = modul().opt_outs(daten_dir)
     return [{"domain": e["domain"], "email": e["email"],
              "reason": "opt-out",
              "comment": f"Widerspruch vom {e['datum']}"

@@ -13,7 +13,6 @@ Perdorimi:
     python werkzeuge/zona32-export.py --alle     # e gjithe baza
 """
 import json
-import sqlite3
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -141,8 +140,10 @@ def bauen(nur_zone=True):
     zahlen = master_db.bauen(str(PROJEKT))
     print(f"Baza u rindertua: {zahlen}")
 
-    db = sqlite3.connect(PROJEKT / master_db.DB_NAME)
-    db.row_factory = sqlite3.Row
+    # Seit dem 05.11.2026 (Phase 6, Schritt 4a) entscheidet
+    # pipeline/firmen_lesen, aus welcher Ablage gelesen wird.
+    from pipeline import firmen_lesen
+    db = firmen_lesen.oeffnen(PROJEKT)
     zone = plz_der_zone()
     profile = profil_daten()
 
@@ -156,23 +157,19 @@ def bauen(nur_zone=True):
     blatt.append(KOPF)
 
     zeilen = firmen = mit_person = 0
-    for firma in db.execute("SELECT * FROM companies ORDER BY plz, name"):
+    for firma in db.alle(firmen_lesen.PLZ_NAME):
         schluessel_firma = (firma["domain"] or firma["name"] or "").lower()
         in_zone = ((firma["plz"] or "") in zone
                    or schluessel_firma in profile)
         if nur_zone and not in_zone:
             continue
         firmen += 1
-        quellen = db.execute(
-            """SELECT provider, herkunft, collected_at FROM company_sources
-               WHERE company_id=? ORDER BY id""", (firma["id"],)).fetchall()
+        quellen = db.quellen(firma)
         quelle_firma = "; ".join(
             f"{q['provider']} ({q['herkunft']}, {(q['collected_at'] or '?')[:10]})"
             for q in quellen[:3]) or "?"
 
-        personen = db.execute(
-            """SELECT * FROM decision_makers WHERE company_id=?
-               ORDER BY id""", (firma["id"],)).fetchall()
+        personen = db.personen(firma)
         profil = profile.get(schluessel_firma, {})
         if profil.get("passt") is True:
             profil_text = "yes"
@@ -262,6 +259,7 @@ def bauen(nur_zone=True):
     # "Neunkirchen/Saar". Pa kete, vija behet ndares dosjesh dhe
     # shkrimi deshton me FileNotFoundError (16.10.2026).
     ziel = PROJEKT / f"{sicherer_teil(name)}-hapi1-{stempel}.xlsx"
+    db.schliessen()
     wb.save(ziel)
     return ziel, zeilen, firmen, mit_person
 

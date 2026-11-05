@@ -22,6 +22,22 @@ Postgres starten, falls er nicht laeuft:
 
 ASNJE email nuk dergohet. Instantly nuk preket fare.
 """
+
+# ---------------------------------------------------------------------------
+# SEIT DEM 05.11.2026 BRAUCHT DER LAUFENDE BETRIEB DIESES WERKZEUG NICHT
+# MEHR (Phase 6, Schritt 4b): master_db.bauen() schreibt direkt nach
+# Postgres, master.db wird nicht mehr geschrieben. Es gibt also nichts
+# mehr zu spiegeln - dieses Werkzeug las master.db.
+#
+# Es bleibt stehen, weil es auf dem SERVER noch gebraucht wird: dort
+# liegt eine alte master.db und ein leeres Postgres. Einmal spiegeln, und
+# die Datenbank hat ihren Anfangsstand; danach baut der Zinxhir selbst
+# dorthin.
+#
+# Geloescht wird es nicht von einem Skript - das ist Dafinas
+# Entscheidung, wie bei kontakte.db, historie.db und stamm.db.
+# ---------------------------------------------------------------------------
+
 import os
 import sys
 from pathlib import Path
@@ -31,12 +47,22 @@ sys.path.insert(0, str(PROJEKT))
 
 from pipeline import pg_sync  # noqa: E402
 from pipeline.env import lade_dotenv  # noqa: E402
+from pipeline.orte import (  # noqa: E402
+    daten_dir, env_datei, woher)
+# Wo die Daten und die .env liegen, entscheidet pipeline/orte (seit dem
+# 05.11.2026): hier der Projektordner, auf dem Server
+# /opt/coldmailing/daten bzw. /opt/coldmailing/.env. Vorher griff dieses
+# Werkzeug fest in den Code-Ordner und waere auf dem Server mitten im
+# Umzug gescheitert.
+
+DATEN = daten_dir()
 
 NUR_SCHAUEN = "--nur-schauen" in sys.argv[1:]
 
 
 def main() -> int:
-    lade_dotenv(str(PROJEKT / ".env"))
+    lade_dotenv(str(env_datei()))
+    print(woher())
     url = os.environ.get("POSTGRES_SYNC_URL") or os.environ.get("POSTGRES_URL")
     if not url:
         print("NDALIM: POSTGRES_SYNC_URL nuk rri te .env (shih .env.example)")
@@ -47,13 +73,15 @@ def main() -> int:
         print("NDALIM: psycopg mungon - pip install 'psycopg[binary]'")
         return 2
 
-    master = PROJEKT / "daten/master.db"
-    stamm = PROJEKT / "daten/stamm.db"
-    historie = PROJEKT / "daten/historie.db"
-    for p in (master, stamm):
-        if not p.exists():
-            print(f"NDALIM: {p.name} mungon")
-            return 2
+    master = DATEN / "daten/master.db"
+    historie = DATEN / "daten/historie.db"
+    # stamm.db steht hier nicht mehr: seit dem 03.11.2026 (Phase 6,
+    # Schritt 3) liest der Sync die Identitaet aus Postgres, ueber
+    # dieselbe Verbindung. Die Datei bleibt als geprueftes Original
+    # liegen, wird aber von nichts mehr gelesen.
+    if not master.exists():
+        print(f"NDALIM: {master.name} mungon")
+        return 2
 
     try:
         lidhja = psycopg.connect(url, connect_timeout=10)
@@ -68,7 +96,7 @@ def main() -> int:
               f"(duhet >= {pg_sync.BRAUCHT_VERSION})")
         print("--- shkrimi ---")
         try:
-            bericht = pg_sync.sync(lidhja, str(master), str(stamm),
+            bericht = pg_sync.sync(lidhja, str(master),
                                    str(historie) if historie.exists() else None)
         except pg_sync.SyncFehler as gabim:
             lidhja.rollback()
@@ -81,7 +109,7 @@ def main() -> int:
             return 1
 
         print("--- gegenrechnung ---")
-        gjetje = pg_sync.pruefen(lidhja, str(master), str(stamm))
+        gjetje = pg_sync.pruefen(lidhja, str(master))
         for g in gjetje:
             print(f"  !! {g}")
         for z in bericht["gemeldet"][:20]:

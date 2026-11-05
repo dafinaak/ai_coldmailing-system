@@ -32,6 +32,15 @@ PROJEKT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJEKT))
 
 from pipeline.env import lade_dotenv  # noqa: E402
+from pipeline.orte import (  # noqa: E402
+    daten_dir, env_datei, woher)
+# Wo die Daten und die .env liegen, entscheidet pipeline/orte (seit dem
+# 05.11.2026): hier der Projektordner, auf dem Server
+# /opt/coldmailing/daten bzw. /opt/coldmailing/.env. Vorher griff dieses
+# Werkzeug fest in den Code-Ordner und waere auf dem Server mitten im
+# Umzug gescheitert.
+
+DATEN = daten_dir()
 from web.crm_speicher_pg import SPALTEN  # noqa: E402
 
 NUR_SCHAUEN = "--nur-schauen" in sys.argv[1:]
@@ -39,11 +48,12 @@ BRAUCHT_VERSION = 5
 
 
 def main() -> int:
-    quelle = PROJEKT / "kontakte.db"
+    quelle = DATEN / "kontakte.db"
     if not quelle.exists():
         print(f"NDALIM: {quelle.name} nuk ekziston")
         return 2
-    lade_dotenv(str(PROJEKT / ".env"))
+    lade_dotenv(str(env_datei()))
+    print(woher())
     import os
     url = os.environ.get("POSTGRES_SYNC_URL") or os.environ.get("POSTGRES_URL")
     if not url:

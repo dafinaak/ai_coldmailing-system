@@ -2,7 +2,17 @@
 
 `kern` ist laut Schema-Kommentar "Spiegel von master.db - jederzeit neu
 baubar". Dieser Baustein zieht den Spiegel: Firmen, Entscheider, Quellen,
-dazu die Zusammenlegungen aus stamm.db und, falls vorhanden, die Historie.
+dazu die Zusammenlegungen aus dem Stamm und, falls vorhanden, die
+Historie.
+
+Seit dem 03.11.2026 (Phase 6, Schritt 3) kommt die Identitaet aus
+Postgres (Schema `stamm`), nicht mehr aus stamm.db - und zwar ueber
+dieselbe Verbindung, die dieser Sync schon haelt. Vorher stand sie hier
+als Dateipfad, und das waere ab dem naechsten Neubau falsch geworden:
+master_db.bauen() schreibt neue Nummern nach Postgres, die Datei bliebe
+stehen. Eine neu gesammelte Firma haette ihre Nummer dann nur drueben,
+und die Historie-Zeilen dazu kaemen ohne Firmen-Verbindung an - lautlos,
+weil mit ON CONFLICT DO NOTHING gearbeitet wird.
 
 Drei Entscheidungen, die den Rest erklaeren:
 
@@ -126,7 +136,7 @@ def _einfuegen(pg, tabelle: str, spalten, zeilen, konflikt: str = "") -> int:
 
 # ----------------------------------------------------------------- der Spiegel
 
-def sync(pg, master: str, stamm: str, historie: str | None = None,
+def sync(pg, master: str, historie: str | None = None,
          log=print) -> dict:
     """master.db -> Postgres. Committet nicht; gibt den Bericht zurueck."""
     version_pruefen(pg)
@@ -190,35 +200,52 @@ def sync(pg, master: str, stamm: str, historie: str | None = None,
         m.close()
 
     # ---- 3. Zusammenlegungen, jetzt dass alle Firmen stehen.
-    bericht["zusammengelegt"] = _zusammenlegungen(pg, stamm, bericht)
+    bericht["zusammengelegt"] = _zusammenlegungen(pg, bericht)
     if bericht["zusammengelegt"]:
         log(f"  zusammengelegt   {bericht['zusammengelegt']:>7}")
 
     # ---- 4. Historie: nur anhaengen, nie aendern.
     if historie:
-        _historie(pg, historie, stamm, bericht, log)
+        _historie(pg, historie, bericht, log)
 
     return bericht
 
 
-def _zusammenlegungen(pg, stamm: str, bericht: dict) -> int:
-    """stamm.db alias -> kern.firma.zusammengelegt_in."""
-    st = _lesen(stamm)
-    try:
-        nach_uid = {r["kennung"]: r["firma_uid"]
-                    for r in st.execute("SELECT kennung, firma_uid "
-                                        "FROM firma_uid")}
-        paare = []
-        for r in st.execute("SELECT kennung, ziel FROM alias"):
-            von, auf = nach_uid.get(r["kennung"]), nach_uid.get(r["ziel"])
-            if not von or not auf:
-                bericht["gemeldet"].append(
-                    f"alias {r['kennung']} -> {r['ziel']}: eine der beiden "
-                    f"Kennungen hat keine firma_uid")
-                continue
-            paare.append((auf, von))
-    finally:
-        st.close()
+def _stamm_aus_postgres(pg) -> tuple[dict, list]:
+    """Die Identitaet - aus Postgres, nicht mehr aus stamm.db.
+
+    Seit dem 03.11.2026 (Phase 6, Schritt 3) liegt sie dort, und
+    master_db.bauen() schreibt neue Nummern auch dorthin. Lase dieser
+    Sync weiter die Datei, waere sie ab dem naechsten Neubau VERALTET:
+    eine neu gesammelte Firma haette ihre Nummer in Postgres und nicht in
+    der Datei. Fuer die Historie heisst das, dass ihre Zeilen ohne
+    Firmen-Verbindung ankaemen - und mit ON CONFLICT DO NOTHING faellt
+    das niemandem auf. Genau diese Art Fehler hat dieses Projekt im
+    Oktober sechsmal gekostet.
+
+    Die Verbindung ist ohnehin schon da; ein zweiter Zugang waere ein
+    zweites Buch darueber, welche Firma welche ist.
+    """
+    with pg.cursor() as c:
+        c.execute("SELECT kennung, firma_uid FROM stamm.firma_uid")
+        nach_uid = dict(c.fetchall())
+        c.execute("SELECT kennung, ziel FROM stamm.alias")
+        aliase = c.fetchall()
+    return nach_uid, aliase
+
+
+def _zusammenlegungen(pg, bericht: dict) -> int:
+    """stamm.alias -> kern.firma.zusammengelegt_in."""
+    nach_uid, aliase = _stamm_aus_postgres(pg)
+    paare = []
+    for kennung, ziel in aliase:
+        von, auf = nach_uid.get(kennung), nach_uid.get(ziel)
+        if not von or not auf:
+            bericht["gemeldet"].append(
+                f"alias {kennung} -> {ziel}: eine der beiden "
+                f"Kennungen hat keine firma_uid")
+            continue
+        paare.append((auf, von))
     if not paare:
         return 0
     with pg.cursor() as c:
@@ -227,34 +254,40 @@ def _zusammenlegungen(pg, stamm: str, bericht: dict) -> int:
     return len(paare)
 
 
-def _historie(pg, historie: str, stamm: str, bericht: dict, log) -> None:
+def _historie(pg, historie: str, bericht: dict, log) -> None:
     """Die Historie wird nur ergaenzt - Dafinas Regel, und die Rolle
     coldmail_sync darf dort auch nichts anderes.
 
-    Die drei Tabellen haengen an `kennung`, Postgres an `firma_uid`. Eine
-    Kennung ohne uid ist kein Grund zum Abbruch: historie.kontakt.firma_uid
-    darf leer sein (eigener Test im Schema), die Zeile bleibt also
-    erhalten - sie wird nur gemeldet.
+    Die drei Tabellen haengen an `kennung`. Seit dem 03.11.2026 (Phase 6
+    Schritt 2) tragen sie die kennung auch in Postgres selbst, und die
+    Einmaligkeit haengt dort an ihr - wie in SQLite.
+
+    Vorher stand hier nur `firma_uid`, und das war ein Fehler mit zwei
+    Gesichtern: ein Opt-Out nur mit Domain (ohne Postfach) hatte
+    firma_uid NULL und email '' und fiel in die CHECK-Bedingung, also
+    waere dieser Sync beim ersten solchen Widerspruch gescheitert; und wo
+    er durchkam, war die Domain weg - die Sperrliste baut aus ihr.
+
+    Eine Kennung ohne uid ist weiter kein Grund zum Abbruch: firma_uid
+    darf leer sein (eigener Test im Schema). Die Zeile behaelt jetzt aber
+    ihre Domain, statt sie zu verlieren.
     """
-    st = _lesen(stamm)
-    try:
-        nach_uid = {r["kennung"]: r["firma_uid"]
-                    for r in st.execute("SELECT kennung, firma_uid "
-                                        "FROM firma_uid")}
-    finally:
-        st.close()
+    nach_uid, _ = _stamm_aus_postgres(pg)
 
     h = _lesen(historie)
     try:
         for quelle, ziel, konflikt in (
                 ("kontakt_versuch", "historie.kontakt",
-                 "ON CONFLICT (firma_uid, person_email, nummer) DO NOTHING"),
+                 "ON CONFLICT (kennung, person_email, nummer) DO NOTHING"),
                 ("coldcaller_uebergabe", "historie.uebergabe",
-                 "ON CONFLICT (firma_uid, name, datum) DO NOTHING"),
+                 "ON CONFLICT (kennung, name, datum) DO NOTHING"),
                 ("opt_out", "historie.opt_out",
-                 "ON CONFLICT (firma_uid, email) DO NOTHING")):
+                 "ON CONFLICT (kennung, email) DO NOTHING")):
             spalten = _spalten(h, quelle, ohne=("id", "kennung", "erfasst_am"))
-            ziel_spalten = ["firma_uid"] + spalten
+            # kennung ZUERST aus SQLite gelesen und mitgeschrieben: an ihr
+            # haengt die Einmaligkeit, und ohne sie ginge die Domain beim
+            # Umzug verloren.
+            ziel_spalten = ["firma_uid", "kennung"] + spalten
             zeilen = []
             for z in h.execute(f"SELECT kennung, {', '.join(spalten)} "
                                f"FROM {quelle}"):
@@ -262,8 +295,10 @@ def _historie(pg, historie: str, stamm: str, bericht: dict, log) -> None:
                 if uid is None and z["kennung"]:
                     bericht["gemeldet"].append(
                         f"{quelle}: kennung {z['kennung']!r} hat keine "
-                        f"firma_uid - Zeile ohne Firma uebertragen")
-                zeilen.append(tuple([uid] + [_wert(s, z[s]) for s in spalten]))
+                        f"firma_uid - Zeile MIT Domain uebertragen, ohne "
+                        f"Verbindung zur Firma")
+                zeilen.append(tuple([uid, z["kennung"]]
+                                    + [_wert(s, z[s]) for s in spalten]))
             schluessel = ziel.split(".")[1]
             bericht[schluessel] = _einfuegen(pg, ziel, ziel_spalten, zeilen,
                                              konflikt)
@@ -275,7 +310,7 @@ def _historie(pg, historie: str, stamm: str, bericht: dict, log) -> None:
 
 # ------------------------------------------------------------ die Gegenrechnung
 
-def pruefen(pg, master: str, stamm: str) -> list:
+def pruefen(pg, master: str) -> list:
     """Beide Seiten vergleichen. Leere Liste heisst: nichts fehlt.
 
     Verglichen wird, was in SQLite steht, gegen das, was in Postgres

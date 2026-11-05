@@ -13,7 +13,6 @@ E-Mail mbetet bosh derisa te ekzekutohet Dropcontact - kjo shihet edhe
 te flete "Quellen".
 """
 import json
-import sqlite3
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -119,8 +118,14 @@ def bauen():
     from openpyxl.styles import Alignment, Font, PatternFill
 
     firmen = laufdaten()
-    db = sqlite3.connect(PROJEKT / master_db.DB_NAME)
-    db.row_factory = sqlite3.Row
+    # Seit dem 05.11.2026 (Phase 6, Schritt 4a) entscheidet
+    # pipeline/firmen_lesen, aus welcher Ablage gelesen wird. Hier wird
+    # nur EIN Wert je Firma gebraucht (completeness), aber nach kennung -
+    # darum einmal alles holen und nachschlagen, statt je Firma zu
+    # fragen: ueber eine Verbindung waeren das sonst Tausende Abfragen.
+    from pipeline import firmen_lesen
+    with firmen_lesen.oeffnen(PROJEKT) as lesen:
+        nach_kennung = {f["kennung"]: f for f in lesen.alle()}
 
     wb = openpyxl.Workbook()
     blatt = wb.active
@@ -140,9 +145,7 @@ def bauen():
         if not personen:
             continue
 
-        satz = db.execute(
-            "SELECT completeness FROM companies WHERE kennung=?",
-            (schluessel,)).fetchone()
+        satz = nach_kennung.get(schluessel)
         vollstaendig = satz["completeness"] if satz else ""
         quelle_firma = ("Google Maps (Apify, 21.08.2026)"
                         if firma["_lauf"].startswith("zona32-herford")

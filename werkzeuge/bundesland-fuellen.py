@@ -13,7 +13,6 @@ Perdorimi:
     python werkzeuge/bundesland-fuellen.py            # te gjitha nga baza
     python werkzeuge/bundesland-fuellen.py --zone=34  # vetem nje zone
 """
-import sqlite3
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -30,12 +29,15 @@ def log(*teile):
 
 
 def plz_aus_datenbank():
-    pfad = PROJEKT / DB_NAME
-    if not pfad.exists():
-        sys.exit(f"{DB_NAME} s'ekziston - ndertoje bazen se pari.")
-    db = sqlite3.connect(pfad)
-    return [r[0] for r in db.execute(
-        "SELECT DISTINCT plz FROM companies WHERE plz IS NOT NULL AND plz!=''")]
+    """Seit dem 05.11.2026 (Phase 6, Schritt 4a) ueber
+    pipeline/firmen_lesen - eine Stelle entscheidet die Ablage."""
+    from pipeline import firmen_lesen
+
+    try:
+        with firmen_lesen.oeffnen(PROJEKT) as lesen:
+            return sorted({f["plz"] for f in lesen.alle() if f["plz"]})
+    except firmen_lesen.FirmenNichtErreichbar as gabim:
+        sys.exit(f"Baza e firmave s'arrihet: {gabim}")
 
 
 def plz_aus_zone(nummer):

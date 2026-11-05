@@ -29,7 +29,6 @@ from __future__ import annotations
 
 import json
 import re
-import sqlite3
 from datetime import datetime
 from pathlib import Path
 
@@ -493,18 +492,46 @@ def bauen(daten_dir=".") -> dict:
                          "automation_check_reason", "automation_checked_at"):
                 satz[feld] = urteil.get(feld, "")
 
-    # Die bleibenden Firmen-IDs. stamm.db wird dabei NICHT neu gebaut -
-    # sie ueberlebt jeden Neubau, genau wie historie.db. Zusammengefasst
+    # Die bleibenden Firmen-IDs. Der Stamm wird dabei NICHT neu gebaut -
+    # er ueberlebt jeden Neubau, genau wie die Historie. Zusammengefasst
     # wird hier nichts: eine kennung = eine firma_uid, ein Zusammenlegen
-    # passiert nur von Hand ueber stamm_db.set_alias().
-    uids = stamm_db.uids_fuer(daten_dir, firmen.keys())
+    # passiert nur von Hand ueber set_alias().
+    #
+    # WO der Stamm liegt, entscheidet pipeline/stamm_speicher - seit dem
+    # 03.11.2026 (Phase 6, Schritt 3) ist das Postgres.
+    #
+    # Hier steht der Umschalter und bei der Historie (oben) nicht, und
+    # das hat einen Grund: diese Stelle ERZEUGT Nummern, die andere liest
+    # nur Anzeige-Spalten. Schriebe bauen() weiter nach stamm.db, waehrend
+    # Postgres die Wahrheit ist, dann entstuenden Nummern in zwei
+    # Buechern - und das faellt niemandem auf, weil beide dieselbe Formel
+    # benutzen. Erst eine von Hand gemachte Zusammenlegung wuerde fehlen,
+    # und genau die laesst sich nicht nachrechnen.
+    #
+    # Preis, bewusst bezahlt: ein Neubau braucht ab jetzt ein laufendes
+    # Postgres. Ab Schritt 4 braucht er es sowieso, weil die Firmen dann
+    # dort landen - der Preis kommt also nur einen Schritt frueher.
+    from pipeline.stamm_speicher import modul as _stamm
+    uids = _stamm().uids_fuer(daten_dir, firmen.keys())
 
-    ziel = daten_dir / DB_NAME
-    ziel.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(ziel)
-    db.executescript(_SCHEMA)
+    # Seit dem 05.11.2026 (Phase 6, Schritt 4b) legt nicht diese Funktion
+    # ab, sondern pipeline/firmen_schreiben - und WOHIN entscheidet
+    # pipeline/firmen_speicher, dieselbe Stelle, die auch das Lesen
+    # waehlt. Zwei Schalter koennten auseinanderlaufen, und dann kaeme
+    # die Liste fuer Oliver vom vorletzten Bau, ohne Fehlermeldung.
+    #
+    # Die 743 Zeilen Geschaeftsregeln darueber sind unberuehrt: hier
+    # wechselt nur, wer die fertigen Zeilen ablegt.
+    #
+    # `jetzt` ist zugleich der Stempel dieses Baus. In Postgres koennen
+    # Firmen nicht geloescht werden (die Historie zeigt mit ON DELETE
+    # RESTRICT auf sie), also merkt sich jede Zeile, welcher Bau sie
+    # geschrieben hat, und der Export nimmt nur den letzten. Ohne das
+    # wuerde eine herausgefallene Firma im Export wieder auftauchen.
+    from pipeline import firmen_schreiben
+
     jetzt = datetime.now().isoformat(timespec="seconds")
-    anzahl_personen = 0
+    schreiber = firmen_schreiben.oeffnen(jetzt, daten_dir)
 
     # Die bezahlten Adressen der Zonen-Laeufe kommen aus ihren eigenen
     # Ergebnisdateien (siehe _zonen_dropcontact_leads) - kein Werkzeug von
@@ -520,70 +547,59 @@ def bauen(daten_dir=".") -> dict:
         for lead in firma.get("leads") or []:
             if lead.get("source") == "info@":
                 allgemein = allgemein or lead.get("email", "")
-        cursor = db.execute(
-            """INSERT INTO companies (firma_uid, kennung, name, domain,
-               website,
-               strasse, plz, ort, bundesland, telefon, email_allgemein,
-               sektor, keywords, beschreibung, mitarbeiter, ceo_owner,
-               offers_automation_services,
-               automation_check_reason, automation_checked_at,
-               it_profil, it_profil_grund,
-               campaign_eligible, ineligibility_reason, completeness,
-               created_at, updated_at, last_enriched_at)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-            (uids[kennung],
-             kennung, firma.get("name", ""), firma.get("domain", ""),
-             firma.get("website", ""), _strasse(firma.get("address")),
-             firma.get("plz", ""), stadt(firma),
-             bundesland_nachschlagen(firma.get("plz"), plz_speicher),
-             firma.get("telefon", ""),
-             allgemein,
-             ", ".join(str(k) for k in (firma.get("categories") or [])[:5]),
-             ", ".join(str(k) for k in firma.get("categories") or []),
-             firma.get("beschreibung", ""), firma.get("mitarbeiter", ""),
-             ceo_owner,
-             firma.get("offers_automation_services") or "not_checked",
-             firma.get("automation_check_reason", ""),
-             firma.get("automation_checked_at", ""),
-             *_it_profil(firma),
-             eligible, grund, _completeness(firma, personen),
-             jetzt, jetzt, firma.get("automation_checked_at") or ""))
-        company_id = cursor.lastrowid
+        it_profil, it_profil_grund = _it_profil(firma)
+        uid = uids[kennung]
+        schreiber.firma({
+            "firma_uid": uid,
+            "kennung": kennung,
+            "name": firma.get("name", ""),
+            "domain": firma.get("domain", ""),
+            "website": firma.get("website", ""),
+            "strasse": _strasse(firma.get("address")),
+            "plz": firma.get("plz", ""),
+            "ort": stadt(firma),
+            "bundesland": bundesland_nachschlagen(firma.get("plz"),
+                                                  plz_speicher),
+            "telefon": firma.get("telefon", ""),
+            "email_allgemein": allgemein,
+            "sektor": ", ".join(
+                str(k) for k in (firma.get("categories") or [])[:5]),
+            "keywords": ", ".join(
+                str(k) for k in firma.get("categories") or []),
+            "beschreibung": firma.get("beschreibung", ""),
+            "mitarbeiter": firma.get("mitarbeiter", ""),
+            "ceo_owner": ceo_owner,
+            "offers_automation_services":
+                firma.get("offers_automation_services") or "not_checked",
+            "automation_check_reason":
+                firma.get("automation_check_reason", ""),
+            "automation_checked_at": firma.get("automation_checked_at", ""),
+            "it_profil": it_profil,
+            "it_profil_grund": it_profil_grund,
+            "campaign_eligible": eligible,
+            "ineligibility_reason": grund,
+            "completeness": _completeness(firma, personen),
+            "created_at": jetzt,
+            "updated_at": jetzt,
+            "last_enriched_at": firma.get("automation_checked_at") or "",
+        })
         for provider, herkunft, zeit, roh in herkuenfte.get(kennung, []):
-            db.execute(
-                """INSERT INTO company_sources
-                   (company_id, provider, herkunft, collected_at, felder)
-                   VALUES (?,?,?,?,?)""",
-                (company_id, provider, herkunft, zeit,
-                 json.dumps(roh, ensure_ascii=False)))
+            schreiber.quelle(uid, {
+                "provider": provider, "herkunft": herkunft,
+                "collected_at": zeit,
+                "felder": json.dumps(roh, ensure_ascii=False)})
         for person in personen:
-            db.execute(
-                """INSERT INTO decision_makers
-                   (company_id, name, vorname, nachname, rolle, email,
-                    email_art, telefon, linkedin, quelle, status, bereich,
-                    created_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                (company_id, person["name"], person["vorname"],
-                 person["nachname"], person["rolle"], person["email"],
-                 person["email_art"], person.get("telefon", "") or "",
-                 person["linkedin"],
-                 person["quelle"], person["status"],
-                 bereich_aus_rolle(person["rolle"]), jetzt))
-            anzahl_personen += 1
+            schreiber.person(uid, {
+                "name": person["name"], "vorname": person["vorname"],
+                "nachname": person["nachname"], "rolle": person["rolle"],
+                "email": person["email"], "email_art": person["email_art"],
+                "telefon": person.get("telefon", "") or "",
+                "linkedin": person["linkedin"], "quelle": person["quelle"],
+                "status": person["status"],
+                "bereich": bereich_aus_rolle(person["rolle"]),
+                "created_at": jetzt})
 
-    db.commit()
-    zahlen = {
-        "firmen": len(firmen),
-        "entscheider": anzahl_personen,
-        "kampagnenfaehig": db.execute(
-            "SELECT COUNT(*) FROM companies WHERE campaign_eligible=1"
-        ).fetchone()[0],
-        "quellen_belege": db.execute(
-            "SELECT COUNT(*) FROM company_sources").fetchone()[0],
-        "pfad": str(ziel),
-    }
-    db.close()
-    return zahlen
+    return schreiber.fertig()
 
 
 # ------------------------------------------------------------------ Export
@@ -659,10 +675,18 @@ def export_excel(daten_dir=".", ziel=None):
     """Ein Blatt, eine Zeile je Firma, Entscheider A-E (Olivers Spalten)."""
     import openpyxl
 
+    from pipeline import firmen_lesen
+
     daten_dir = Path(daten_dir)
     bauen(daten_dir)
-    db = sqlite3.connect(daten_dir / DB_NAME)
-    db.row_factory = sqlite3.Row
+    # Seit dem 05.11.2026 (Phase 6, Schritt 4a) entscheidet
+    # pipeline/firmen_lesen, aus welcher Ablage gelesen wird - dieselben
+    # Zeilen, dieselbe Reihenfolge, nur eine Stelle fuer die Wahl.
+    # Vorher stand hier ein sqlite3.connect auf master.db, und daneben
+    # drei weitere in den Zonen-Werkzeugen: vier Stellen, die alle
+    # dasselbe fragten und alle einzeln haetten umgestellt werden
+    # muessen.
+    firmen = firmen_lesen.oeffnen(daten_dir)
 
     wb = openpyxl.Workbook()
     blatt = wb.active
@@ -681,19 +705,32 @@ def export_excel(daten_dir=".", ziel=None):
     kopf += KOPF_WEITERE + KOPF_HISTORIE + KOPF_SYSTEM
     blatt.append(kopf)
 
+    # BEWUSST noch historie_db (SQLite), nicht historie_speicher wie in
+    # pipeline/config.py. Entscheidung vom 03.11.2026 (Phase 6, Schritt 2):
+    #
+    #   bauen() laeuft an 76 Stellen in den Tests und in vier Werkzeugen
+    #   (jeder Zonen-Export). Ein Pflicht-Postgres hier hiesse: kein
+    #   Listen-Bau mehr ohne laufende Datenbank. Das ist Schritt 4, wo
+    #   master.db ganz verschwindet - nicht dieser Schritt. Dafina:
+    #   "bone kadal hap pas hapi".
+    #
+    # Der SCHUTZ haengt nicht hieran. Gesperrt wird ueber
+    # pipeline/config.py, und das liest Postgres. Diese Spalten hier sind
+    # Olivers Anzeige - und seine Ansicht public.datawarehouse rechnet
+    # sie in Postgres selbst aus, aus denselben Zeilen.
+    #
+    # Festgehalten von
+    # tests/test_historie_db.py::test_master_db_liest_die_historie_noch_aus_sqlite,
+    # damit das eine Entscheidung bleibt und nicht zu einem Versehen wird.
     from pipeline.historie_db import historie as _historie
     verlauf = _historie(daten_dir)
 
-    for firma in db.execute("SELECT * FROM companies ORDER BY name"):
-        quellen = db.execute(
-            """SELECT provider, herkunft, collected_at FROM company_sources
-               WHERE company_id=? ORDER BY id""", (firma["id"],)).fetchall()
+    for firma in firmen.alle(firmen_lesen.NAME):
+        quellen = firmen.quellen(firma)
         datenquelle = "; ".join(
             f"{q['provider']} ({q['herkunft']}, {q['collected_at'] or '?'})"
             for q in quellen[:4]) + (" …" if len(quellen) > 4 else "")
-        personen = db.execute(
-            """SELECT * FROM decision_makers WHERE company_id=?
-               ORDER BY id""", (firma["id"],)).fetchall()
+        personen = firmen.personen(firma)
         zeile = [
             firma["firma_uid"],
             datenquelle, firma["sektor"], firma["name"],
@@ -720,7 +757,7 @@ def export_excel(daten_dir=".", ziel=None):
                   firma["completeness"], firma["last_enriched_at"]]
         blatt.append(zeile)
 
-    db.close()
+    firmen.schliessen()
     ziel = Path(ziel) if ziel else daten_dir / "firmen-master.xlsx"
     wb.save(ziel)
     return ziel

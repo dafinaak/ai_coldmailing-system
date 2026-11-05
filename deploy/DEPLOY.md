@@ -12,16 +12,77 @@ Server: prod-srv01-automations (Hetzner, 178.104.175.42), Zugang per SSH
 │   ├── Dockerfile
 │   ├── deploy/…
 │   ├── pipeline/  web/  prompts/
-├── daten/            Volume: kunden/, laeufe/, sperrliste-global.yaml, users.yaml
+├── daten/            Volume -> im Container /daten (DATEN_DIR)
+│   ├── daten/            die Datenbanken (ja, noch eine Ebene "daten")
+│   │   ├── master.db         pipeline/master_db.py:   DB_NAME="daten/master.db"
+│   │   ├── stamm.db          pipeline/stamm_db.py:    DB_NAME="daten/stamm.db"
+│   │   └── historie.db       pipeline/historie_db.py: DB_NAME="daten/historie.db"
+│   ├── kontakte.db       CRM (daten_dir/kontakte.db)
+│   ├── sperrliste-global.yaml
+│   ├── users.yaml
+│   ├── kunden/
+│   └── laeufe/leadquellen/
 ├── .env              Schluessel (APIFY/HUNTER/DROPCONTACT/OPENROUTER|ANTHROPIC/INSTANTLY, WEB_SECRET)
 │                     -> wird per compose env_file in den Container injiziert
 └── ERSTZUGANG.txt    Start-Passwoerter (chmod 600) - nach Uebergabe LOESCHEN
 ```
 
+**Die zweite Ebene `daten/daten/` ist kein Tippfehler** (nachgesehen am
+05.11.2026, weil die Beschreibung hier sie verschwieg und ich sie nicht
+raten wollte). Der Weg steht in drei Modulen als `DB_NAME =
+"daten/<name>.db"`, jeweils relativ zum Datenverzeichnis. Und
+`docker-compose.coldmail.yml` setzt `DATEN_DIR: /daten` mit
+`/opt/coldmailing/daten:/daten` - also:
+
+    Container   /daten/daten/master.db
+    Server      /opt/coldmailing/daten/daten/master.db
+
+Lokal ist es dasselbe Muster, nur ist dort das Projektverzeichnis das
+Datenverzeichnis: `<projekt>/daten/master.db`. `kontakte.db`,
+`sperrliste-global.yaml` und `users.yaml` liegen eine Ebene darueber,
+direkt im Datenverzeichnis.
+
 ## Ablauf (einmalig)
 
-1. Code synchronisieren:
-   `rsync -a --delete --exclude .venv --exclude .env --exclude laeufe --exclude .superpowers --exclude .git "AI Coldmailing system/" admin@178.104.175.42:/opt/coldmailing/app/`
+1. Code synchronisieren - MIT diesen Ausschluessen:
+
+   ```
+   rsync -a --delete \
+     --exclude .venv --exclude .env --exclude .git --exclude .superpowers \
+     --exclude laeufe --exclude daten --exclude entwuerfe \
+     --exclude kontakte.db --exclude __pycache__ --exclude '*.pyc' \
+     "AI Coldmailing system/" admin@178.104.175.42:/opt/coldmailing/app/
+   ```
+
+   **`--exclude daten` ist am 05.11.2026 dazugekommen, und das war ein
+   Fehler mit Folgen:** ohne ihn schiebt rsync die lokalen Datenbanken
+   (master.db 112 MB, stamm.db, die drei stamm-Kopien) nach
+   `app/daten/` - also 130 MB in den CODE-Ordner, an eine Stelle, von
+   der sie niemand liest. Die Daten gehoeren nach `/opt/coldmailing/daten`,
+   und der Code liest sie von dort ueber DATEN_DIR.
+
+   `--exclude laeufe` war schon richtig (463 MB Laufdaten).
+
+2. **Die Referenzdaten getrennt kopieren** (NICHT im Code-Ordner!).
+   `daten/` enthaelt neben den Datenbanken Dateien, die der Zinxhir
+   braucht, und die sucht er unter `<DATEN_DIR>/daten/`:
+
+   ```
+   ssh admin@178.104.175.42 'mkdir -p /opt/coldmailing/daten/daten'
+   rsync -a \
+     "AI Coldmailing system/daten/automation-klassifikation.json" \
+     "AI Coldmailing system/daten/plz-bundesland.json" \
+     "AI Coldmailing system/daten/osm-postal-codes-40-69.json" \
+     "AI Coldmailing system/daten/"*.csv \
+     admin@178.104.175.42:/opt/coldmailing/daten/daten/
+   ```
+
+   Ohne sie laeuft die Automatisierungs-Pruefung ins Leere: der Pool mit
+   4.964 geurteilten Firmen waere leer, und dann gilt jede Firma als
+   ungeprueft (Regel vom 21.08.2026) - kampagnenfaehig waere niemand
+   mehr.
+
+3. Alte Nummerierung ab hier (war 2.):
 2. `.env` auf dem Server anlegen (nie committen), `daten/`-Struktur anlegen,
    `users.yaml` mit Team-Namen + bcrypt-Hashes (Hash erzeugen:
    `python3 -c "from passlib.hash import bcrypt; print(bcrypt.hash('...'))"`)
@@ -164,7 +225,7 @@ leerem Volume. Auf einem Server mit Daten ist eine Aenderung deshalb ein
 `public.schema_version` (Version hochzaehlen, Notiz dazu), sonst weiss
 niemand mehr, welchen Stand eine Datenbank hat.
 
-Stand heute: **Version 4**
+Stand heute: **Version 9**
 
 | Version | Was |
 |---|---|
@@ -172,33 +233,245 @@ Stand heute: **Version 4**
 | 2 | Ansicht `datawarehouse`, 46 Spalten (03-datawarehouse.sql) |
 | 3 | `kern.firma.it_profil` + `it_profil_grund` (04-it-profil.sql) |
 | 4 | Ansicht um unsere 13 Felder erweitert, 59 Spalten (03-datawarehouse.sql) |
+| 5 | `crm.kontakt` - die frueheren CRM-Kontakte (05-crm.sql) |
+| 6 | `historie.kennung` in allen drei Tabellen (06-historie-kennung.sql) |
+| 7 | Schema `stamm` - die fruehere stamm.db (07-stamm.sql) |
+| 8 | `kern.firma.zuletzt_gebaut` - der Export nimmt nur den letzten Bau (08-firmen-bau.sql) |
+| 9 | Schema `betrieb` mit `sperrliste` - die fruehere sperrliste-global.yaml (09-sperrliste.sql) |
 
-**Eine Datenbank, die schon Daten haelt, auf Version 4 bringen** - in
-dieser Reihenfolge, denn die Ansicht zeigt die Spalten, die das erste
-Skript anlegt:
+**Eine Datenbank, die schon Daten haelt, auf Version 9 bringen** - in
+DIESER Reihenfolge. Die Ansicht in 03 zeigt Spalten, die 04 und 06
+anlegen, also laeuft sie zuletzt:
 
 ```
 sudo docker exec -i coldmail-postgres psql -U coldmail -d coldmail \
      < deploy/postgres/04-it-profil.sql          # Version 3
 sudo docker exec -i coldmail-postgres psql -U coldmail -d coldmail \
-     < deploy/postgres/03-datawarehouse.sql      # Version 4
+     < deploy/postgres/05-crm.sql                # Version 5
+sudo docker exec -i coldmail-postgres psql -U coldmail -d coldmail \
+     < deploy/postgres/06-historie-kennung.sql   # Version 6
+sudo docker exec -i coldmail-postgres psql -U coldmail -d coldmail \
+     < deploy/postgres/07-stamm.sql              # Version 7
+sudo docker exec -i coldmail-postgres psql -U coldmail -d coldmail \
+     < deploy/postgres/08-firmen-bau.sql         # Version 8
+sudo docker exec -i coldmail-postgres psql -U coldmail -d coldmail \
+     < deploy/postgres/09-sperrliste.sql         # Version 9
+sudo docker exec -i coldmail-postgres psql -U coldmail -d coldmail \
+     < deploy/postgres/03-datawarehouse.sql      # Version 4, zuletzt
 ```
 
-Beide Skripte sind idempotent (`ADD COLUMN IF NOT EXISTS`, `CREATE OR
-REPLACE VIEW`, `ON CONFLICT DO NOTHING`) und tragen ihre Version selbst
-ein - ein zweiter Durchlauf schadet nicht. Pruefen mit:
+Alle Skripte sind idempotent (`ADD COLUMN IF NOT EXISTS`, `DROP
+CONSTRAINT IF EXISTS` + `ADD`, `CREATE OR REPLACE VIEW`, `ON CONFLICT DO
+NOTHING`) und tragen ihre Version selbst ein - ein zweiter Durchlauf
+schadet nicht. Pruefen mit:
 
 ```
-SELECT MAX(version) FROM public.schema_version;        -- 4
+SELECT MAX(version) FROM public.schema_version;        -- 9
 SELECT count(*) FROM information_schema.columns
   WHERE table_name = 'datawarehouse';                  -- 59
+SELECT count(*) FROM information_schema.columns        -- 3
+  WHERE table_schema='historie' AND column_name='kennung';
+-- coldmail_sync darf die Identitaet NICHT loeschen (Version 7):
+SELECT has_table_privilege('coldmail_sync','stamm.firma_uid','DELETE');  -- f
+SELECT has_table_privilege('coldmail_sync','stamm.alias','DELETE');      -- t
+-- Version 8: der Stempel des letzten Baus
+SELECT count(DISTINCT zuletzt_gebaut) FROM kern.firma;   -- 1 nach einem Bau
+-- Version 9: die Sperrliste, und wer sie aendern darf
+SELECT count(*) FROM betrieb.sperrliste;                      -- 12 am 05.11.
+SELECT has_table_privilege('coldmail_sync','betrieb.sperrliste','DELETE');
+                                                              -- t (anders als
+                                                              -- historie.opt_out)
 ```
 
-Auf einem **leeren** Volume laufen alle vier Skripte von selbst in
+**Die Sperrliste nach dem Umzug fuellen** (Version 9), auf dem Server
+nach dem ersten Spiegeln:
+
+```
+sudo .venv/bin/python werkzeuge/sperrliste-ne-postgres.py --nur-schauen
+sudo .venv/bin/python werkzeuge/sperrliste-ne-postgres.py
+```
+
+**Warum `betrieb.sperrliste` DELETE erlaubt und `historie.opt_out`
+nicht:** der Inhalt ist verschieden. Einen Kunden oder Partner von der
+Liste zu nehmen ist eine normale Entscheidung, die die Oberflaeche
+anbietet. Einen Widerspruch zurueckzunehmen ist es nicht - der liegt
+darum in der anderen Tabelle, mit anderen Rechten.
+
+### Der Umzug auf dem Server - die ganze Reihenfolge (05.11.2026)
+
+**Zuerst die gute Nachricht, nachgemessen:** auf einem LEEREN Volume
+laufen alle neun Schema-Skripte von selbst, in Dateinamen-Reihenfolge.
+Am 05.11.2026 mit einem zweiten, leeren Postgres geprueft: 01 bis 09
+ohne Fehler, Version 9, 59 Spalten in Olivers Ansicht, alle fuenf
+Schemata, und die Rechte richtig (coldmail_sync darf die Identitaet
+NICHT loeschen, die Sperrliste schon). Auf einem frischen Server gibt es
+also KEINE Migration von Hand - ein `up -d` genuegt.
+
+**DATEN_DIR ist auf dem Server Pflicht.** Die Werkzeuge suchen die Daten
+sonst im Code-Ordner:
+
+    /opt/coldmailing/app/      der Code
+    /opt/coldmailing/daten/    die Daten    <- DATEN_DIR
+    /opt/coldmailing/.env      die Schluessel
+
+Ohne `DATEN_DIR` griffen sie nach `/opt/coldmailing/app/daten/master.db`
+und waeren mitten im Umzug gescheitert (gefunden am 05.11.2026 beim
+Vorbereiten, nicht auf dem Server). Jedes Werkzeug sagt in der ersten
+Zeile, welche Orte es benutzt - das gehoert mitgelesen.
+
+**Schritt 0 ist am 05.11.2026 GELAUFEN - hier das Ergebnis**, damit
+niemand es wieder raten muss:
+
+| auf dem Server | Stand 05.11.2026 |
+|---|---|
+| `coldmail-web` | laeuft, seit 3 Monaten |
+| `app/pipeline/*.py` | **23** Module (lokal: 60) |
+| `app/deploy/postgres/` | **fehlt** |
+| `app/werkzeuge/` | **leer** |
+| Postgres fuer coldmail | **gibt es nicht** (nur `ci-postgres`, anderer Stack) |
+| `daten/daten/` | **gibt es nicht** -> keine master.db, stamm.db, historie.db |
+| `daten/kontakte.db` | da, **0 Kontakte** |
+| `daten/sperrliste-global.yaml` | **0 Bytes - LEER** |
+| `daten/users.yaml` | 2 Nutzer |
+| `daten/laeufe/` | 2 Laufordner (lokal: 915) |
+| `backups/` | stamm.db + historie.db vom 03.11.2026 |
+| `.env` | 5 Variablen, **keine POSTGRES_** |
+
+**Zwei Funde daraus, die zaehlen:**
+
+1. **Der Zinxhir ist auf dem Server nie gelaufen.** Es gibt dort keine
+   master.db. `pg-sync.py` haette also nichts zu spiegeln - die Firmen,
+   die Identitaet und die Historie kommen aus dem DUMP (siehe unten),
+   nicht vom Server.
+
+2. **Die Sperrliste auf dem Server ist leer.** Lokal stehen dort 12
+   Eintraege, darunter zwei echte Widersprueche (nivako.de, grtnr.it).
+   Wuerde vom Server aus versendet, waere keiner davon gesperrt. Der
+   Dump bringt sie mit.
+
+**Der Weg ueber den Dump (14 MB statt 463 MB).** Auf der Arbeitsmaschine:
+
+```
+docker exec coldmail-postgres pg_dump -U coldmail -d coldmail -Fc -Z9 \
+    --exclude-table-data=public.schema_version > coldmail-postgres.dump
+```
+
+`--exclude-table-data=public.schema_version` gehoert dazu: die Tabelle
+fuellen die initdb-Skripte selbst, und ohne den Ausschluss meldet der
+Restore genau einen Konflikt darauf. (`-T` am pg_restore ist NICHT der
+Ausschluss - das ist die Trigger-Option.)
+
+Auf dem Server, nachdem Postgres laeuft:
+
+```
+cat coldmail-postgres.dump | sudo docker exec -i coldmail-postgres \
+    pg_restore -U coldmail -d coldmail --data-only --no-owner \
+    --disable-triggers
+```
+
+Am 05.11.2026 gegen ein LEERES Postgres durchgeprobt: keine Fehler, und
+danach 44.825 Firmen / 3.808 Entscheider / 58.118 Belege / 44.825 uids /
+12 Sperrlisten-Eintraege / Ansicht 44.825 Zeilen.
+
+**Was aus dem Dump NICHT auf den Server gehoert: `crm.kontakt`.** Die
+fuenf Zeilen dort sind lokale Testkontakte (drei aus dem August, zwei
+Proben vom 03.11.). Die Server-CRM ist leer und soll es bleiben, bis
+echte Antworten hereinkommen. Wer sie ausschliessen will, nimmt beim
+pg_dump zusaetzlich `--exclude-table-data=crm.kontakt`.
+
+**Schritt 0 (fuer das naechste Mal): erst nachsehen, was ueberhaupt da ist.** Der Server hat die
+Oberflaeche laufen, aber der Zinxhir ist dort womoeglich nie gelaufen -
+am 03.11.2026 hatte `app/` nur 23 der 60 pipeline-Module und ein leeres
+`werkzeuge/`. Dann gibt es dort KEINE master.db, und `pg-sync.py` haette
+nichts zu spiegeln. Also zuerst:
+
+```
+ls -la /opt/coldmailing/daten/ /opt/coldmailing/daten/daten/ 2>&1
+```
+
+* **master.db ist da** -> der Ablauf unten, Schritt 1 bis 3.
+* **master.db fehlt** -> die Firmen und die Identitaet kommen NICHT vom
+  Server. Dann: Postgres starten (Schritt 1), nur `crm-ne-postgres.py`
+  und `sperrliste-ne-postgres.py` laufen lassen (die Dateien dafuer sind
+  da), und die Firmen von HIER aus einspielen - entweder `laeufe/` per
+  rsync hinueber und dort bauen, oder den Spiegel aus der lokalen
+  Datenbank ziehen. Welches von beiden, entscheidet Dafina; es ist ein
+  Unterschied von 463 MB Uebertragung gegen einen Dump.
+
+```
+cd /opt/coldmailing/app
+export DATEN_DIR=/opt/coldmailing/daten
+
+# 1. Postgres starten (Schema kommt von selbst, Version 9)
+sudo docker compose --env-file /opt/coldmailing/.env \
+     -f deploy/docker-compose.postgres.yml up -d
+sudo docker exec coldmail-postgres psql -U coldmail -d coldmail \
+     -c "SELECT MAX(version) FROM public.schema_version"      # 9
+
+# 2. Die Daten - in DIESER Reihenfolge, jede mit Gegenrechnung
+sudo -E .venv/bin/python werkzeuge/pg-sync.py --nur-schauen
+sudo -E .venv/bin/python werkzeuge/pg-sync.py                 # Firmen
+sudo -E .venv/bin/python werkzeuge/identiteti-ne-postgres.py   # Identitaet
+sudo -E .venv/bin/python werkzeuge/crm-ne-postgres.py          # CRM
+sudo -E .venv/bin/python werkzeuge/sperrliste-ne-postgres.py   # Sperrliste
+
+# 3. Ab jetzt baut der Zinxhir selbst dorthin
+sudo -E .venv/bin/python -m pipeline master-db                 # postgres:kern
+```
+
+`sudo -E` ist kein Detail: ohne `-E` ist `DATEN_DIR` weg und die
+Werkzeuge suchen wieder im Code-Ordner.
+
+**Am 05.11.2026 komplett geprobt**, mit genau dieser Ordner-Trennung und
+einem leeren Postgres: alle vier Werkzeuge liefen durch, jede
+Gegenrechnung ohne Abweichung, und am Ende stand 44.825 / 3.808 /
+58.118 / 44.825 uids / 3 CRM / 12 Sperrliste, Ansicht 44.825 Zeilen.
+
+**Erst DANACH der neue Interface-Code.** Die Reihenfolge ist keine Wahl:
+er BRAUCHT Postgres fuer CRM, Sperrliste und Firmen. Umgekehrt stuende
+die Oberflaeche ohne Datenbank da.
+
+### Der erste Bau auf dem Server (Phase 6, Schritt 4b)
+
+Seit dem 05.11.2026 schreibt `master_db.bauen()` direkt nach Postgres.
+Auf dem Server liegt aber noch eine alte `master.db` und ein leeres
+Postgres. Reihenfolge dort:
+
+```
+# 1. einmal spiegeln, damit die Datenbank ihren Anfangsstand hat
+sudo .venv/bin/python werkzeuge/pg-sync.py --nur-schauen
+sudo .venv/bin/python werkzeuge/pg-sync.py
+
+# 2. ab jetzt baut der Zinxhir selbst dorthin
+sudo .venv/bin/python -m pipeline master-db
+```
+
+**Wichtig zum Verstehen:** Firmen werden in Postgres NIE geloescht - die
+Historie zeigt mit ON DELETE RESTRICT auf sie. Eine Firma, die aus den
+gesammelten Daten herausfaellt, bleibt also stehen. Damit der Export
+trotzdem dasselbe zeigt wie fruehe das `DROP + CREATE` in SQLite, traegt
+jede Firma `zuletzt_gebaut`, und der Export nimmt nur den letzten Bau.
+Nicht in der Liste, aber in der Tabelle.
+
+Hat noch KEIN Bau gestempelt (alle NULL - genau der Zustand direkt nach
+dem Spiegeln), kommen alle Firmen. Eine leere Liste waere dort das
+falsche Ergebnis: sie saehe aus wie "keine Firmen" statt wie "noch kein
+Bau".
+
+Auf einem **leeren** Volume laufen alle Skripte von selbst in
 Dateinamen-Reihenfolge: 01 legt die Spalten mit an, darum kommt die
-Ansicht in 03 damit zurecht, und 04 findet sie schon vor ("already
+Ansicht in 03 damit zurecht, und 04/06 finden sie schon vor ("already
 exists, skipping"). Am 03.11.2026 so geprueft: `down -v`, neu hoch, kein
 Fehler, 59 Spalten.
+
+**Warum Version 6 nicht nur Kosmetik ist.** `historie.db` ist ueber die
+Domain (`kennung`) geschluesselt, Postgres kannte nur `firma_uid`. Ein
+Widerspruch "diese Firma nicht mehr anschreiben" hat oft gar kein
+persoenliches Postfach - der hatte damit firma_uid NULL und email '' und
+lief in die CHECK-Bedingung: der Sync waere beim ersten solchen
+Widerspruch gescheitert. Und wo er durchkam, war die Domain weg, aus der
+`pipeline/config.py` die Sperrliste baut. Gefunden am 03.11.2026, solange
+die Tabellen noch leer waren.
 
 ### Den Spiegel ziehen (Phase 5)
 

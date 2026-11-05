@@ -63,3 +63,98 @@ def _pool_kennt_alle_firmen(monkeypatch):
         return _PoolMitVorgabe(stand)
 
     monkeypatch.setattr(_klassifikation, "laden", _laden)
+
+
+# --------------------------------------------------------------------------
+# Wo die Historie liegt (03.11.2026, Phase 6 Schritt 2)
+#
+# Seit diesem Tag liest pipeline/config.py die Widersprueche aus Postgres.
+# Im Betrieb ist das richtig und soll bei fehlendem Postgres auch LAUT
+# scheitern: eine leere Liste von Widerspruechen sieht genau aus wie
+# "niemand hat widersprochen", und unter dieser Annahme wird versendet.
+#
+# Die rund 1.600 Tests dieser Suite brauchen aber kein Postgres - sie
+# haben nie eines gebraucht, und sie sollen weiterhin ohne Docker laufen.
+# Darum steht die Vorgabe HIER, in der Test-Einrichtung, und nicht als
+# Rueckfall im Produktionscode. Der Unterschied ist der ganze Punkt:
+#
+#   * hier  -> "diese Tests benutzen die SQLite-Historie, sofern nichts
+#              anderes gesagt ist" - sichtbar, an einer Stelle
+#   * dort  -> ein stilles Ausweichen, das im Betrieb zuschlaegt und
+#              niemandem auffaellt
+#
+# Tests, in denen die Ablage SELBST das Thema ist, ueberschreiben das:
+# tests/test_historie_db.py laeuft mit seiner `hist`-Fixture gegen beide,
+# und test_die_sperrliste_schweigt_nicht_wenn_die_historie_fehlt prueft
+# genau den Abbruch. Dasselbe Muster wie bei der Pool-Vorgabe darueber.
+
+@pytest.fixture(autouse=True)
+def _historie_liegt_in_sqlite(monkeypatch):
+    from pipeline import historie_db, historie_speicher
+
+    monkeypatch.setattr(historie_speicher, "UEBERSCHRIEBEN", historie_db)
+
+
+# --------------------------------------------------------------------------
+# Wo die Identitaet liegt (03.11.2026, Phase 6 Schritt 3)
+#
+# Dieselbe Vorgabe und derselbe Grund wie bei der Historie darueber:
+# im Betrieb liegt der Stamm in Postgres und soll bei fehlendem Postgres
+# LAUT scheitern (eine selbst erfundene firma_uid waere schlimmer als ein
+# Abbruch). Die Suite braucht aber kein Postgres.
+#
+# master_db.bauen() fragt hier durch - 76 Aufrufe in zwoelf Dateien.
+# Ohne diese Vorgabe braeuchte jeder davon einen Container.
+#
+# tests/test_stamm_db.py ueberschreibt das mit seiner `st`-Fixture und
+# laeuft damit gegen beide Ablagen.
+
+@pytest.fixture(autouse=True)
+def _stamm_liegt_in_sqlite(monkeypatch):
+    from pipeline import stamm_db, stamm_speicher
+
+    monkeypatch.setattr(stamm_speicher, "UEBERSCHRIEBEN", stamm_db)
+
+
+# --------------------------------------------------------------------------
+# Wo die Firmen liegen (05.11.2026, Phase 6 Schritt 4b)
+#
+# Seit diesem Tag sind die Firmen in Postgres - bauen() schreibt dorthin,
+# der Export liest von dort. Im Betrieb ist das richtig und soll bei
+# fehlendem Postgres auch laut scheitern.
+#
+# bauen() wird in dieser Suite an 76 Stellen gerufen, in zwoelf Dateien.
+# Ohne diese Vorgabe braeuchte jeder davon einen Container. Darum steht
+# sie HIER, in der Test-Einrichtung, und nicht als Rueckfall im
+# Produktionscode - derselbe Unterschied wie bei der Historie und beim
+# Stamm darueber.
+#
+# tests/test_firmen_lesen.py und tests/test_firmen_schreiben.py
+# ueberschreiben das und laufen gegen beide Ablagen.
+
+@pytest.fixture(autouse=True)
+def _firmen_liegen_in_sqlite(monkeypatch):
+    from pipeline import firmen_speicher
+
+    monkeypatch.setattr(firmen_speicher, "ABLAGE", firmen_speicher.SQLITE)
+
+
+# --------------------------------------------------------------------------
+# Wo die Sperrliste liegt (05.11.2026, Phase 6 Schritt 6a)
+#
+# Seit diesem Tag liegt sie in Postgres - vorher sperrliste-global.yaml.
+# Im Betrieb ist das richtig und soll bei fehlendem Postgres laut
+# scheitern: eine leere Sperrliste sieht aus wie "niemand ist gesperrt".
+#
+# Die Suite braucht kein Postgres. Vorgabe darum HIER, wie bei der
+# Historie, beim Stamm und bei den Firmen darueber.
+#
+# tests/test_sperrliste_speicher.py ueberschreibt das und laeuft gegen
+# beide Ablagen.
+
+@pytest.fixture(autouse=True)
+def _sperrliste_liegt_in_der_datei(monkeypatch):
+    from pipeline import sperrliste_speicher
+
+    monkeypatch.setattr(sperrliste_speicher, "ABLAGE",
+                        sperrliste_speicher.DATEI)

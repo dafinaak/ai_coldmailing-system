@@ -69,11 +69,29 @@ def draft_usp_icp(website_text: str, ki, kampagnen_zweck: str = "") -> dict:
 
 
 def uebernehmen(kunde_pfad, entwurf: dict):
+    """Traegt den Entwurf in die leeren Felder des Kunden ein.
+
+    "kunden/<name>.yaml" geht seit dem 05.11.2026 ueber
+    pipeline/kunden_speicher (im Betrieb Postgres) - sonst schriebe dieses
+    Werkzeug in eine Datei, die niemand mehr liest. Jeder andere Pfad
+    bleibt eine Datei."""
+    from pipeline import kunden_speicher
+
     pfad = Path(kunde_pfad)
-    daten = yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}
+    name = kunden_speicher.name_aus_pfad(pfad)
+    if name is not None:
+        daten_dir = pfad.parent.parent
+        daten = kunden_speicher.roh_laden(daten_dir, name, datei=pfad)
+        if daten is None:
+            raise FileNotFoundError(f"Kunde nicht gefunden: {kunde_pfad}")
+    else:
+        daten = yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}
     for feld in FELDER:
         if not daten.get(feld):
             daten[feld] = entwurf[feld]
+    if name is not None:
+        kunden_speicher.speichern(daten_dir, name, daten)
+        return
     pfad.write_text(yaml.safe_dump(daten, allow_unicode=True, sort_keys=False),
                     encoding="utf-8")
 

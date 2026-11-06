@@ -17,6 +17,22 @@ sich damit jeden zweiten KI-Aufruf.
 Wiederaufnehmbar: alle 50 Firmen wird gespeichert; ein Abbruch kostet
 hoechstens die letzten 50 Urteile. Bereits beurteilte Firmen werden
 uebersprungen (mit --neu-pruefen faellt diese Schonung weg).
+
+## Wo der Pool liegt (Phase 6, Schritt 6e, 05.11.2026)
+
+In Postgres, `betrieb.automation_urteil` - eine Zeile je Kennung, mit den
+Feldern der Datei. In der Testsuite die Datei (tests/conftest.py).
+
+Zwei Unterschiede zur Datei, beide mit Absicht:
+
+* Ist Postgres nicht erreichbar, bricht laden() LAUT ab. Die Datei gab
+  dann still {} zurueck - und ein leerer Pool heisst: jede Firma wird neu
+  bei der KI beurteilt, also neu bezahlt, ohne dass es jemand merkt.
+* Gespeichert wird je Urteil (UPSERT), nicht die ganze Datei neu. Ein
+  Lauf mit --neu-pruefen ueberschrieb in der Datei den GANZEN Pool mit
+  den neu geprueften Firmen; Urteile fuer Firmen ausserhalb des aktuellen
+  Bestands gingen dabei verloren. In Postgres bleiben sie - bezahlte
+  Urteile verschwinden nicht, und coldmail_sync darf sie nicht loeschen.
 """
 
 from __future__ import annotations
@@ -27,16 +43,62 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
+from pipeline import betrieb_pg
 from pipeline.ki_fehler import ist_infrastruktur_fehler
 
 DATEI = "daten/automation-klassifikation.json"
+
+ABLAGE = betrieb_pg.POSTGRES
+SCHEMA = "betrieb"
+URL = None          # None: aus der Umgebung
+_WAS = "Die Pool-Klassifikation (Automatisierungs-Urteile)"
+FELDER = ("name", "offers_automation_services", "automation_check_reason",
+          "automation_check_source", "automation_checked_at")
 
 
 def _kennung(firma: dict) -> str:
     return (firma.get("domain") or firma.get("name") or "").lower()
 
 
+def _in_postgres() -> bool:
+    return betrieb_pg.ablage_pruefen(ABLAGE) == betrieb_pg.POSTGRES
+
+
+def _pg_laden() -> dict:
+    schema = betrieb_pg.schema_pruefen(SCHEMA)
+    db = betrieb_pg.verbindung(URL, _WAS)
+    try:
+        with db.cursor() as c:
+            c.execute(f"SELECT kennung, {', '.join(FELDER)} "
+                      f"FROM {schema}.automation_urteil ORDER BY kennung")
+            return {z[0]: dict(zip(FELDER, z[1:])) for z in c.fetchall()}
+    finally:
+        db.close()
+
+
+def _pg_speichern(urteile: dict) -> None:
+    """Je Urteil einfuegen oder ueberschreiben - in EINER Transaktion."""
+    if not urteile:
+        return
+    schema = betrieb_pg.schema_pruefen(SCHEMA)
+    db = betrieb_pg.verbindung(URL, _WAS)
+    spalten = ", ".join(FELDER)
+    neu = ", ".join(f"{f} = EXCLUDED.{f}" for f in FELDER)
+    try:
+        with db, db.cursor() as c:
+            c.executemany(
+                f"INSERT INTO {schema}.automation_urteil (kennung, {spalten}) "
+                f"VALUES (%s{', %s' * len(FELDER)}) "
+                f"ON CONFLICT (kennung) DO UPDATE SET {neu}",
+                [(kennung, *(str(u.get(f) or "") for f in FELDER))
+                 for kennung, u in urteile.items()])
+    finally:
+        db.close()
+
+
 def laden(daten_dir=".") -> dict:
+    if _in_postgres():
+        return _pg_laden()
     pfad = Path(daten_dir) / DATEI
     if not pfad.exists():
         return {}
@@ -46,7 +108,13 @@ def laden(daten_dir=".") -> dict:
         return {}
 
 
-def _speichern(daten_dir, stand: dict) -> None:
+def _speichern(daten_dir, stand: dict, geaendert: dict | None = None) -> None:
+    """Die Datei: immer der ganze Stand. Postgres: nur was sich geaendert
+    hat (`geaendert`), sonst der ganze Stand - ueberschrieben, nie
+    geloescht."""
+    if _in_postgres():
+        _pg_speichern(stand if geaendert is None else geaendert)
+        return
     pfad = Path(daten_dir) / DATEI
     pfad.parent.mkdir(parents=True, exist_ok=True)
     pfad.write_text(json.dumps(stand, ensure_ascii=False, indent=1),
@@ -247,17 +315,21 @@ def klassifizieren(daten_dir=".", ki=None, fetch=None, limit=None,
         return _kennung(firma), _eintrag(urteil, firma.get("name", ""))
 
     fertig = 0
+    seit_speichern: dict = {}
     with ThreadPoolExecutor(max_workers=max(1, arbeiter)) as pool:
         for kennung, eintrag in pool.map(eine, offen):
             stand[kennung] = eintrag
+            seit_speichern[kennung] = eintrag
             fertig += 1
             if fertig % 50 == 0 or fertig == len(offen):
-                _speichern(daten_dir, stand)
+                _speichern(daten_dir, stand, seit_speichern)
+                seit_speichern = {}
                 log(f"  beurteilt: {fertig}/{len(offen)}")
     zahlen = {"yes": 0, "no": 0, "uncertain": 0}
     for eintrag in stand.values():
         zahlen[eintrag["offers_automation_services"]] = \
             zahlen.get(eintrag["offers_automation_services"], 0) + 1
     log(f"Stand gesamt: {zahlen['yes']} Anbieter, {zahlen['no']} sauber, "
-        f"{zahlen['uncertain']} unsicher -> {Path(daten_dir) / DATEI}")
+        f"{zahlen['uncertain']} unsicher -> "
+        f"{f'{SCHEMA}.automation_urteil' if _in_postgres() else Path(daten_dir) / DATEI}")
     return stand

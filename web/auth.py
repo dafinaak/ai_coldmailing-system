@@ -1,4 +1,5 @@
-"""Anmeldung fuers Team-Interface: Nutzerliste aus users.yaml (bcrypt-Hashes),
+"""Anmeldung fuers Team-Interface: Nutzerliste (bcrypt-Hashes; seit 05.11.2026
+in Postgres, vorher users.yaml - siehe pipeline/benutzer_speicher.py),
 signierte Session-Cookies (itsdangerous) und die Middleware, die alle Routen
 ausser /login, /health und /static/* hinter die Anmeldung stellt - so erben
 spaetere Pakete den Schutz automatisch, ohne ihn pro Route einzubauen."""
@@ -7,7 +8,6 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-import yaml
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from passlib.context import CryptContext
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -42,34 +42,20 @@ def hole_secret() -> str:
 
 
 def lade_nutzer(daten_dir: Path) -> list[dict]:
-    """Liest users.yaml aus dem Datenverzeichnis: eine Liste aus
-    {name, passwort_hash}. Fehlt die Datei, gibt es (noch) keine Nutzer -
-    dann kann sich niemand anmelden, aber die App startet trotzdem. Ist die
-    Datei da, aber falsch aufgebaut (keine Liste, oder Eintraege ohne Name/
-    Hash), bricht das mit einer klaren deutschen Meldung ab statt spaeter
-    mit einem kryptischen AttributeError mitten im Login abzustuerzen."""
-    pfad = Path(daten_dir) / "users.yaml"
-    if not pfad.exists():
-        return []
-    inhalt = yaml.safe_load(pfad.read_text(encoding="utf-8")) or []
-    if not isinstance(inhalt, list):
-        raise RuntimeError(
-            f"users.yaml in {pfad} ist falsch aufgebaut: erwartet wird eine "
-            f"Liste von Einträgen wie in users.yaml.example, gefunden wurde "
-            f"stattdessen: {type(inhalt).__name__}."
-        )
-    for i, eintrag in enumerate(inhalt):
-        if (
-            not isinstance(eintrag, dict)
-            or not eintrag.get("name")
-            or not eintrag.get("passwort_hash")
-        ):
-            raise RuntimeError(
-                f"users.yaml in {pfad} ist falsch aufgebaut: Eintrag Nr. {i + 1} "
-                f"braucht beide Felder 'name' und 'passwort_hash' (siehe "
-                f"users.yaml.example), gefunden: {eintrag!r}."
-            )
-    return inhalt
+    """Die Nutzerliste: {name, passwort_hash} je Person.
+
+    Seit dem 05.11.2026 (Phase 6, Schritt 6c) in Postgres, vorher
+    users.yaml - welche Ablage gilt, entscheidet pipeline.benutzer_speicher.
+    Gibt es noch keine Nutzer, kann sich niemand anmelden, die App startet
+    aber trotzdem. Ist die Liste falsch aufgebaut, bricht das mit einer
+    klaren deutschen Meldung ab statt spaeter mit einem kryptischen
+    AttributeError mitten im Login. Ist Postgres nicht erreichbar, kommt
+    benutzer_speicher.NichtErreichbar - NIE eine leere Liste, die als
+    "Name oder Passwort stimmt nicht" bei jemandem ankaeme, der beides
+    richtig getippt hat."""
+    from pipeline import benutzer_speicher
+
+    return benutzer_speicher.laden(daten_dir)
 
 
 def pruefe_passwort(nutzer: list[dict], name: str, passwort: str) -> bool:

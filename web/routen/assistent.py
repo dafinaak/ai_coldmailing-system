@@ -609,13 +609,15 @@ def _kunde_schreiben(daten_dir: Path, entwurf: dict) -> str:
     # Eine bestehende Kundendatei wird NIE ueberschrieben: zwei Kampagnen
     # duerfen denselben Namen tragen, aber "Demo GmbH" im Assistenten darf
     # nicht die gepflegte kunden/demo-gmbh.yaml zerschiessen.
-    dateiname = f"kunden/{slug}.yaml"
-    if (daten_dir / dateiname).exists():
-        dateiname = f"kunden/{slug}-{entwurf['kennung']}.yaml"
-    (daten_dir / dateiname).write_text(
-        yaml.safe_dump(inhalt, allow_unicode=True, sort_keys=False),
-        encoding="utf-8")
-    return dateiname
+    # Wo der Kunde liegt, entscheidet pipeline/kunden_speicher (seit dem
+    # 05.11.2026 im Betrieb Postgres); der Bezeichner bleibt der Dateiname.
+    from pipeline import kunden_speicher
+
+    name = slug
+    if kunden_speicher.existiert(daten_dir, name):
+        name = f"{slug}-{entwurf['kennung']}"
+    kunden_speicher.speichern(daten_dir, name, inhalt)
+    return kunden_speicher.handle(name)
 
 
 def _schritt_4_inhalt(request: Request, entwurf: dict) -> dict:
@@ -760,12 +762,17 @@ def _versand_einstellungen_nachtragen(daten_dir: Path, entwurf: dict,
     """
     import yaml
 
-    pfad = daten_dir / str(entwurf["daten"].get("kunde_datei") or "")
-    if not entwurf["daten"].get("kunde_datei") or not pfad.is_file():
+    from pipeline import kunden_speicher
+
+    kunde_name = kunden_speicher.name_aus_pfad(
+        entwurf["daten"].get("kunde_datei") or "")
+    if not kunde_name:
         return
     try:
-        inhalt = yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}
-    except (OSError, yaml.YAMLError):
+        inhalt = kunden_speicher.roh_laden(daten_dir, kunde_name)
+    except (OSError, ValueError, yaml.YAMLError):
+        return
+    if inhalt is None:
         return
 
     inhalt["versand_postfach"] = werte.get("versand_postfach", "")
@@ -780,8 +787,7 @@ def _versand_einstellungen_nachtragen(daten_dir: Path, entwurf: dict,
     if name or werte.get("versand_postfach"):
         inhalt["absender"] = name or werte["versand_postfach"]
 
-    pfad.write_text(yaml.safe_dump(inhalt, allow_unicode=True, sort_keys=False),
-                    encoding="utf-8")
+    kunden_speicher.speichern(daten_dir, kunde_name, inhalt)
 
 
 # ---------------------------------------------------------------- Schritt 6

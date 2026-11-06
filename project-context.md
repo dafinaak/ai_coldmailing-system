@@ -2069,7 +2069,9 @@ ajo e rikonfirmoi. Pra ndërtohet e tëra.
 | 3 | Identiteti (`stamm.db`, 44.825 uid) | **gati, 03.11.2026** |
 | 4 | Firmat — zinxhiri shkruan drejt, `master.db` bie | **gati, 05.11.2026** |
 | 5 | Dosjet e vrapimeve (463 MB, 5.596 JSON) | **nuk zhvendoset — shih më poshtë** |
-| 6 | Gjendja e punës (`kunden/`, `entwuerfe/`, users, sperrliste) | sperrliste **gati 05.11.2026**; pjesa tjetër pret |
+| 6 | Gjendja e punës (`kunden/`, `entwuerfe/`, users, sperrliste) | **gati, 05.11.2026** (sperrliste 6a, users/entwuerfe 6b–6f, `kunden/` hapi 8) |
+| 6+ | Kreditet Dropcontact, gjykimet e automatizimit, PLZ→Bundesland | **gati 05.11.2026** (shih 6b–6f) |
+| 7 | Miratimi dhe dërgimi (skedarët brenda dosjes së vrapimit) | **gati, 05.11.2026** (shih "hapi 7") |
 
 **Hapi 1 — si u bë, se modeli vlen për të gjithë hapat:**
 
@@ -2559,7 +2561,274 @@ tjerët.
 
 **Mbetet nga hapi 6:** `users.yaml` (91 bajt, 1 user), `kunden/` (19
 skedarë), `entwuerfe/` (50). Të vogla, dhe asnjëri nuk është i
-rrezikshëm si sperrliste-ja.
+rrezikshëm si sperrliste-ja. *(Përditësim: users dhe entwuerfe u bënë te
+6b–6f; `kunden/` jo — shih aty pse.)*
+
+### Faza 6, hapat 6b–6f: gjendja e punës (05.11.2026, te Lenovo-ja)
+
+**Kërkesa e Dafinës:** *"gjithqka qe ruhet me u rujt ne postgres"*. U
+bë një listë e plotë e çdo vendi ku kodi ruan diçka në skedar, dhe
+Dafina zgjodhi radhën: **A + C tash, pastaj B** (miratimi dhe dërgimi).
+`laeufe/` mbetet skedarë, si te rekomandimi i hapit 5.
+
+**Çka shkoi te Postgres** — çdo pjesë me tabelën e vet te skema
+`betrieb`, versionet 10–14:
+
+| v | Tabela | Më parë | Te Lenovo-ja |
+|---|---|---|---|
+| 10 | `betrieb.dropcontact_guthaben` | `dropcontact-guthaben.json` + `-verlauf.jsonl` | 178 rreshta, gjendja 842 |
+| 11 | `betrieb.benutzer` | `users.yaml` | — (skedari s'ekziston këtu) |
+| 12 | `betrieb.entwurf` | `entwuerfe/*.json` | 37 drafte |
+| 13 | `betrieb.automation_urteil` | `daten/automation-klassifikation.json` | 4.964 gjykime |
+| 14 | `betrieb.plz_bundesland` | `daten/plz-bundesland.json` | 1.614 kode |
+
+Të gjitha u zhvendosën me `werkzeuge/betrieb-ne-postgres.py` (një vegël,
+pesë pjesë), u kontrolluan rresht për rresht, dhe vrapimi i dytë nuk
+shkroi asgjë. **Asnjë skedar nuk u fshi.**
+
+**Vendime brenda punës, që të mos harrohen:**
+
+- **Kreditet:** një tabelë, jo dy. Gjendja e fundit = rreshti i fundit i
+  historisë. Dy skedarët mund të mospërputheshin (secili gabim shkrimi
+  gëlltitej veç). Historia vetëm shtohet: `coldmail_sync` s'ka
+  `UPDATE`/`DELETE` — ndryshe kostoja e një vrapimi të vjetër mund të
+  ndryshonte pa zë. **Kur Postgres-i s'përgjigjet, këtu NUK bie me zë**,
+  me qëllim: vlera s'mbron asgjë, është shënim. Del "e panjohur".
+- **Përdoruesit:** `coldmail_read` (roli i Oliverit) **s'i lexon dot**
+  hash-et e fjalëkalimeve. Postgres-i pa përgjigje → faqja e hyrjes thotë
+  "die Datenbank antwortet nicht" (503), **jo** "Name oder Passwort stimmt
+  nicht" — ndryshe njeriu mendon se e ka harruar fjalëkalimin.
+  `passwort-setzen.py` shkruan tash aty ku lexon hyrja. Emri i njëjtë dy
+  herë refuzohet (hyrja merrte vetëm të parin).
+- **Draftet:** listat `*-firmen.json` **nuk janë drafte** — janë hyrja e
+  vrapimit (`--firmen-datei`) dhe mbeten skedarë. Ato e rrëzonin
+  `alle()` mbi dosjen e vërtetë (`'list' object has no attribute 'get'`);
+  u ndreq. Edhe renditja: dy drafte në të njëjtën sekondë dilnin sipas
+  sistemit të skedarëve (ndryshe te Mac-u e Windows-i) — tash vendos
+  `kennung`-u. `coldmail_read` s'i lexon draftet.
+- **Gjykimet e automatizimit:** **bien me zë** kur Postgres-i s'përgjigjet.
+  Skedari kthente `{}` pa zë — dhe pool bosh do të thotë: çdo firmë
+  gjykohet prapë te AI-ja, pra **paguhet prapë**. Ruhet vetëm çka
+  ndryshoi (jo 5.000 rreshta çdo 50 gjykime). `coldmail_sync` s'ka
+  `DELETE`. Një përmirësim anësor: `--neu-pruefen` te skedari e
+  mbishkruante tërë pool-in, dhe gjykimet e firmave jashtë bestand-it
+  humbnin; te Postgres-i mbeten.
+- **PLZ→Bundesland:** bie me zë. Arsye shtesë: te serveri ky skedar duhej
+  te `<DATEN_DIR>/daten/`, që më 05.11 mungonte — pa të çdo firmë merrte
+  Bundesland bosh, pa gabim. Tash udhëton me bazën.
+
+**Çka u provua:**
+
+- Testet e vjetra të çdo pjese vrapojnë mbi **të dyja** ruajtjet, me
+  pohimet e paprekura; testet e Postgres-it në skemë të vetën
+  (`tests/betrieb_hilfe.py`), pra asnjë test nuk e prek bazën e vërtetë.
+- 14 teste të drejtash (`tests/postgres/test_betrieb_rechte.py`), çdo
+  ndalesë me provën kundërshtare.
+- **13 mutacione, të gjitha të kapura** nga testi i duhur.
+- Postgres bosh → të **14** skriptet vrapojnë vetë, pa gabim, versioni 14.
+- Suita e plotë te Lenovo-ja: 1.810+ kalojnë. Dështimet që mbeten janë
+  **të gjitha të vjetra dhe të kësaj makine** (ishin edhe para punës):
+  `os.WNOHANG` s'ekziston në Windows, dhe mungojnë `master.db` e dosjet
+  e zonave. Asnjëri s'ka lidhje me Postgres-in.
+
+**Gjetje te Lenovo-ja — `.gitattributes` i ri:** git-i në Windows i
+nxjerr skedarët me CRLF, dhe `02-rollen.sh` dështonte brenda kontejnerit
+(`/bin/sh^M: bad interpreter`). Kontejneri thoshte prapë `healthy`, me
+skemë të ndalur pas skriptit të parë. Tash `deploy/postgres/*` dhe `*.sh`
+mbeten gjithmonë LF.
+
+**Çka MBETET, me arsye:**
+
+- **`kunden/*.yaml` — nuk u bë, me qëllim.** Klienti nuk lexohet vetëm
+  nga ndërfaqja: zinxhiri e merr si **shteg skedari**
+  (`--kunde kunden/x.yaml`), `auftrag_meta.json` e mban shtegun, dhe faqja
+  e miratimit (`web/routen/freigabe.py`) e rilexon para dërgimit. Pra
+  prek rrugën e dërgimit — i takon hapit B, bashkë me të. Ideja: Postgres
+  mban klientët; kur niset një vrapim, kopja e klientit ngrihet në dosjen
+  e vrapimit, që vrapimi ta ketë versionin me të cilin u nis.
+- **`sammlungen/`, `ansichts-proben/`** (punët në sfond): mbajnë
+  `meta.json`, log-un e nënprocesit dhe rezultatin. Janë si dosjet e
+  vrapimeve — rekomandimi: mbeten skedarë, njësoj si `laeufe/`.
+- **B — miratimi dhe dërgimi** (`FREIGABE.txt`, `versand-freigabe.json`,
+  `freigabe-status.json`, `aktiviert.json`, `abgelehnt.json`,
+  `versand.json`): hapi i radhës, me kujdes të veçantë. Këta vendosin që
+  asnjë email s'niset pa fjalën e Dafinës.
+- Te Mac-u dhe te serveri: skriptet 10–14 dhe `betrieb-ne-postgres.py`
+  (radha te `deploy/DEPLOY.md`). **Kujdes:** pas kodit të ri hyrja lexon
+  vetëm `betrieb.benutzer` — pjesa `benutzer` duhet zhvendosur **para**
+  se kodi të shkojë te serveri, ndryshe s'hyn askush.
+
+### Faza 6, hapi 7: miratimi dhe dërgimi (05.11.2026, te Lenovo-ja)
+
+**Kërkesa e Dafinës:** *"vazhdo me B"*.
+
+**Çka shkoi te Postgres** (versioni 15, `deploy/postgres/15-lauf-zustand.sql`):
+`betrieb.lauf_zustand` — një rresht për çdo gjendje të çdo vrapimi:
+
+| emri | skedari i vjetër | çka do të thotë |
+|---|---|---|
+| `freigabe` | `FREIGABE.txt` | tekstet u miratuan |
+| `freigabe_status` | `freigabe-status.json` | shenjat për çdo marrës dhe hap |
+| `abgelehnt` | `abgelehnt.json` | veto |
+| `versand_freigabe` | `versand-freigabe.json` | njeriu e lejon DËRGIMIN |
+| `versand` | `versand.json` | fushata u krijua te Instantly |
+| `versand_komplett` | `versand_komplett.json` | kontaktet u dorëzuan = "doli" |
+| `versand_ausgeschlossen` | `versand_ausgeschlossen.json` | adresat info@ që mbetën jashtë |
+| `aktiviert` | `aktiviert.json` | kush e nisi fushatën |
+
+Plus `betrieb.antwort_verbraucht` (më parë `postfach-antworten/*.verbraucht`):
+çdo miratim për përgjigje te kutia postare vlen vetëm një herë.
+
+Dosjet e vrapimeve vetë **mbeten skedarë** (vendimi i hapit 5). Lëviz vetëm
+gjendja që vendos A del diçka.
+
+**Vendimet, dhe pse:**
+
+- **Vrapimi quhet `<klienti>/<data>`**, jo me shtegun e plotë. I njëjti
+  vrapim rri te Mac-u e te serveri në shtigje të ndryshme; miratimi i tij
+  duhet të jetë i njëjti. U provua me test (dy shtigje → e njëjta gjendje).
+- **Tri gjendje s'ndryshohen kurrë, nga vetë baza** (trigger, vlen edhe
+  për pronarin `coldmail`): `abgelehnt`, `versand`, `versand_komplett`.
+  Një veto që fshihet s'është veto; një `versand` i fshirë do të thoshte
+  fushatë e dytë te Instantly; një `versand_komplett` i fshirë do ta
+  bënte vrapimin "të padërguar" — për kontrollin e dublikatave të të
+  gjitha vrapimeve të tjera dhe për faqen e miratimit. Shkrimi i dytë i
+  tyre është gabim, me zë.
+- **Rrjeta e sigurisë — më e rëndësishmja.** Nëse kodi i ri vrapon mbi
+  një dosje që ka ende skedarin e vjetër (p.sh. `versand_komplett.json`)
+  dhe Postgres-i s'di gjë, **ndalet me zë** (`ZustandNichtUmgezogen`),
+  në vend që ta lexojë "asgjë" si "kurrë s'u dërgua, kurrë s'u refuzua".
+  Pa këtë, te Mac-u (915 vrapime) një fushatë e dërguar do të dilte prapë
+  si "pret miratim" — rasti i 17 gushtit, njerëz që marrin dy herë.
+  Pas zhvendosjes çdo vrapim merr shenjën `_umgezogen`, dhe skedarët e
+  vjetër mbeten vetëm origjinal.
+- **Postgres pa përgjigje → asnjë dërgim**, me zë (`NichtErreichbar`).
+  "S'u gjet" s'guxon të lexohet si "s'ka veto".
+- **Një pyetje për të gjitha vrapimet**, jo një për secilin: numëruesi i
+  atyre që presin rri në çdo faqe, dhe kontrolli i dublikatave shikon të
+  gjitha fushatat. `Laufmanager.status()` merr gjendjen e gatshme nga
+  `alle_zustaende()`.
+- **`ist_laufordner()` pyet edhe Postgres-in.** Fushatat e krijuara me API
+  kanë në dosje VETËM `versand_komplett.json`. Pa këtë, sapo origjinalet
+  të fshihen një ditë, ato fushata do binin nga lista — dhe kutia postare
+  s'do ua merrte përgjigjet (mësimi i 17.08.2026).
+- **Skedari veto i dëmtuar mbetet veto** — kodi i vjetër shikonte vetëm
+  që ekziston; zhvendosja e ruan si veto me shënimin "unlesbar".
+
+**Ku u ndërrua kodi** — 13 vende, të gjetura me `grep` mbi çdo emër
+skedari, jo nga kujtesa: `approval.py`, `__main__.py` (veto ×2, `--neu-ab`),
+`run_store.py` (tre hapat kalojnë vetvetiu), `versand_freigabe.py`,
+`dedupe.py`, `web/freigabe_status.py`, `web/laufmanager.py`,
+`web/wartende.py`, `web/kontakte.py`, `web/routen/freigabe.py`,
+`web/routen/kampagnen.py`, `web/antwort_freigabe.py`. Pas ndërrimit
+`grep`-i s'gjen më asnjë qasje direkte, vetëm komente.
+
+**Ç'u provua:**
+
+- `tests/test_lauf_zustand.py`: 29 teste mbi **të dyja** ruajtjet, nëpër
+  rrugët e vërteta (miratim, veto, `--neu-ab`, dorëzim një herë e jo dy,
+  rifillimi pas importit të dështuar me të njëjtën fushatë, miratimi i
+  dërgimit për saktësisht një fushatë, gjendja e vrapimit, numëruesi,
+  dublikatat, shenjat për marrës, përgjigjet njëpërdorimëshe) + teste
+  vetëm për Postgres (rrjeta, dy shtigje, mbishkrimi i ndaluar, pa
+  Postgres pa dërgim).
+- 19 teste të drejtash e trigger-ash mbi tabelën e vërtetë, të gjitha me
+  `rollback`.
+- **15 mutacione, të gjitha të kapura.** Njëri iku herën e parë (numëruesi
+  që injoron vetonë) — testi u plotësua dhe tash e kap.
+- **Prova e zhvendosjes mbi një Postgres të përkohshëm** (jo mbi bazën
+  lokale — rreshtat e pandryshueshëm s'do hiqeshin më): gjashtë vrapime
+  të shkruara si i shkruante kodi i vjetër. Para zhvendosjes: ndalet me
+  zë. Pas: gjendja e çdo vrapimi, cilat dosje janë vrapime, numëruesi,
+  kush mori email dhe kush miratoi — **të pesta identike** me pamjen nga
+  skedarët. Vrapimi i dytë: asgjë s'u shkrua.
+- Suita e plotë: asnjë dështim i ri; dështimet që mbeten janë po ato të
+  vjetrat e Windows-it/të dhënave që mungojnë.
+
+**Gjetje që s'u ndreq, me qëllim — vendim i Dafinës:** email-i prove
+(`ansichts-proben`) **s'niset dot fare sot.** Nënprocesi kërkon
+`versand_freigabe` për fushatën që sapo krijoi, por askush s'e shkruan —
+pra çdo provë ndalet te `VersandGesperrt` dhe fushata pauzohet. Ndezja e
+tij do të ishte ndezje dërgimi; s'e preka.
+
+**Radha te Mac-u/serveri (detyrim, jo zgjedhje):** skripti 15, pastaj
+`betrieb-ne-postgres.py lauf_zustand`, **pastaj** kodi i ri. Ndryshe
+rrjeta e sigurisë ndal çdo faqe që tregon vrapime — me zë, pa dëm, po pa
+punë.
+
+**Mbetet:** `kunden/*.yaml` (shih më lart). Edhe `sammlungen/` e
+`ansichts-proben/` si dosje mbeten skedarë. *(Përditësim: `kunden/` u bë
+te hapi 8.)*
+
+### Faza 6, hapi 8: klientët (05.11.2026, te Lenovo-ja)
+
+**Kërkesa e Dafinës:** *"vazhdo me kunden"*.
+
+**Çka shkoi te Postgres** (versioni 16, `deploy/postgres/16-kunde.sql`):
+`betrieb.kunde` — një rresht për klient, përmbajtja e YAML-it e paprekur
+(`jsonb`), plus `datei_hash` (sha256 i skedarit në çastin e zhvendosjes).
+
+**Vendimi kryesor: identifikuesi mbetet `kunden/<emri>.yaml`.** Ai varg
+rri në `kunde_pfad.json` e `auftrag_meta.json` të çdo vrapimi, te draftet
+dhe si argument i nënprocesit. Ndërrimi i tij do ishte rindërtim i të
+gjitha dosjeve të vrapimeve, pa asnjë dobi. Ndryshon vetëm se ku lexohet
+përmbajtja: `pipeline.config.load_kunde()` e pyet tash
+`pipeline/kunden_speicher.py` kur shtegu ka formën `kunden/<emri>.yaml`
+(relativ ose absolut, në çdo dosje të dhënash). Kështu zinxhiri,
+Laufmanager-i dhe faqja e miratimit para dërgimit lexojnë të njëjtin vend
+pa e ditur. Çdo shteg tjetër (skedar prove, skedar i përkohshëm) mbetet
+skedar.
+
+**Pse jo kopje e klientit në dosjen e vrapimit** (ideja që kisha shkruar
+më herët, u hodh poshtë pas leximit të kodit): hapi 5 i asistentit e
+plotëson klientin **pasi** vrapimi ka nisur — kutia postare, mënyra
+"echt"/"test", nënshkrimi (gjetja e 17.08.2026). Faqja e miratimit e
+rilexon klientin para dërgimit pikërisht që ta shohë këtë. Një kopje e
+ngrirë do ta kthente çdo fushatë të asistentit në "test".
+
+**Dy ndalesa me zë**, si te hapi 7:
+- skedari ekziston, Postgres-i s'e njeh klientin → `KundeNichtUmgezogen`;
+- skedari i vjetër **u ndryshua me dorë pas zhvendosjes** (hash-i s'përputhet)
+  → `KundeDateiGeaendert`. Pa këtë, p.sh. një "versand_modus: echt" i
+  shkruar me dorë te skedari do injorohej pa zë. Nga tash klientët
+  ndryshohen vetëm te ndërfaqja (Angebote).
+
+**Pa `DELETE` te baza:** dosjet e vrapimeve tregojnë te klienti i vet, dhe
+faqja e miratimit e rilexon para dërgimit. Ndërfaqja s'ka fshirje
+klientësh. `coldmail_read` s'i lexon ofertat.
+
+**Ku u ndërrua kodi** (çdo vend që lexonte ose shkruante `kunden/`):
+`pipeline/config.py` (`load_kunde` + `kunde_aus_daten`, rregullat e
+kontrollit në një vend), `web/laufmanager.py` (`starte`),
+`web/routen/auftraege.py` (lista e klientëve), `web/routen/kunden.py`
+(lista, formulari, emri i lirë, ruajtja — kontrolli s'kalon më përmes
+skedarit të përkohshëm, mesazhi i gabimit mbetet identik),
+`web/routen/assistent.py` (krijimi + hapi 5), `pipeline/offer.py`.
+
+**Ç'u provua:**
+- `tests/test_kunden_speicher.py`: 18 teste mbi të dyja ruajtjet (+6 vetëm
+  Postgres) — përfshi atë që ka më shumë peshë: **"Echter Versand" i hapit
+  5 arrin te klienti që lexon faqja e miratimit**.
+- 7 teste të drejtash.
+- **12 mutacione, të gjitha të kapura.**
+- Te Lenovo-ja: 19 klientë u zhvendosën; vrapimi i dytë s'shkroi asgjë;
+  `load_kunde` nga skedari dhe nga Postgres-i — **identik për të 19**
+  (edhe për `echte-probe-3-firmen.yaml`, që s'e kalon kontrollin as më
+  parë: i njëjti gabim nga të dyja anët).
+- Postgres bosh → të **16** skriptet vrapojnë vetë, pa gabim.
+- Suita e plotë: 1.918 kalojnë; asnjë dështim i ri.
+
+**Një gabim imi, i kapur nga testet e vjetra:** te hapi 5 përdora
+variablin `name`, që kodi më poshtë e ripërdor për emrin nën email —
+emri i klientit u bë "Oliver Redschlag". `test_assistent_nachtragen.py`
+e kapi menjëherë; u ndreq (`kunde_name`).
+
+**Me këtë, Faza 6 (gjithçka që ruhet → Postgres) është e plotë**, me
+përjashtimet e vendosura: dosjet e vrapimeve (`laeufe/`), punët në sfond
+(`sammlungen/`, `ansichts-proben/`), listat e firmave që asistenti ia jep
+vrapimit, cache-i i faqeve dhe dokumentet që vijnë nga Oliveri (CSV të
+kodeve postare). Radha te Mac-u/serveri: skriptet 10–16, pastaj
+`betrieb-ne-postgres.py` (të gjitha pjesët), **pastaj** kodi i ri.
 
 ### Serveri: hyra, shikova, po shkrimi u ndal (05.11.2026, mbrëma)
 

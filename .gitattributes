@@ -1,0 +1,7 @@
+# Shell scripts and the Postgres init scripts run inside Linux containers.
+# With core.autocrlf=true (the Windows default) git checks them out with
+# CRLF, and /bin/sh then fails with "bad interpreter: /bin/sh^M" - the
+# schema stops after 01 and the container still reports "healthy".
+# Found 05.11.2026 on the Lenovo.
+*.sh                 text eol=lf
+deploy/postgres/*    text eol=lf

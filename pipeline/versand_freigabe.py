@@ -19,12 +19,17 @@ Zwei Dinge, die ausdrücklich NICHT als Freigabe gelten:
 Die Freigabe hängt an der konkreten campaign_id. Eine Freigabe für
 Kampagne A erlaubt nichts bei Kampagne B, und eine widerrufene Freigabe
 erlaubt gar nichts mehr.
+
+Seit dem 05.11.2026 (Phase 6, Schritt 7) liegt der Eintrag dort, wo
+pipeline.lauf_zustand es sagt - im Betrieb in Postgres, in der Testsuite
+als versand-freigabe.json im Laufordner.
 """
 from __future__ import annotations
 
-import json
 from datetime import datetime
 from pathlib import Path
+
+from pipeline import lauf_zustand
 
 DATEINAME = "versand-freigabe.json"
 
@@ -59,10 +64,7 @@ def erteilen(lauf_dir, campaign_id: str, nutzer: str,
         "bemerkung": str(bemerkung or ""),
         "widerrufen": False,
     }
-    ziel = pfad(lauf_dir)
-    ziel.parent.mkdir(parents=True, exist_ok=True)
-    ziel.write_text(json.dumps(eintrag, ensure_ascii=False, indent=1),
-                    encoding="utf-8")
+    lauf_zustand.schreiben(lauf_dir, "versand_freigabe", eintrag)
     return eintrag
 
 
@@ -74,18 +76,14 @@ def widerrufen(lauf_dir, nutzer: str) -> dict | None:
     eintrag["widerrufen"] = True
     eintrag["widerrufen_von"] = str(nutzer or "")
     eintrag["widerrufen_am"] = datetime.now().isoformat(timespec="seconds")
-    pfad(lauf_dir).write_text(json.dumps(eintrag, ensure_ascii=False, indent=1),
-                              encoding="utf-8")
+    lauf_zustand.schreiben(lauf_dir, "versand_freigabe", eintrag)
     return eintrag
 
 
 def lesen(lauf_dir) -> dict | None:
-    ziel = pfad(lauf_dir)
-    if not ziel.exists():
-        return None
     try:
-        eintrag = json.loads(ziel.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        eintrag = lauf_zustand.lesen(lauf_dir, "versand_freigabe")
+    except lauf_zustand.ZustandUnlesbar:
         # Eine unlesbare Freigabe ist KEINE Freigabe.
         return None
     return eintrag if isinstance(eintrag, dict) else None

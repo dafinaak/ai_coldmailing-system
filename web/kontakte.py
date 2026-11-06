@@ -84,7 +84,8 @@ def _kontakte_aus_lauf(daten_dir, kunden_ordner: Path, lauf_dir: Path,
         pruefung_daten = json.loads(pruefung_pfad.read_text(encoding="utf-8"))
         pruefung_ok_emails = {e["email"].strip().lower() for e in pruefung_daten}
 
-    versand_komplett = (lauf_dir / "versand_komplett.json").exists()
+    from pipeline import lauf_zustand
+    versand_komplett = lauf_zustand.existiert(lauf_dir, "versand_komplett")
     zuletzt_angeschrieben = None
     if versand_komplett:
         store = RunStore.resume(lauf_dir)

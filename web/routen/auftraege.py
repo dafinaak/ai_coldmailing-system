@@ -43,9 +43,13 @@ def _manager(request: Request) -> Laufmanager:
 
 
 def _kunden_optionen(daten_dir) -> list[dict]:
-    dateien = sorted(_kunden_dir(daten_dir).glob("*.yaml"))
+    # Welche Kunden es gibt, sagt pipeline/kunden_speicher (seit dem
+    # 05.11.2026 im Betrieb Postgres), nicht der Ordner.
+    from pipeline import kunden_speicher
+
     optionen = []
-    for pfad in dateien:
+    for name in kunden_speicher.namen(daten_dir):
+        pfad = Path(daten_dir) / kunden_speicher.handle(name)
         try:
             kunde = load_kunde(pfad)
         except ValueError:

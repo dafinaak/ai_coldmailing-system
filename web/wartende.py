@@ -19,7 +19,7 @@ from pipeline.config import load_kunde
 from pipeline.approval import freigabe_info, is_approved
 from pipeline.run_store import RunStore
 from web.freigabe_status import FreigabeStatusStore, grundtexte_fuer_lauf
-from web.laufmanager import Laufmanager, wartet_seit_text
+from web.laufmanager import Laufmanager, alle_zustaende, wartet_seit_text
 
 
 def format_deutsches_datum(iso_text: str | None) -> str | None:
@@ -63,9 +63,10 @@ def wartende_laeufe(daten_dir) -> list[dict]:
     eintraege = []
     if not laeufe_wurzel.is_dir():
         return eintraege
+    zustaende = alle_zustaende(laeufe_wurzel)
     for kunden_ordner in sorted(p for p in laeufe_wurzel.iterdir() if p.is_dir()):
         for lauf_dir in sorted(p for p in kunden_ordner.iterdir() if p.is_dir()):
-            stand = manager.status(lauf_dir)
+            stand = manager.status(lauf_dir, zustaende.get(lauf_dir, set()))
             if stand["zustand"] != "wartet_auf_freigabe":
                 continue
             try:
@@ -94,9 +95,10 @@ def pruefbare_laeufe(daten_dir) -> dict[str, list[dict]]:
     kunden_ordner = sorted(
         (p for p in laeufe_wurzel.iterdir() if p.is_dir()), reverse=True
     )
+    zustaende = alle_zustaende(laeufe_wurzel)
     for kunden_dir in kunden_ordner:
         for lauf_dir in sorted((p for p in kunden_dir.iterdir() if p.is_dir()), reverse=True):
-            stand = manager.status(lauf_dir)
+            stand = manager.status(lauf_dir, zustaende.get(lauf_dir, set()))
             if stand["zustand"] not in {"wartet_auf_freigabe", "freigegeben", "uebergeben"}:
                 continue
             warnung = None
@@ -149,12 +151,18 @@ def _ist_wartend_reine_dateipruefung(lauf_dir: Path) -> bool:
     Zaehler laeuft auf JEDER Seite mit, ein PID-Check/JSON-Parsing pro
     Laufordner waere hier zu teuer. Bei Drift IMMER Laufmanager.status() als
     Quelle der Wahrheit behandeln und diese Funktion nachziehen."""
-    return (
-        (lauf_dir / "pruefung_ok.json").exists()
-        and not (lauf_dir / "FREIGABE.txt").exists()
-        and not (lauf_dir / "abgelehnt.json").exists()
-        and not (lauf_dir / "versand_komplett.json").exists()
-    )
+    from pipeline import lauf_zustand
+
+    if not (lauf_dir / "pruefung_ok.json").exists():
+        return False
+    return _wartend(lauf_zustand.namen_je_lauf([lauf_dir])[lauf_dir])
+
+
+def _wartend(zustaende: set) -> bool:
+    """pruefung_ok vorausgesetzt: weder freigegeben noch abgelehnt noch
+    uebergeben. Freigabe, Veto und Uebergabe kommen seit dem 05.11.2026
+    aus pipeline.lauf_zustand (im Betrieb Postgres), nicht aus Dateien."""
+    return not zustaende & {"freigabe", "abgelehnt", "versand_komplett"}
 
 
 def wartende_anzahl(daten_dir) -> int:
@@ -169,11 +177,14 @@ def wartende_anzahl(daten_dir) -> int:
     laeufe_wurzel = Path(daten_dir) / "laeufe"
     if not laeufe_wurzel.is_dir():
         return 0
-    anzahl = 0
-    for kunden_ordner in laeufe_wurzel.iterdir():
-        if not kunden_ordner.is_dir():
-            continue
-        for lauf_dir in kunden_ordner.iterdir():
-            if lauf_dir.is_dir() and _ist_wartend_reine_dateipruefung(lauf_dir):
-                anzahl += 1
-    return anzahl
+    # Nur Laeufe mit fertigen Texten kommen in Frage - und fuer die alle
+    # zusammen EINE Abfrage an pipeline.lauf_zustand, nicht eine je Lauf.
+    from pipeline import lauf_zustand
+
+    kandidaten = [lauf_dir
+                  for kunden_ordner in laeufe_wurzel.iterdir()
+                  if kunden_ordner.is_dir()
+                  for lauf_dir in kunden_ordner.iterdir()
+                  if lauf_dir.is_dir() and (lauf_dir / "pruefung_ok.json").exists()]
+    zustaende = lauf_zustand.namen_je_lauf(kandidaten)
+    return sum(1 for lauf_dir in kandidaten if _wartend(zustaende[lauf_dir]))

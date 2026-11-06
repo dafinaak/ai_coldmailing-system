@@ -148,7 +148,21 @@ def create_app(daten_dir: Path) -> FastAPI:
     async def login_absenden(
         request: Request, name: str = Form(...), passwort: str = Form(...)
     ):
-        nutzer = auth.lade_nutzer(daten_dir)
+        from pipeline.benutzer_speicher import NichtErreichbar
+
+        try:
+            nutzer = auth.lade_nutzer(daten_dir)
+        except NichtErreichbar:
+            # Nicht "Name oder Passwort stimmt nicht": das waere falsch,
+            # und wer es liest, probiert sein Passwort so lange, bis er
+            # glaubt, es vergessen zu haben.
+            return templates.TemplateResponse(
+                request,
+                "login.html",
+                {"fehler": "Anmeldung gerade nicht möglich: die Datenbank "
+                           "antwortet nicht. Bitte später erneut versuchen."},
+                status_code=503,
+            )
         if not auth.pruefe_passwort(nutzer, name, passwort):
             return templates.TemplateResponse(
                 request,

@@ -14,13 +14,31 @@ geht NIE ins Netz, sonst haenge ein Neubau an einer fremden Verfuegbarkeit
 
 Was nicht eindeutig ist - eine Postleitzahl ueber zwei Bundeslaender -
 bleibt leer. Ein falsches Bundesland ist schlechter als ein leeres Feld.
+
+## Wo der Speicher liegt (Phase 6, Schritt 6f, 05.11.2026)
+
+In Postgres, `betrieb.plz_bundesland`; in der Testsuite die Datei
+(tests/conftest.py). Ist Postgres nicht erreichbar, bricht speicher_lesen()
+LAUT ab - die Datei gab dann still {} zurueck, und jede Firma bekam ein
+leeres Bundesland, ohne dass es jemand sah.
 """
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
+from pipeline import betrieb_pg
+
 SPEICHER_NAME = "daten/plz-bundesland.json"
+
+ABLAGE = betrieb_pg.POSTGRES
+SCHEMA = "betrieb"
+URL = None          # None: aus der Umgebung
+_WAS = "Der Nachschlag Postleitzahl -> Bundesland"
+
+
+def _in_postgres() -> bool:
+    return betrieb_pg.ablage_pruefen(ABLAGE) == betrieb_pg.POSTGRES
 REGISTER_URL = "https://openplzapi.org/de/Localities"
 
 
@@ -35,7 +53,39 @@ def nachschlagen(plz: object, speicher: dict) -> str:
     return speicher.get(plz_normal(plz), "") if plz_normal(plz) else ""
 
 
+def _pg_lesen() -> dict:
+    schema = betrieb_pg.schema_pruefen(SCHEMA)
+    db = betrieb_pg.verbindung(URL, _WAS)
+    try:
+        with db.cursor() as c:
+            c.execute(f"SELECT plz, bundesland FROM {schema}.plz_bundesland")
+            return dict(c.fetchall())
+    finally:
+        db.close()
+
+
+def _pg_schreiben(speicher: dict) -> None:
+    """Einfuegen oder ueberschreiben, in EINER Transaktion. Geloescht wird
+    nichts: der Speicher waechst nur, wie die Datei."""
+    zeilen = [(plz, wert or "") for plz, wert in speicher.items()
+              if plz_normal(plz)]
+    if not zeilen:
+        return
+    schema = betrieb_pg.schema_pruefen(SCHEMA)
+    db = betrieb_pg.verbindung(URL, _WAS)
+    try:
+        with db, db.cursor() as c:
+            c.executemany(
+                f"INSERT INTO {schema}.plz_bundesland (plz, bundesland) "
+                f"VALUES (%s, %s) ON CONFLICT (plz) DO UPDATE "
+                f"SET bundesland = EXCLUDED.bundesland", zeilen)
+    finally:
+        db.close()
+
+
 def speicher_lesen(daten_dir) -> dict:
+    if _in_postgres():
+        return _pg_lesen()
     pfad = Path(daten_dir) / SPEICHER_NAME
     if not pfad.exists():
         return {}
@@ -47,6 +97,9 @@ def speicher_lesen(daten_dir) -> dict:
 
 
 def speicher_schreiben(daten_dir, speicher: dict) -> None:
+    if _in_postgres():
+        _pg_schreiben(speicher)
+        return
     pfad = Path(daten_dir) / SPEICHER_NAME
     pfad.parent.mkdir(parents=True, exist_ok=True)
     pfad.write_text(json.dumps(speicher, ensure_ascii=False, indent=1,

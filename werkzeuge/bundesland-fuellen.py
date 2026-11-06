@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Fuellt daten/plz-bundesland.json aus dem oeffentlichen PLZ-Register.
+"""Fuellt den Nachschlag Postleitzahl -> Bundesland aus dem oeffentlichen
+PLZ-Register. Seit dem 05.11.2026 (Phase 6, Schritt 6f) liegt er in
+Postgres (betrieb.plz_bundesland), vorher in daten/plz-bundesland.json.
 
 Warum getrennt vom Neubau: der Neubau von master.db soll NIE ins Netz
 gehen. Sonst haengt eine Datenbank, die wir mehrmals am Tag neu bauen, an
@@ -21,7 +23,11 @@ PROJEKT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJEKT))
 
 from pipeline import bundesland  # noqa: E402
+from pipeline.env import lade_dotenv  # noqa: E402
 from pipeline.master_db import DB_NAME  # noqa: E402
+from pipeline.orte import env_datei  # noqa: E402
+
+lade_dotenv(str(env_datei()))
 
 
 def log(*teile):
@@ -74,7 +80,8 @@ def main():
     log(f"Me Bundesland:  {gefunden} / {len(kodet)}")
     for land, sa in sorted(laender.items(), key=lambda x: -x[1]):
         log(f"    {sa:5}  {land}")
-    log(f"U ruajt te:     {bundesland.SPEICHER_NAME}")
+    log(f"U ruajt te:     "
+        f"{bundesland.SCHEMA + '.plz_bundesland' if bundesland.ABLAGE == 'postgres' else bundesland.SPEICHER_NAME}")
     log("Hapi tjeter:    rindertoje bazen qe fusha te mbushet.")
     log("=" * 62)
 

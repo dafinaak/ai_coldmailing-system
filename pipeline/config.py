@@ -85,8 +85,34 @@ VERSAND_MODI = ("test", "echt")
 
 
 def load_kunde(path) -> Kunde:
-    with open(path, encoding="utf-8") as f:
-        daten = yaml.safe_load(f) or {}
+    """Einen Kunden laden - ueber seinen Dateinamen.
+
+    Seit dem 05.11.2026 (Phase 6, Schritt 8) liegt hinter
+    "kunden/<name>.yaml" im Betrieb eine Zeile in Postgres
+    (pipeline/kunden_speicher.py). Der Bezeichner bleibt derselbe, darum
+    merkt kein Aufrufer etwas davon. Jeder andere Pfad (eine Probe-Datei,
+    eine temporaere Datei zum Pruefen) wird wie bisher als Datei gelesen.
+    """
+    from pipeline import kunden_speicher
+
+    name = kunden_speicher.name_aus_pfad(path)
+    if name is not None:
+        daten = kunden_speicher.roh_laden(None, name, datei=Path(path))
+        if daten is None:
+            raise FileNotFoundError(f"Kunde nicht gefunden: {path}")
+    else:
+        with open(path, encoding="utf-8") as f:
+            daten = yaml.safe_load(f) or {}
+    return kunde_aus_daten(daten, path)
+
+
+def kunde_aus_daten(daten, path="dem Kunden") -> Kunde:
+    """Die Pruefungen von load_kunde, auf schon gelesene Felder - fuer
+    jeden, der einen Kunden speichern will, ohne erst eine Datei zu
+    schreiben (web/routen/kunden.py)."""
+    if not isinstance(daten, dict):
+        raise ValueError(f"{path} ist falsch aufgebaut: erwartet wird eine "
+                         f"Zuordnung von Feldern")
     fehlend = [k for k in PFLICHTFELDER if k not in daten]
     if fehlend:
         raise ValueError(f"Pflichtfelder fehlen in {path}: {', '.join(fehlend)}")

@@ -12,7 +12,19 @@ ein leeres Feld.
 """
 import json
 
+import pytest
+
 from pipeline import bundesland as b
+from tests.betrieb_hilfe import beide_ablagen
+
+
+# Phase 6, step 6f (05.11.2026): every test runs against the file AND
+# against Postgres (a schema of its own per test). The assertions are the
+# old ones; only where the lookup is kept changes.
+@pytest.fixture(autouse=True, params=["datei", "postgres"])
+def ablage(request, tmp_path, monkeypatch):
+    yield from beide_ablagen(request, tmp_path, monkeypatch, b,
+                             ["plz_bundesland"])
 
 
 def test_leere_plz_gibt_leer(tmp_path):
@@ -131,3 +143,22 @@ def test_master_db_ohne_speicher_bleibt_leer(tmp_path):
     db = sqlite3.connect(tmp_path / DB_NAME)
     assert db.execute(
         "SELECT bundesland FROM companies").fetchone()[0] == ""
+
+
+# --- Postgres only (step 6f) ---------------------------------------------
+
+def test_ohne_postgres_bricht_es_laut_ab(tmp_path, ablage, monkeypatch):
+    # Die Datei gab hier still {} zurueck - und jede Firma bekam ein leeres
+    # Bundesland, ohne dass es jemand sah.
+    if ablage[0].ABLAGE != "postgres":
+        pytest.skip("prueft Postgres")
+    monkeypatch.setattr(b, "URL", "postgresql://niemand:x@127.0.0.1:1/nichts")
+    with pytest.raises(b.betrieb_pg.NichtErreichbar):
+        b.speicher_lesen(tmp_path)
+
+
+def test_ein_leeres_bundesland_ist_ein_echter_wert(tmp_path, ablage):
+    # Zwei Bundeslaender -> leer, und das wird gemerkt: sonst fragte jeder
+    # Lauf dieselbe Postleitzahl neu.
+    b.speicher_schreiben(tmp_path, {"34434": ""})
+    assert b.speicher_lesen(tmp_path) == {"34434": ""}

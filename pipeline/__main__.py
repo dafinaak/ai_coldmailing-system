@@ -33,10 +33,11 @@ def _setze_schritte_zurueck(store, ab_schritt: str):
     start = NEU_AB_REIHENFOLGE.index(ab_schritt)
     for schritt in NEU_AB_REIHENFOLGE[start:]:
         store.delete_step(schritt)
-    freigabe_pfad = store.run_dir / "FREIGABE.txt"
-    if freigabe_pfad.exists():
-        freigabe_pfad.unlink()
-        print("Alte Freigabe verworfen (FREIGABE.txt gelöscht) - dieser Lauf "
+    # Wo die Freigabe liegt, entscheidet pipeline.lauf_zustand (seit dem
+    # 05.11.2026 Postgres). Eine Datei zu loeschen reichte dort nicht.
+    from pipeline import lauf_zustand
+    if lauf_zustand.loeschen(store.run_dir, "freigabe"):
+        print("Alte Freigabe verworfen - dieser Lauf "
              "muss nach --neu-ab erneut geprüft und freigegeben werden.")
 
 _LEERE_DECKUNG = {"firmen_gesamt": 0, "firmen_mit_kontakt": 0, "quote_prozent": 0.0}
@@ -210,7 +211,8 @@ def freigeben(laufordner: str):
     # muss ein absolutes Veto sein, egal ueber welchen Weg (CLI oder Web)
     # jemand versucht, danach doch noch freizugeben.
     store = RunStore.resume(laufordner)
-    if (store.run_dir / "abgelehnt.json").exists():
+    from pipeline import lauf_zustand
+    if lauf_zustand.existiert(store.run_dir, "abgelehnt"):
         sys.exit(
             "Dieser Auftrag wurde abgelehnt - er darf nicht mehr freigegeben werden.")
     approve(store)
@@ -247,11 +249,12 @@ def _versand_ausfuehren(store, sender, kunde=None) -> str:
     ist - er laedt den Kunden deshalb selbst (relativ zu daten_dir aufgeloest)
     und uebergibt ihn hier direkt, statt den Pfad blind nochmal relativ zum
     falschen Arbeitsverzeichnis zu lesen."""
-    if (store.run_dir / "abgelehnt.json").exists():
+    from pipeline import lauf_zustand
+    if lauf_zustand.existiert(store.run_dir, "abgelehnt"):
         raise SendenFehler(
             "Dieser Auftrag wurde abgelehnt - es darf nichts versendet werden.")
     if not is_approved(store):
-        raise SendenFehler("Keine Freigabe für diesen Lauf (FREIGABE.txt fehlt).")
+        raise SendenFehler("Keine Freigabe für diesen Lauf (Texte nicht freigegeben).")
     if store.step_done("versand_komplett"):
         campaign_id = store.load_step("versand_komplett")["campaign_id"]
         raise SendenFehler(f"Kampagne bereits angelegt: {campaign_id}")

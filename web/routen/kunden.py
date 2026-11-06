@@ -14,7 +14,6 @@ NICHT mehr - sonst wuerden Links/Auftraege auf den alten Dateinamen ins
 Leere laufen."""
 from __future__ import annotations
 
-import tempfile
 from pathlib import Path
 
 import anthropic
@@ -23,6 +22,7 @@ import yaml
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
+from pipeline import kunden_speicher
 from pipeline.config import load_kunde
 from pipeline.offer import draft_offer
 from pipeline.run_store import _slug
@@ -82,15 +82,21 @@ def _kunden_dir(daten_dir) -> Path:
 
 
 def _bestehende_daten(kunden_dir: Path, dateiname: str) -> dict:
-    """Liest die aktuell gespeicherte YAML eines Kunden roh ein (ohne
+    """Liest die aktuell gespeicherten Felder eines Kunden roh ein (ohne
     load_kunde-Validierung). Wird beim Bearbeiten als Grundlage genommen,
     damit Felder, die das Formular nicht kennt (z.B. spaeter von Hand
-    ergaenzte Notizen), beim Speichern nicht verloren gehen."""
-    pfad = kunden_dir / f"{dateiname}.yaml"
-    if not pfad.exists():
+    ergaenzte Notizen), beim Speichern nicht verloren gehen.
+
+    Seit dem 05.11.2026 ueber pipeline/kunden_speicher (im Betrieb
+    Postgres). kunden_dir ist <daten_dir>/kunden."""
+    try:
+        return kunden_speicher.roh_laden(kunden_dir.parent, dateiname) or {}
+    except (ValueError, yaml.YAMLError):
         return {}
-    inhalt = yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}
-    return inhalt if isinstance(inhalt, dict) else {}
+
+
+def _gibt_es(kunden_dir: Path, dateiname: str) -> bool:
+    return kunden_speicher.existiert(kunden_dir.parent, dateiname)
 
 
 def _zielgruppe_text(zielgruppe: dict) -> str:
@@ -110,7 +116,7 @@ def _zielgruppe_text(zielgruppe: dict) -> str:
 def _liste_eintrag(pfad: Path) -> dict | None:
     try:
         kunde = load_kunde(pfad)
-    except ValueError:
+    except (ValueError, yaml.YAMLError):
         # Eine kaputte Kunden-Datei soll nicht die ganze Liste zum Absturz
         # bringen - sie fehlt dann einfach, bis sie im Formular repariert wird.
         return None
@@ -214,26 +220,29 @@ def _freier_dateiname(kunden_dir: Path, basis: str) -> str:
     basis = basis or "kunde"
     kandidat = basis
     zaehler = 2
-    while (kunden_dir / f"{kandidat}.yaml").exists():
+    while _gibt_es(kunden_dir, kandidat):
         kandidat = f"{basis}-{zaehler}"
         zaehler += 1
     return kandidat
 
 
 def _validieren_und_speichern(kunden_dir: Path, dateiname: str, daten: dict) -> None:
-    kunden_dir.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(
-        "w", dir=kunden_dir, prefix=f".{dateiname}-", suffix=".yaml.tmp",
-        delete=False, encoding="utf-8",
-    ) as tmp:
-        yaml.safe_dump(daten, tmp, allow_unicode=True, sort_keys=False)
-        tmp_pfad = Path(tmp.name)
+    """Erst mit den Regeln von load_kunde pruefen, dann speichern - wo,
+    entscheidet pipeline/kunden_speicher (seit dem 05.11.2026 im Betrieb
+    Postgres). Vorher lief die Pruefung ueber eine temporaere Datei; die
+    Regeln sind dieselben (pipeline.config.kunde_aus_daten)."""
+    from pipeline.config import kunde_aus_daten
+
+    # Durch YAML und zurueck: dieselbe Form, die load_kunde aus einer
+    # Datei bekommen haette (Zahlen, Listen, leere Werte).
+    geprueft = yaml.safe_load(
+        yaml.safe_dump(daten, allow_unicode=True, sort_keys=False)) or {}
     try:
-        load_kunde(tmp_pfad)
+        kunde_aus_daten(geprueft, "dem Angebot")
     except ValueError as fehler:
-        tmp_pfad.unlink(missing_ok=True)
-        raise ValueError(_ohne_dateipfad(fehler, tmp_pfad)) from None
-    tmp_pfad.replace(kunden_dir / f"{dateiname}.yaml")
+        # Dieselbe Meldung wie vorher, ohne den Teil "in <Quelle>".
+        raise ValueError(_ohne_dateipfad(fehler, "dem Angebot")) from None
+    kunden_speicher.speichern(kunden_dir.parent, dateiname, geprueft)
 
 
 def _ohne_dateipfad(fehler: ValueError, pfad: Path) -> str:
@@ -332,7 +341,8 @@ def _ableiten_antwort(request: Request, *, modus: str, dateiname: str | None, we
 @router.get("/kunden")
 async def kunden_liste(request: Request):
     daten_dir = request.app.state.daten_dir
-    dateien = sorted(_kunden_dir(daten_dir).glob("*.yaml"))
+    dateien = [_kunden_dir(daten_dir) / f"{n}.yaml"
+               for n in kunden_speicher.namen(daten_dir)]
     kunden = [e for e in (_liste_eintrag(p) for p in dateien) if e is not None]
     return request.app.state.templates.TemplateResponse(
         request,
@@ -353,7 +363,7 @@ async def kunde_neu_formular(request: Request):
 @router.get("/kunden/{dateiname}/bearbeiten")
 async def kunde_bearbeiten_formular(request: Request, dateiname: str):
     pfad = _kunden_dir(request.app.state.daten_dir) / f"{dateiname}.yaml"
-    if not pfad.exists():
+    if not _gibt_es(pfad.parent, dateiname):
         raise HTTPException(status_code=404, detail="Angebot nicht gefunden.")
     # E-Fix 2a: eine kaputte/nicht mehr lesbare Kunden-Datei darf das
     # Bearbeiten-Formular nicht mit einem 500er abstuerzen lassen (gleiches
@@ -361,7 +371,7 @@ async def kunde_bearbeiten_formular(request: Request, dateiname: str):
     # sichtbarer deutscher Fehlerhinweis mit leeren Platzhalter-Feldern.
     try:
         kunde = load_kunde(pfad)
-    except ValueError:
+    except (ValueError, yaml.YAMLError):
         return _formular_antwort(
             request, modus="bearbeiten", dateiname=dateiname, werte=dict(LEERE_WERTE),
             fehler=KUNDE_DATEI_KAPUTT_FEHLER,
@@ -427,7 +437,7 @@ async def kunde_bearbeiten_speichern(
     # vorbei, ueber eine erratene/veraltete URL). Das GET-Formular gibt in
     # diesem Fall schon 404 (siehe kunde_bearbeiten_formular oben), das
     # POST muss dasselbe tun statt schweigend zu erschaffen.
-    if not (kunden_dir / f"{dateiname}.yaml").exists():
+    if not _gibt_es(kunden_dir, dateiname):
         raise HTTPException(status_code=404, detail="Angebot nicht gefunden.")
     # Nur die UNBEKANNTEN Schluessel aus der bestehenden YAML uebernehmen
     # (z.B. von Hand ergaenzte interne Notizen) - alle bekannten Felder

@@ -38,11 +38,20 @@ def _bekannte_emails(kunde_laeufe_dir, ausser=None, alle_kampagnen_dir=None) -> 
     if alle_kampagnen_dir:
         dateien |= set(Path(alle_kampagnen_dir).glob("*/*/leads.json"))
 
+    # Ob ein Lauf rausging, sagt pipeline.lauf_zustand (seit dem 05.11.2026
+    # im Betrieb Postgres) - fuer alle Laeufe in EINER Abfrage. Hier eine
+    # Datei zu pruefen hiesse: nach dem Umzug zaehlte kein Lauf mehr als
+    # angeschrieben, und jeder bekaeme dasselbe Angebot noch einmal.
+    from pipeline import lauf_zustand
+    zustaende = lauf_zustand.namen_je_lauf(
+        sorted({d.parent for d in dateien
+                if ausser is None or d.parent != Path(ausser)}))
+
     bekannte = set()
     for datei in sorted(dateien):
         if ausser is not None and datei.parent == Path(ausser):
             continue  # eigener, gerade laufender Lauf zaehlt nicht als "frueher"
-        if not (datei.parent / "versand_komplett.json").exists():
+        if "versand_komplett" not in zustaende.get(datei.parent, set()):
             continue  # gefunden, aber nie uebergeben - also nie angeschrieben
         try:
             daten = json.loads(datei.read_text(encoding="utf-8"))

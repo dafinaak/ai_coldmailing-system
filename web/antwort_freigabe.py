@@ -1,4 +1,12 @@
-"""Signierte, einmalige Freigaben für schreibende Postfach-Antworten."""
+"""Signierte, einmalige Freigaben für schreibende Postfach-Antworten.
+
+Dass eine Freigabe verbraucht ist, steht seit dem 05.11.2026 (Phase 6,
+Schritt 7) in Postgres (betrieb.antwort_verbraucht); in der Testsuite wie
+vorher als leere Datei postfach-antworten/<sha256>.verbraucht. In beiden
+Faellen scheitert das zweite Eintragen derselben Freigabe von selbst -
+O_EXCL bei der Datei, der Primaerschluessel in Postgres -, auch wenn zwei
+Anfragen gleichzeitig kommen.
+"""
 from __future__ import annotations
 
 import hashlib
@@ -7,6 +15,12 @@ from pathlib import Path
 import secrets
 
 from itsdangerous import BadData
+
+from pipeline import betrieb_pg
+
+ABLAGE = betrieb_pg.POSTGRES
+SCHEMA = "betrieb"
+URL = None          # None: aus der Umgebung
 
 TOKEN_SALT = "postfach-antwort"
 TOKEN_MAX_AGE = 15 * 60
@@ -107,8 +121,32 @@ def validiere_antworttext(text: str) -> str:
     return bereinigt
 
 
-def verbrauche_antwort_freigabe(daten_dir: Path, nonce: str) -> Path:
+def _pg_verbrauchen(digest: str) -> None:
+    import psycopg
+
+    schema = betrieb_pg.schema_pruefen(SCHEMA)
+    db = betrieb_pg.verbindung(URL, "Die Antwortfreigaben")
+    try:
+        with db, db.cursor() as c:
+            c.execute(f"INSERT INTO {schema}.antwort_verbraucht (digest) "
+                      f"VALUES (%s)", (digest,))
+    except psycopg.errors.UniqueViolation as fehler:
+        raise AntwortFreigabeBenutzt(
+            "Diese Antwortfreigabe wurde bereits benutzt."
+        ) from fehler
+    finally:
+        db.close()
+
+
+def verbrauche_antwort_freigabe(daten_dir: Path, nonce: str) -> Path | None:
+    """Markiert die Freigabe als benutzt - oder wirft AntwortFreigabeBenutzt.
+
+    Gibt in der Datei-Ablage die Marker-Datei zurueck, in Postgres None
+    (kein Aufrufer verwendet den Wert)."""
     digest = hashlib.sha256(nonce.encode("utf-8")).hexdigest()
+    if betrieb_pg.ablage_pruefen(ABLAGE) == betrieb_pg.POSTGRES:
+        _pg_verbrauchen(digest)
+        return None
     ordner = Path(daten_dir) / "postfach-antworten"
     ordner.mkdir(parents=True, exist_ok=True)
     ziel = ordner / f"{digest}.verbraucht"

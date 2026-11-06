@@ -322,7 +322,14 @@ def _lese_kontext(request: Request, slug: str, ts: str, *,
     # darf die Lese-Ansicht nicht mit einem 500er abstuerzen lassen. Das
     # Template zeigt den Abgelehnt-Kasten ohnehin nur, wenn abgelehnt
     # truthy ist (siehe freigabe_lesen.html) - None ist hier also sicher.
-    abgelehnt = _lade_json_sicher(lauf_dir / "abgelehnt.json")
+    from pipeline import lauf_zustand
+    try:
+        abgelehnt = lauf_zustand.lesen(lauf_dir, "abgelehnt")
+    except lauf_zustand.ZustandUnlesbar:
+        # Unlesbar heisst nicht "nicht abgelehnt": der Zustand selbst
+        # (Laufmanager.status, _versand_ausfuehren) sperrt weiter ueber
+        # existiert(). Hier geht es nur um den Anzeige-Kasten.
+        abgelehnt = None
 
     tage = follow_up_tage or [0, 0]
 
@@ -809,9 +816,10 @@ async def freigabe_ablehnen(request: Request, slug: str, ts: str,
         return request.app.state.templates.TemplateResponse(
             request, "freigabe_lesen.html", kontext, status_code=400)
 
-    (lauf_dir / "abgelehnt.json").write_text(json.dumps({
+    from pipeline import lauf_zustand
+    lauf_zustand.schreiben(lauf_dir, "abgelehnt", {
         "von": auth.aktueller_nutzer(request),
         "am": datetime.now().strftime("%d.%m.%Y, %H:%M"),
         "begruendung": begruendung,
-    }, ensure_ascii=False), encoding="utf-8")
+    })
     return RedirectResponse(f"/pruefen/{slug}/{ts}", status_code=303)

@@ -1,4 +1,9 @@
-"""Dauerhafter Freigabestand je Empfänger und E-Mail-Schritt."""
+"""Dauerhafter Freigabestand je Empfänger und E-Mail-Schritt.
+
+Seit dem 05.11.2026 (Phase 6, Schritt 7) liegt der Stand dort, wo
+pipeline.lauf_zustand es sagt (Name "freigabe_status") - im Betrieb in
+Postgres, in der Testsuite als freigabe-status.json im Laufordner.
+"""
 from __future__ import annotations
 
 import hashlib
@@ -10,6 +15,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+from pipeline import lauf_zustand
 from pipeline.run_store import RunStore
 
 
@@ -163,13 +169,21 @@ class FreigabeStatusStore:
         self._id_factory = id_factory or (lambda: str(uuid.uuid4()))
         self.lock = _lock_fuer(self.lauf_dir)
 
+    def _gespeichert(self) -> bool:
+        return lauf_zustand.existiert(self.lauf_dir, "freigabe_status")
+
+    def _speichern(self, daten: dict) -> None:
+        lauf_zustand.schreiben(self.lauf_dir, "freigabe_status", daten)
+
     def _laden(self) -> dict:
-        if not self.pfad.exists():
-            return {"version": 1, "recipients": {}}
         try:
-            daten = json.loads(self.pfad.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as fehler:
+            daten = lauf_zustand.lesen(self.lauf_dir, "freigabe_status")
+        except lauf_zustand.ZustandUnlesbar as fehler:
             raise ValueError("Der gespeicherte Freigabestand ist beschädigt.") from fehler
+        if daten is None:
+            return {"version": 1, "recipients": {}}
+        if not isinstance(daten, dict):
+            raise ValueError("Der gespeicherte Freigabestand ist falsch aufgebaut.")
         if daten.get("version") != 1 or not isinstance(daten.get("recipients"), dict):
             raise ValueError("Der gespeicherte Freigabestand ist falsch aufgebaut.")
         return daten
@@ -262,7 +276,7 @@ class FreigabeStatusStore:
 
     def ansicht(self, texte: list[dict], alte_freigabe: dict | None = None) -> dict:
         with self.lock:
-            legacy_bootstrap = not self.pfad.exists()
+            legacy_bootstrap = not self._gespeichert()
             daten = self._laden()
             aktiv, geaendert = self._abgleichen(
                 daten,
@@ -271,7 +285,7 @@ class FreigabeStatusStore:
                 legacy_bootstrap=legacy_bootstrap,
             )
             if geaendert or legacy_bootstrap:
-                _atomar_speichern(self.pfad, daten)
+                self._speichern(daten)
 
             recipients = []
             for grundtext, empfaenger in aktiv:
@@ -311,7 +325,7 @@ class FreigabeStatusStore:
         )
         aktuelle_revision = _revision(daten, texte)
         if geaendert:
-            _atomar_speichern(self.pfad, daten)
+            self._speichern(daten)
         if revision != aktuelle_revision:
             raise VeralteterStand("Die E-Mail-Runde wurde inzwischen geändert.")
         return daten, aktiv
@@ -354,7 +368,7 @@ class FreigabeStatusStore:
                         "approved_by": actor if approved else None,
                         "content_hash": inhalts_hash(wirksam, schritt) if approved else None,
                     })
-            _atomar_speichern(self.pfad, daten)
+            self._speichern(daten)
             return self.ansicht(texte)
 
     def override_setzen(
@@ -397,7 +411,7 @@ class FreigabeStatusStore:
             elif qa_reason is not None:
                 empfaenger["qa_blocked"] = True
                 empfaenger["qa_reason"] = qa_reason
-            _atomar_speichern(self.pfad, daten)
+            self._speichern(daten)
             return self.ansicht(texte)
 
     def materialisieren(self, texte: list[dict]) -> list[dict]:
@@ -410,7 +424,7 @@ class FreigabeStatusStore:
                 legacy_bootstrap=False,
             )
             if geaendert:
-                _atomar_speichern(self.pfad, daten)
+                self._speichern(daten)
             return [self._mit_overrides(grundtext, daten["recipients"][e["id"]])
                     for grundtext, e in aktiv]
 

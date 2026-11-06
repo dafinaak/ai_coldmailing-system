@@ -158,3 +158,35 @@ def _sperrliste_liegt_in_der_datei(monkeypatch):
 
     monkeypatch.setattr(sperrliste_speicher, "ABLAGE",
                         sperrliste_speicher.DATEI)
+
+
+# --------------------------------------------------------------------------
+# Wo der Betriebszustand liegt (05.11.2026, Phase 6 Schritte 6b ff.)
+#
+# Dieselbe Vorgabe und derselbe Grund wie bei der Sperrliste darueber:
+# im Betrieb liegen diese Ablagen in Postgres, die Suite braucht keines.
+# Jede Ablage, die nach Postgres zieht, kommt in diese eine Liste - ein
+# vergessener Eintrag hier hiesse, dass ein Test ins echte Postgres
+# schreibt (oder ohne Docker scheitert).
+#
+# Ihre eigenen Testdateien ueberschreiben das und laufen gegen beide
+# (tests/betrieb_hilfe.py).
+
+_BETRIEB_ABLAGEN = (
+    "pipeline.guthaben",
+    "pipeline.benutzer_speicher",
+    "pipeline.assistent_entwurf",
+    "pipeline.automation_klassifikation",
+    "pipeline.bundesland",
+    "pipeline.lauf_zustand",
+    "web.antwort_freigabe",
+    "pipeline.kunden_speicher",
+)
+
+
+@pytest.fixture(autouse=True)
+def _betrieb_liegt_in_dateien(monkeypatch):
+    import importlib
+
+    for name in _BETRIEB_ABLAGEN:
+        monkeypatch.setattr(importlib.import_module(name), "ABLAGE", "datei")

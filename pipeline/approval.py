@@ -1,5 +1,14 @@
 from datetime import datetime
 
+from pipeline import lauf_zustand
+
+# Seit dem 05.11.2026 (Phase 6, Schritt 7) liegt die Freigabe der Texte
+# nicht mehr zwingend als FREIGABE.txt im Laufordner: wo sie liegt,
+# entscheidet pipeline.lauf_zustand (Postgres im Betrieb, die Datei in der
+# Testsuite). Die Vorschau bleibt eine Datei - sie ist zum Lesen da und
+# entscheidet nichts.
+
+
 def write_preview(store, texte_pro_lead, nacharbeit):
     zeilen = [f"# Freigabe-Vorschau",
               f"Fertig personalisiert: {len(texte_pro_lead)} | Nacharbeit: {len(nacharbeit)}", ""]
@@ -11,30 +20,25 @@ def write_preview(store, texte_pro_lead, nacharbeit):
     (store.run_dir / "freigabe-vorschau.md").write_text("\n".join(zeilen), encoding="utf-8")
 
 def is_approved(store) -> bool:
-    return (store.run_dir / "FREIGABE.txt").exists()
+    return lauf_zustand.existiert(store.run_dir, "freigabe")
 
 def approve(store, name: str | None = None):
-    """Schreibt FREIGABE.txt. `name` ist optional (Standard None) fuer
-    Abwaertskompatibilitaet mit dem CLI-Aufruf (pipeline.__main__.freigeben),
-    der keinen angemeldeten Nutzer kennt; das Web-Interface (Task 5) ruft
-    immer mit dem Namen der angemeldeten Person auf, damit spaeter sichtbar
-    ist, wer freigegeben hat."""
-    zeilen = [f"Freigegeben am {datetime.now().isoformat()}"]
-    if name:
-        zeilen.append(f"Freigegeben von {name}")
-    (store.run_dir / "FREIGABE.txt").write_text("\n".join(zeilen) + "\n", encoding="utf-8")
+    """Haelt die Freigabe der Texte fest. `name` ist optional (Standard None)
+    fuer Abwaertskompatibilitaet mit dem CLI-Aufruf
+    (pipeline.__main__.freigeben), der keinen angemeldeten Nutzer kennt; das
+    Web-Interface (Task 5) ruft immer mit dem Namen der angemeldeten Person
+    auf, damit spaeter sichtbar ist, wer freigegeben hat."""
+    lauf_zustand.schreiben(store.run_dir, "freigabe", {
+        "am": datetime.now().isoformat(), "von": name or None})
 
 def freigabe_info(store) -> dict:
-    """Liest FREIGABE.txt und gibt {'am': str, 'von': str|None} zurueck -
-    fuer die Web-Anzeige ('Freigegeben von X am Y'). Gibt leere Werte
-    zurueck, wenn (noch) keine Freigabe existiert, statt zu werfen."""
-    pfad = store.run_dir / "FREIGABE.txt"
-    if not pfad.exists():
+    """Gibt {'am': str, 'von': str|None} zurueck - fuer die Web-Anzeige
+    ('Freigegeben von X am Y'). Gibt leere Werte zurueck, wenn (noch) keine
+    Freigabe existiert, statt zu werfen."""
+    try:
+        inhalt = lauf_zustand.lesen(store.run_dir, "freigabe")
+    except lauf_zustand.ZustandUnlesbar:
+        inhalt = None
+    if not inhalt:
         return {"am": None, "von": None}
-    am, von = None, None
-    for zeile in pfad.read_text(encoding="utf-8").splitlines():
-        if zeile.startswith("Freigegeben am "):
-            am = zeile[len("Freigegeben am "):].strip()
-        elif zeile.startswith("Freigegeben von "):
-            von = zeile[len("Freigegeben von "):].strip()
-    return {"am": am, "von": von}
+    return {"am": inhalt.get("am"), "von": inhalt.get("von")}

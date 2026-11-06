@@ -123,7 +123,11 @@ def _aktiviert_info(lauf_dir: Path) -> dict | None:
     (_lade_json_sicher statt json.loads direkt: eine kaputte/halb
     geschriebene Datei darf die Detailseite nicht mit einem 500er
     abstuerzen lassen)."""
-    return _lade_json_sicher(lauf_dir / "aktiviert.json")
+    from pipeline import lauf_zustand
+    try:
+        return lauf_zustand.lesen(lauf_dir, "aktiviert")
+    except lauf_zustand.ZustandUnlesbar:
+        return None
 
 
 def _lauf_dir_oder_404(daten_dir, slug: str, ts: str) -> Path:
@@ -161,12 +165,14 @@ def _alle_laeufe(daten_dir) -> list[dict]:
     ergebnis = []
     if not laeufe_wurzel.is_dir():
         return ergebnis
+    from web.laufmanager import alle_zustaende
+    zustaende = alle_zustaende(laeufe_wurzel)
     for kunden_ordner in sorted(p for p in laeufe_wurzel.iterdir() if p.is_dir()):
         for lauf_dir in sorted(p for p in kunden_ordner.iterdir() if p.is_dir()):
-            if not ist_laufordner(lauf_dir):
+            if not ist_laufordner(lauf_dir, zustaende.get(lauf_dir, set())):
                 continue
             store = RunStore.resume(lauf_dir)
-            stand = manager.status(lauf_dir)
+            stand = manager.status(lauf_dir, zustaende.get(lauf_dir, set()))
             try:
                 kunde_name = _kunde_fuer(daten_dir, lauf_dir).name
             except (OSError, ValueError, KeyError):
@@ -659,10 +665,11 @@ def kampagne_aktivieren(request: Request, slug: str, ts: str, bestaetigt: str = 
         return request.app.state.templates.TemplateResponse(
             request, "kampagne_detail.html", kontext, status_code=200)
 
-    (lauf_dir / "aktiviert.json").write_text(json.dumps({
+    from pipeline import lauf_zustand
+    lauf_zustand.schreiben(lauf_dir, "aktiviert", {
         "von": auth.aktueller_nutzer(request),
         "am": datetime.now().strftime("%d.%m.%Y, %H:%M"),
-    }, ensure_ascii=False), encoding="utf-8")
+    })
 
     return RedirectResponse(f"/kampagnen/{slug}/{ts}", status_code=303)
 

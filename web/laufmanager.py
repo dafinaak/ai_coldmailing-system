@@ -54,7 +54,7 @@ _LAUF_MERKMALE = (
 )
 
 
-def ist_laufordner(pfad) -> bool:
+def ist_laufordner(pfad, zustaende: set | None = None) -> bool:
     """Ist dieser Ordner ein Auftrag - oder nur ein Datenordner?
 
     Unter laeufe/ liegen nicht nur Auftraege: laeufe/leadquellen/ traegt den
@@ -76,7 +76,17 @@ def ist_laufordner(pfad) -> bool:
     leer. Ein Ordner mit campaign_id ist IMMER ein Auftrag.
     """
     pfad = Path(pfad)
-    return any((pfad / name).exists() for name in _LAUF_MERKMALE)
+    if any((pfad / name).exists() for name in _LAUF_MERKMALE):
+        return True
+    # Seit dem 05.11.2026 (Phase 6, Schritt 7) steht die campaign_id in
+    # pipeline.lauf_zustand, nicht mehr zwingend als Datei. Ein Ordner,
+    # dessen Kampagne nur dort steht, ist trotzdem ein Auftrag - sonst
+    # fiele er aus der Kampagnenliste, und das Postfach holte seine
+    # Antworten nicht mehr ab (dieselbe Lehre wie am 17.08.2026).
+    if zustaende is None:
+        from pipeline import lauf_zustand
+        zustaende = lauf_zustand.namen_je_lauf([pfad])[pfad]
+    return bool(zustaende & {"versand", "versand_komplett"})
 
 
 def _subprozess_umgebung() -> dict:
@@ -433,11 +443,14 @@ class Laufmanager:
 
         `firmen_datei` (Weg des Kampagnen-Assistenten) reicht eine schon
         ausgewaehlte Firmenliste durch; der Lauf sucht dann nicht selbst."""
+        # Ob es den Kunden gibt, sagt load_kunde selbst - seit dem
+        # 05.11.2026 liegt er im Betrieb in Postgres, nicht als Datei.
         kunde_voller_pfad = self.daten_dir / kunde_datei
-        if not kunde_voller_pfad.exists():
-            raise KundeNichtGefunden(f"Angebots-Datei nicht gefunden: {kunde_datei}")
         try:
             kunde = load_kunde(kunde_voller_pfad)
+        except FileNotFoundError:
+            raise KundeNichtGefunden(
+                f"Angebots-Datei nicht gefunden: {kunde_datei}") from None
         except ValueError as fehler:
             raise KundeNichtGefunden(str(fehler)) from None
 
@@ -516,9 +529,15 @@ class Laufmanager:
 
         return lauf_dir
 
-    def status(self, lauf_dir) -> dict:
+    def status(self, lauf_dir, zustaende: set | None = None) -> dict:
+        """zustaende: was pipeline.lauf_zustand fuer diesen Lauf kennt -
+        von Listen ueber viele Laeufe vorher in EINER Abfrage geholt
+        (alle_zustaende). Ohne Angabe fragt status() selbst nach."""
         lauf_dir = Path(lauf_dir)
         slug = lauf_dir.parent.name
+        if zustaende is None:
+            from pipeline import lauf_zustand
+            zustaende = lauf_zustand.namen_je_lauf([lauf_dir])[lauf_dir]
 
         pid_text = None
         pid_pfad = lauf_dir / "pid"
@@ -531,13 +550,15 @@ class Laufmanager:
         dedupe = _lade_json_sicher(lauf_dir / "dedupe.json")
         personalisierung = _lade_json_sicher(lauf_dir / "personalisierung.json")
         pruefung_ok = (lauf_dir / "pruefung_ok.json").exists()
-        freigegeben = (lauf_dir / "FREIGABE.txt").exists()
-        versand_komplett = (lauf_dir / "versand_komplett.json").exists()
+        # Freigabe, Veto und Uebergabe: seit dem 05.11.2026 ueber
+        # pipeline.lauf_zustand (im Betrieb Postgres), nicht als Datei.
+        freigegeben = "freigabe" in zustaende
+        versand_komplett = "versand_komplett" in zustaende
         # Carry-Forward aus Task-4-Review (Task 5, web/routen/freigabe.py
         # schreibt abgelehnt.json beim Ablehnen): MUSS vor pruefung_ok
         # geprueft werden, sonst zeigt ein abgelehnter Lauf fuer immer
         # "wartet_auf_freigabe" statt zu verschwinden.
-        abgelehnt = (lauf_dir / "abgelehnt.json").exists()
+        abgelehnt = "abgelehnt" in zustaende
 
         if laeuft:
             zustand = "laeuft"
@@ -623,3 +644,17 @@ class Laufmanager:
             "info_fallback": _zaehle_ausgang("info_fallback"),
             "fehler": fehler,
         }
+
+
+def alle_zustaende(laeufe_wurzel) -> dict:
+    """{lauf_dir: Laufzustaende} fuer alle Ordner unter laeufe/<kunde>/ -
+    eine Abfrage statt einer je Lauf (Phase 6, Schritt 7). Fuer die Listen,
+    die jeden Lauf anschauen."""
+    from pipeline import lauf_zustand
+
+    wurzel = Path(laeufe_wurzel)
+    if not wurzel.is_dir():
+        return {}
+    ordner = [lauf for kunde in wurzel.iterdir() if kunde.is_dir()
+              for lauf in kunde.iterdir() if lauf.is_dir()]
+    return lauf_zustand.namen_je_lauf(ordner)

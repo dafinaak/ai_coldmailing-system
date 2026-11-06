@@ -225,7 +225,7 @@ leerem Volume. Auf einem Server mit Daten ist eine Aenderung deshalb ein
 `public.schema_version` (Version hochzaehlen, Notiz dazu), sonst weiss
 niemand mehr, welchen Stand eine Datenbank hat.
 
-Stand heute: **Version 9**
+Stand heute: **Version 16**
 
 | Version | Was |
 |---|---|
@@ -238,8 +238,15 @@ Stand heute: **Version 9**
 | 7 | Schema `stamm` - die fruehere stamm.db (07-stamm.sql) |
 | 8 | `kern.firma.zuletzt_gebaut` - der Export nimmt nur den letzten Bau (08-firmen-bau.sql) |
 | 9 | Schema `betrieb` mit `sperrliste` - die fruehere sperrliste-global.yaml (09-sperrliste.sql) |
+| 10 | `betrieb.dropcontact_guthaben` - frueher dropcontact-guthaben.json + -verlauf.jsonl (10-guthaben.sql) |
+| 11 | `betrieb.benutzer` - die fruehere users.yaml; coldmail_read darf sie NICHT lesen (11-benutzer.sql) |
+| 12 | `betrieb.entwurf` - die Entwuerfe des Assistenten, frueher entwuerfe/*.json (12-entwurf.sql) |
+| 13 | `betrieb.automation_urteil` - frueher daten/automation-klassifikation.json (13-automation-urteil.sql) |
+| 14 | `betrieb.plz_bundesland` - frueher daten/plz-bundesland.json (14-plz-bundesland.sql) |
+| 15 | `betrieb.lauf_zustand` (Freigabe und Versand, frueher Dateien im Laufordner) + `betrieb.antwort_verbraucht` (15-lauf-zustand.sql) |
+| 16 | `betrieb.kunde` - die Kunden, frueher kunden/*.yaml; Schluessel bleibt der Dateiname (16-kunde.sql) |
 
-**Eine Datenbank, die schon Daten haelt, auf Version 9 bringen** - in
+**Eine Datenbank, die schon Daten haelt, auf Version 16 bringen** - in
 DIESER Reihenfolge. Die Ansicht in 03 zeigt Spalten, die 04 und 06
 anlegen, also laeuft sie zuletzt:
 
@@ -256,6 +263,11 @@ sudo docker exec -i coldmail-postgres psql -U coldmail -d coldmail \
      < deploy/postgres/08-firmen-bau.sql         # Version 8
 sudo docker exec -i coldmail-postgres psql -U coldmail -d coldmail \
      < deploy/postgres/09-sperrliste.sql         # Version 9
+for f in 10-guthaben 11-benutzer 12-entwurf 13-automation-urteil \
+         14-plz-bundesland 15-lauf-zustand 16-kunde; do  # 10-16
+  sudo docker exec -i coldmail-postgres psql -v ON_ERROR_STOP=1 \
+       -U coldmail -d coldmail < deploy/postgres/$f.sql
+done
 sudo docker exec -i coldmail-postgres psql -U coldmail -d coldmail \
      < deploy/postgres/03-datawarehouse.sql      # Version 4, zuletzt
 ```
@@ -266,7 +278,7 @@ NOTHING`) und tragen ihre Version selbst ein - ein zweiter Durchlauf
 schadet nicht. Pruefen mit:
 
 ```
-SELECT MAX(version) FROM public.schema_version;        -- 9
+SELECT MAX(version) FROM public.schema_version;        -- 16
 SELECT count(*) FROM information_schema.columns
   WHERE table_name = 'datawarehouse';                  -- 59
 SELECT count(*) FROM information_schema.columns        -- 3
@@ -281,7 +293,30 @@ SELECT count(*) FROM betrieb.sperrliste;                      -- 12 am 05.11.
 SELECT has_table_privilege('coldmail_sync','betrieb.sperrliste','DELETE');
                                                               -- t (anders als
                                                               -- historie.opt_out)
+-- Versionen 10-16: was NICHT sein darf
+SELECT has_table_privilege('coldmail_read','betrieb.benutzer','SELECT');  -- f
+SELECT has_table_privilege('coldmail_read','betrieb.entwurf','SELECT');   -- f
+SELECT has_table_privilege('coldmail_sync','betrieb.dropcontact_guthaben',
+                           'UPDATE');                                     -- f
+SELECT has_table_privilege('coldmail_sync','betrieb.automation_urteil',
+                           'DELETE');                                     -- f
+SELECT has_table_privilege('coldmail_read','betrieb.lauf_zustand','SELECT');-- f
+-- Version 15: Veto und Uebergabe sind unveraenderlich (Trigger, gilt
+-- auch fuer den Eigentuemer)
+SELECT tgname FROM pg_trigger
+  WHERE tgrelid = 'betrieb.lauf_zustand'::regclass AND NOT tgisinternal;
+                                     -- lauf_zustand_bleibt, _nicht_leeren
 ```
+
+**WICHTIG unter Windows (gefunden am 05.11.2026 auf dem Lenovo):** mit
+`core.autocrlf=true` checkte git `02-rollen.sh` mit CRLF aus, `/bin/sh`
+brach mit `bad interpreter: /bin/sh^M` ab - und der Container meldete
+trotzdem `healthy`, mit einem Schema, das nach 01 aufhoerte. Seitdem
+steht in `.gitattributes`, dass `deploy/postgres/*` und `*.sh` immer LF
+bekommen. Wer VOR diesem Stand ausgecheckt hat, muss die Dateien einmal
+neu auschecken und das leere Volume neu anlegen. Pruefen:
+`docker logs coldmail-postgres | grep "running /docker-entrypoint-initdb.d"`
+muss **16** Zeilen zeigen.
 
 **Die Sperrliste nach dem Umzug fuellen** (Version 9), auf dem Server
 nach dem ersten Spiegeln:
@@ -290,6 +325,59 @@ nach dem ersten Spiegeln:
 sudo .venv/bin/python werkzeuge/sperrliste-ne-postgres.py --nur-schauen
 sudo .venv/bin/python werkzeuge/sperrliste-ne-postgres.py
 ```
+
+**Den Betriebszustand nach dem Umzug fuellen** (Versionen 10-14): ein
+Werkzeug fuer alle fuenf Teile - Dropcontact-Guthaben, Benutzer,
+Entwuerfe, Automatisierungs-Urteile, PLZ->Bundesland. Ohne Teilnamen
+laufen alle, mit Namen nur diese. Kein Teil loescht eine Datei; ein
+zweiter Lauf schreibt nichts; ein Teil, der in Postgres etwas ANDERES
+findet als in der Datei, haelt an statt zu raten.
+
+```
+sudo -E .venv/bin/python werkzeuge/betrieb-ne-postgres.py --nur-schauen
+sudo -E .venv/bin/python werkzeuge/betrieb-ne-postgres.py
+sudo -E .venv/bin/python werkzeuge/betrieb-ne-postgres.py benutzer   # nur einer
+```
+
+Am 05.11.2026 auf dem Lenovo gelaufen: 178 Guthaben-Zeilen, 37 Entwuerfe
+(14 Firmenlisten bleiben Dateien, mit Absicht), 4.964 Urteile, 1.614
+Postleitzahlen; zweiter Lauf ohne Schreiben. `users.yaml` gab es dort
+nicht.
+
+**Kunden (Version 16, Teil `kunden`):** jede `kunden/<name>.yaml` wird
+eine Zeile in `betrieb.kunde`, mit dem sha256 der Datei. Der Bezeichner
+"kunden/<name>.yaml" in Laufordnern, Entwuerfen und Unterprozess-Argumenten
+bleibt unveraendert - `pipeline.config.load_kunde` uebersetzt ihn. Auch
+hier gilt: erst umziehen, dann der neue Code. Eine Kundendatei, die
+Postgres nicht kennt, haelt laut an (`KundeNichtUmgezogen`); eine nach
+dem Umzug VON HAND geaenderte Datei ebenso (`KundeDateiGeaendert`) -
+sonst wuerde z.B. ein dort geaenderter Versandmodus still ignoriert.
+Kunden werden ab jetzt nur noch in der Oberflaeche (Angebote) gepflegt.
+Am 05.11.2026 auf dem Lenovo: 19 Kunden, `load_kunde` aus Datei und aus
+Postgres fuer alle 19 gleich.
+
+**Freigabe und Versand (Version 15, Teil `lauf_zustand`):** zieht aus
+jedem Laufordner (`laeufe/<kunde>/<lauf>` und `ansichts-proben/<id>`)
+FREIGABE.txt, freigabe-status.json, abgelehnt.json, versand-freigabe.json,
+versand.json, versand_komplett.json, versand_ausgeschlossen.json und
+aktiviert.json nach `betrieb.lauf_zustand` - je Lauf in EINER Transaktion,
+mit einer Marke `_umgezogen`. Ein Lauf heisst dort `<kunde>/<lauf>`, nicht
+mit seinem Pfad: auf Mac und Server derselbe.
+
+**Reihenfolge ist hier Pflicht:** dieser Teil laeuft, BEVOR der neue
+Code Anfragen bedient. Findet der neue Code in einem Laufordner eine
+alte Zustandsdatei ohne Marke, haelt er LAUT an
+(`ZustandNichtUmgezogen`) - auf jeder Seite, die Laeufe zeigt. Das ist
+Absicht: ohne diesen Halt saehe ein laengst versendeter Lauf aus wie nie
+versendet, und ein abgelehnter wie nie abgelehnt. Am 05.11.2026 auf
+einem Wegwerf-Postgres geprobt: sechs Laeufe (wartend, freigegeben,
+uebergeben, abgelehnt, abgelehnt mit kaputter Datei, nur campaign_id),
+Status, Wartende, Dubletten und Freigabe-Anzeige vorher und nachher
+gleich.
+
+**Achtung Anmeldung:** der neue Code liest die Benutzer NUR noch aus
+`betrieb.benutzer`. Wird er ausgerollt, bevor der Teil `benutzer`
+umgezogen ist, kommt niemand mehr in die Oberflaeche.
 
 **Warum `betrieb.sperrliste` DELETE erlaubt und `historie.opt_out`
 nicht:** der Inhalt ist verschieden. Einen Kunden oder Partner von der
@@ -402,11 +490,11 @@ ls -la /opt/coldmailing/daten/ /opt/coldmailing/daten/daten/ 2>&1
 cd /opt/coldmailing/app
 export DATEN_DIR=/opt/coldmailing/daten
 
-# 1. Postgres starten (Schema kommt von selbst, Version 9)
+# 1. Postgres starten (Schema kommt von selbst, Version 16)
 sudo docker compose --env-file /opt/coldmailing/.env \
      -f deploy/docker-compose.postgres.yml up -d
 sudo docker exec coldmail-postgres psql -U coldmail -d coldmail \
-     -c "SELECT MAX(version) FROM public.schema_version"      # 9
+     -c "SELECT MAX(version) FROM public.schema_version"      # 16
 
 # 2. Die Daten - in DIESER Reihenfolge, jede mit Gegenrechnung
 sudo -E .venv/bin/python werkzeuge/pg-sync.py --nur-schauen
@@ -414,6 +502,8 @@ sudo -E .venv/bin/python werkzeuge/pg-sync.py                 # Firmen
 sudo -E .venv/bin/python werkzeuge/identiteti-ne-postgres.py   # Identitaet
 sudo -E .venv/bin/python werkzeuge/crm-ne-postgres.py          # CRM
 sudo -E .venv/bin/python werkzeuge/sperrliste-ne-postgres.py   # Sperrliste
+sudo -E .venv/bin/python werkzeuge/betrieb-ne-postgres.py      # Benutzer,
+                             # Guthaben, Entwuerfe, Urteile, PLZ, Laufzustand, Kunden (10-16)
 
 # 3. Ab jetzt baut der Zinxhir selbst dorthin
 sudo -E .venv/bin/python -m pipeline master-db                 # postgres:kern
@@ -428,7 +518,8 @@ Gegenrechnung ohne Abweichung, und am Ende stand 44.825 / 3.808 /
 58.118 / 44.825 uids / 3 CRM / 12 Sperrliste, Ansicht 44.825 Zeilen.
 
 **Erst DANACH der neue Interface-Code.** Die Reihenfolge ist keine Wahl:
-er BRAUCHT Postgres fuer CRM, Sperrliste und Firmen. Umgekehrt stuende
+er BRAUCHT Postgres fuer CRM, Sperrliste, Firmen, Anmeldung, Entwuerfe,
+Urteile und PLZ-Nachschlag. Umgekehrt stuende
 die Oberflaeche ohne Datenbank da.
 
 ### Der erste Bau auf dem Server (Phase 6, Schritt 4b)

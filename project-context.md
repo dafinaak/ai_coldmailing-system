@@ -1628,6 +1628,12 @@ rezultati dukej i plotë. Kjo ishte dita e gjashtë e kësaj forme në tri javë
 
 ## Vendimet
 
+- **09.11.2026 — Serveri: kopjet e vjetra te `app/` nuk fshihen (Dafina).**
+  *"jo mos fshi asgje te serveri"*. 849 skedarët jo-kod te
+  `/opt/coldmailing/app/` (listat me kontakte, `users.yaml`,
+  `app.wholix.ai.har`, teste, dokumente, arkiva) mbeten aty. Që të mos
+  shtohen të tjerë, kopjimi i kodit dërgon tash vetëm dosjet e kodit
+  (`DEPLOY.md`, hapi 1).
 - **29.09.2026 — Zonat 40–69 (Dafina).** (1) Lista e kodeve ndreqet: mbahen
   vetëm kodet që ekzistojnë, shtohen ato të vërteta që mungonin, origjinali
   mbetet i paprekur, Oliverit i shkon shënimi se çka ndryshoi. Rregulli
@@ -1817,6 +1823,271 @@ Postgres-it nga Mac-u.
   Provimi i çelësave me radhë u ndal nga roja e lejeve, me të drejtë.
   Radha e serverit është e shkruar dhe e provuar e tëra (shih
   `deploy/DEPLOY.md`, "Der Umzug auf dem Server") — pret vetëm hyrjen.
+
+## SERVERI: GATI — ndërfaqja punon mbi Postgres (06.11.2026)
+
+Rinisja u bë nga Dafina (roja e lejeve e ndalte agjentin). Pas tij,
+provuar brenda kontejnerit që vrapon:
+
+| | |
+|---|---|
+| kontejneri | i rij, dy rrjetat, zero gabime te logjet |
+| `/health`, `/login` nga internet | **200** |
+| përdoruesit | `['admin', 'dafina']` — nga Postgres |
+| firmat | `postgres`, **44.825** të lexueshme |
+| sperrliste | `postgres`, **12 zëra** |
+| identiteti / historia | `stamm_pg` / `historie_pg` |
+| të tetë faqet | 200, me përmbajtje të vërtetë |
+
+Përmbajtja e kontrolluar, nuk vetëm madhësia: faqja e domain-eve i tregon
+nivako.de, grtnr.it, mibema-software.de, bechtle.com, kisocon.de; faqja e
+klientëve i tregon demo-gmbh dhe it-dienstleister — pra **nga
+`betrieb.sperrliste` e `betrieb.kunde`**, nuk nga skedarët.
+
+**Dy gabime matjeje nga agjenti, që të dihen:** faqet dolën të tetë me
+madhësi identike (936 bajt = faqja e hyrjes), se te prodhimi cookie-ja
+është `Secure` dhe klienti i provës kërkonte me `http`. Me `https`
+doli e vërteta. Dhe "cookie e vendosur: False" ishte emër i gabuar
+cookie-je te kontrolli, nuk hyrje e dështuar.
+
+### Kthimi mbrapsht, nëse ndonjëherë duhet
+
+Imazhi i para-migrimit është vulosur: `coldmail-web:para-postgres-20261106`.
+Komanda rri te `deploy/DEPLOY.md`. Të dhënat te Postgres mbeten; fassada
+e vjetër i lexon skedarët, dhe **asnjë skedar nuk u fshi**.
+
+## SERVERI: si u bë (06.11.2026)
+
+Pas merge-it të `feature/postgres-betrieb` (PR #21, master `8c5171b`).
+
+### Çka u bë te serveri
+
+| hapi | gjendja |
+|---|---|
+| kodi (rsync) | **gati** — 74 module, 15 skripte skemë, 34 vegla |
+| të dhënat referencë | **gati** te `/opt/coldmailing/daten/daten/` |
+| variablat e Postgres te `.env` | **gati** — fjalëkalime të re, `.env` i ruajtur si kopje |
+| kontejneri i Postgres-it | **vrapon**, skema **versioni 16** vetvetiu, pa gabim |
+| të dhënat nga dump-i | **gati** — 44.825 firma, 3.808 vendimmarrës, 58.118 burime, 44.825 uid, 12 sperrliste, 4.964 gjykime, 1.614 kode postare, 178 kredite; pamja e Oliverit 44.825 rreshta |
+| **imazhi i rij i ndërfaqes** | **NUK u bë** |
+| **gjendja e punës e serverit** (2 përdorues, 2 klientë, draftet, vrapimet) | **NUK u bë** |
+
+**Ndërfaqja e ekipit nuk u prek** — vrapon imazhin e vjetër, `/health`
+200 nga brenda e nga internet. Kodi te `app/` u ndryshua, po kontejneri
+përdor imazhin e ndërtuar, pra nuk e ndien.
+
+### Pse dy hapat e fundit shkojnë bashkë
+
+Imazhi i vjetër i lexon përdoruesit e klientët nga **skedarët**; i riu
+nga **Postgres**. Pra zhvendosja e gjendjes së punës ka kuptim vetëm
+bashkë me rindërtimin — jo para tij. Nëse zhvendoset tash dhe imazhi
+mbetet i vjetër, asgjë nuk ndryshon; nëse rindërtohet pa zhvendosje,
+ekipi mbetet pa hyrje.
+
+Prandaj ato tri janë **një hap**: ndërto imazhin → zhvendos gjendjen →
+rinis. Dhe ai është i vetmi hap që ekipi e shikon, pra pret fjalën e
+Dafinës.
+
+### Dy bllokime të hasura
+
+- **`docker compose build` u ndal nga roja e lejeve.** Nuk u
+  anashkalua. Pa imazh të rij, vegla `betrieb-ne-postgres.py` nuk vrapon
+  te serveri: psycopg mungon te hosti dhe te imazhi i vjetër.
+- **`python3-venv` nuk është instaluar te serveri**, pra as një mjedis
+  i veçantë Python nuk bëhet pa `apt install` — ndryshim sistemi, më
+  invaziv sesa duhet.
+
+Rrugë e mundshme pa imazh, nëse duhet: vegla vrapon **lokalisht** kundrejt
+një skeme të përkohshme, mbi një kopje të skedarëve të serverit, dhe
+rreshtat shkojnë me dump te `betrieb`. Kështu validimi e gegenrechnung-u
+i veglës ruhen, dhe asnjë fjalëkalim nuk del nga serveri. Nuk u bë, se
+hapi i rindërtimit pret gjithsesi.
+
+### Çka u ndreq rrugës
+
+`app/kunden/` te serveri mbante **19 klientët e Mac-ut** — kopje e
+mbetur nga dërgimi i 05.11, kur `kunden` nuk ishte te përjashtimet.
+Asnjë kod nuk e lexon atë vend (klientët rrijnë te `daten/kunden/`), po
+një `DATEN_DIR` i gabuar do i lexonte të gabuarit. U hoq; të 2 klientët
+e serverit të paprekur, dhe origjinalet e të 19-ve rrijnë te git.
+
+Dump-i i përdorur rri te `/opt/coldmailing/backups/server.dump` (15 MB),
+i përjashtuar me qëllim: `public.schema_version`, `crm.kontakt`,
+`betrieb.benutzer`, `betrieb.kunde`, `betrieb.entwurf`,
+`betrieb.lauf_zustand` — ato të fundit sepse serveri i ka **të vetat**
+(2 përdorues, nuk 1 i Mac-ut).
+
+## Faza 7: të dhënat shkojnë te serveri vetë (06.11.2026)
+
+**Vendim i Dafinës:** *"cdo e dhene qe ruhen lokalisht ne postgres te
+ruhet automatikisht edhe te serveri vet pa pas nevoj me shtu na me
+tunel gjithmone"* — dhe *"sa her behet scraping duhet me u rujt
+lokalisht gjithmone ne postgres"*.
+
+**Gjysma e dytë tashmë punonte:** zinxhiri mbaron me `zona32-export.py`,
+dhe ai e thirr `bauen()` — që nga hapi 4b shkruan drejt te Postgres.
+
+**Dy baza, jo një.** Kjo makinë vrapon zinxhirin (firmat, identiteti,
+gjykimet); serveri mban punën e ekipit (përdoruesit, klientët, draftet,
+CRM-in).
+
+**Rregulli, i vendosur nga Dafina më 06.11.2026 pasdite:**
+
+> *"te dhenat ne server nuk duhet prekur, vetem kto lokalisht shtohen
+> atje"*
+
+Pra: **asgjë te serveri nuk ndryshohet e nuk fshihet. Shtohet vetëm ajo
+që atje mungon.** Pa UPDATE, pa DELETE, pa TRUNCATE — kudo
+`ON CONFLICT DO NOTHING`.
+
+Çmimi iu tregua me një rast konkret (një firmë që këtu merr email të rij)
+dhe e pranoi: **serveri bëhet më i plotë, nuk më i freskët.** Një firmë
+e përmirësuar këtu mban atje gjendjen e vjetër.
+
+Deri atë mesditë kishte një grup "zëvendësohen" me UPSERT; vendimi e
+hoqi. Testi `test_eine_geaenderte_firma_bleibt_drueben_wie_sie_war` e
+thotë shprehimisht, që të mos duket si defekt dhe ta "ndreqë" dikush.
+
+| grupi | tabelat |
+|---|---|
+| **shtohen vetëm të rejat** | firmat, vendimmarrësit, burimet, gjykimet, kodet postare, sperrliste, historia, identiteti, kreditet |
+| **nuk preken** (i takojnë serverit) | përdoruesit, klientët, draftet, gjendja e vrapimeve, CRM |
+
+**Fëmijët shkojnë vetëm me firmat e re.** `kern.entscheider` dhe
+`kern.firma_quelle` nuk kanë çelës unik — "shto vetëm të rejat" aty nuk
+kap gjë, dhe të njëjtët persona do shtoheshin te çdo vrapim. Pas pesë
+vrapimesh do rrinin pesë herë, dhe **një numër që vetëm rritet nuk
+duket si gabim.** Pra ato shkojnë vetëm për firmat që u krijuan vërtet
+në atë vrapim.
+
+**Pa tunel:** vegla hap **vetë** një lidhje SSH, shtyn rreshtat dhe e
+mbyll. Asgjë nuk mbetet e hapur, dhe askush nuk ngre gjë para.
+
+**Automatik:** `zonen-komplett.sh` mbaron tash me hapin **6/6** që e
+vrapon atë. Nëse serveri nuk arrihet, **zona NUK rrëzohet** (mbledhja u
+krye, të dhënat janë të sigurta këtu) po shkruhet qartë se serveri
+mbeti prapa — që të mos rrijë i heshtur. Kapërcehet me `PA_SERVER=1`.
+
+**Dy defekte të vërteta, të kapura nga testet para se të vraponte:**
+
+1. **`crm.kontakt` do ishte dërguar.** `regel()` krahasonte edhe emrat
+   e shkurtër, dhe `crm.kontakt` me `historie.kontakt` e kanë të
+   njëjtin — `kontakt`. Pra e vetmja tabelë e CRM-it që i takon
+   serverit do llogaritej si "bashkohet". Tash vetëm emra të plotë, dhe
+   tabelat e ndërmjetme quhen `schema__tabela`.
+2. **Vendimmarrësit do grumbulloheshin.** `kern.entscheider` dhe
+   `kern.firma_quelle` nuk kanë çelës unik — pra "shto vetëm të rejat"
+   aty nuk kap fare, dhe të njëjtët persona do shtoheshin te çdo
+   vrapim. Numri vetëm rritet, pra nuk do e vinte re njeri. Tash
+   shkojnë **vetëm me një firmë që u krijua vërtet në atë vrapim**.
+   (Deri më 06.11 mesditë zgjidhja ishte një fshirje për çdo firmë;
+   vendimi "serveri nuk preket" e hoqi atë rrugë.)
+
+**Një test i imi dështoi si rojë dhe u forcua:** prova që përdoruesit
+nuk preken kalonte edhe kur mbrojtja hiqej — se kontrollonte vetëm
+*që* ngrihet gabim, nuk **pse**. Tash kontrollon arsyen, dhe ka një
+test të dytë për gabimin realist (tabela e zhvendosur te grupi i
+gabuar, nuk e fshirë).
+
+**Ç'u provua:** 10 teste rregullash, dy mutacionet e rrezikshme të
+kapura, prova e thatë mbi të dhënat e vërteta (13 tabela: 44.825 /
+3.808 / 58.118 / 4.964 / 1.614 / 12 / 178 / 2). Suita: **1.993 teste**.
+
+### Vrapimi i parë i vërtetë dyfishoi një tabelë (06.11.2026)
+
+Dafina e vrapoi vegla. Dhjetë tabela kaluan si duhet; një jo:
+
+    betrieb.dropcontact_guthaben   ketu 178   serveri 356
+
+**Pse:** çelësi i vetëm i kësaj tabele ishte `id` — një numër rreshti,
+dhe atë sinkronizimi e lë jashtë me qëllim (atje tabela i ka të vetat).
+Pra `ON CONFLICT DO NOTHING` nuk kishte mbi çka të kapte, dhe çdo rresht
+u llogarit si i rij.
+
+**U kap vetëm se 356 është saktësisht 2 × 178.** Vrapimi tjetër do i
+bënte 534, pastaj 712 — dhe një numër që vetëm rritet nuk duket si
+gabim. Pikërisht ajo grackë që te `kern.entscheider` u kap nga testi,
+një tabelë më tej. Gegenrechnung-u i veglës e quante "më shumë te
+serveri" në rregull; tash i raporton shumëfishat e saktë si dyfishim.
+
+**Çka u ndreq:**
+
+- `deploy/postgres/17-guthaben-schluessel.sql` — heq dublikatat (mbetet
+  rreshti më i vjetër për çdo `request_id`) dhe vendos
+  `UNIQUE (request_id)`. Numëruar para ndryshimit: 178 rreshta, 178
+  `request_id` të ndryshme, asnjë bosh. U zbatua te serveri — `DELETE 178`.
+- rregulla: `("request_id",)` për kreditet, `("digest",)` për
+  `antwort_verbraucht`.
+- tri roje të reja: një test që pyet `pg_index` se a ka çdo tabelë një
+  çelës që **vërtet kap** (një UNIQUE mbi `id` nuk vlen, se `id` bie),
+  një test që vrapon tri herë dhe kërkon që numrat të mos rritën, dhe
+  zbuluesi i dyfishimit te vegla.
+
+**Serveri u kontrollua, se ai u migrua me dorë, jo me initdb** — atje
+mund të mungonte një index që këtu e kemi. 18 çelësa unikë, **të dy
+anët rresht për rresht të njëjta**: 11 tabela me çelës që kap, dhe
+`kern.entscheider` me `kern.firma_quelle` vetëm me `id` — prandaj ato
+shkojnë vetëm me firmat e re.
+
+Suita lokale: **1.993 teste kaluan, 37 u kapërcyen.**
+
+**Mbetet:** vrapimi përsëritës (`ne-server.py`) — duhet të dalë
+178 = 178 dhe asnjë rresht i rij. Roja e lejeve e ndal shkrimin te
+serveri nga agjenti ("Remote Shell Writes"), pra atë komandë e vrapon
+Dafina.
+
+## Kontrolli i 09.11.2026: Mac-u dhe serveri (serveri vetëm u lexua)
+
+**Mac-u — gati.** Skriptet 10–16 ishin aplikuar më 06.11 (13:29), 17 në
+15:59. `betrieb-ne-postgres.py --nur-schauen`: **zero NDALIM**, të 7
+pjesët tashmë te Postgres-i (178 / 1 / 37 / 4.964 / 1.614 / 25 vrapime /
+19 klientë). `echte-probe-3-firmen.yaml` s'e kalon kontrollin, po njësoj
+si para zhvendosjes — nuk është NDALIM. Prova e gjallë: ndërfaqja lexon
+`betrieb.benutzer` (1 lexim, asgjë tjetër); me Docker-in të fikur hyrja
+thotë "die Datenbank antwortet nicht" dhe **nuk** bie te `users.yaml`.
+
+**Serveri — me leje të Dafinës, vetëm lexim** (një lidhje `ssh -i`; ngarkimi
+i çelësit te `ssh-agent` u refuzua nga roja e lejeve si "persistence"):
+
+| | gjendja |
+|---|---|
+| skema | 17 |
+| rreshtat | 44.825 firma, 178 kredite (dyfishimi s'është më), 2 përdorues, 2 klientë, CRM bosh |
+| kodi që punon (imazhi 06.11, 13:18 UTC) | 145 nga 146 skedarë njësoj me Mac-un; `pipeline/orte.py` më i vjetër |
+| **`pipeline/daten/plz_koordinaten.csv`** | **mungon** — kërkimi sipas rrezes te hapi 3 i formularit bie sapo shkruhet një vend |
+| `deploy/postgres/` | ka ende `ne-server.py` dhe `server_sync.py` (pastrimi s'është bërë) |
+| `werkzeuge/orte.py` | kopje e mbetur, s'e përdor askush |
+| `app/` | **e tërë dosja e vjetër e projektit**: listat Excel/CSV me kontakte, `users.yaml`, `app.wholix.ai.har` (21 MB) |
+
+**Shkaku i dy të fundit: komanda `rsync` te `DEPLOY.md`.** Dërgonte tërë
+dosjen minus një liste — 1.013 skedarë në vend të 204. Dhe
+`--exclude daten` (pa `/`) e hidhte jashtë **çdo** dosje `daten`, edhe
+`pipeline/daten/` — prandaj tabela e kodeve s'arriti kurrë te serveri.
+U ndrequr më 09.11: tash dërgohen **vetëm** dosjet e kodit (`pipeline web
+prompts deploy werkzeuge requirements.txt Dockerfile`, pa dy skedarët e
+Fazës 7). Provuar lokalisht me `--dry-run`: 204 skedarë, tabela brenda,
+asnjë listë, asnjë `users.yaml`.
+
+**Radha (te `DEPLOY.md`, "Update-Deployment") — Dafina: "beje te gjitha
+keto hapa". Hapat 1–3 u kryen po atë ditë:**
+1. ✓ dy skedarët e Fazës 7 u hoqën nga `deploy/postgres/` (mbetën 17
+   skriptet e skemës).
+2. ✓ imazhi që punonte u vulos `coldmail-web:vor-update-20261109`
+   (`84aac44764b3`) — **ky** është kthimi, jo `para-postgres-20261106`, që
+   lexon skedarët. `rsync` i ri: `--dry-run` tregoi saktësisht 4 ndryshime
+   (tabela e kodeve e re, `DEPLOY.md`, `zonen-komplett.sh`, fshirja e
+   `werkzeuge/orte.py` të mbetur), pastaj i vërteti, pastaj prova e
+   përsëritur: 0 ndryshime. `up -d --build` pa gabim.
+3. ✓ prova: `/health` e `/login` nga interneti 200; log-u pa gabim; 2
+   përdorues; tabela e kodeve **10.815** (njësoj si te Mac-u — komenti te
+   `plz_geo.py` thotë ende 10.813, është i vjetër); kodi që punon **147
+   nga 147 skedarë njësoj me Mac-un**.
+4. ✗ **nuk bëhet** — Dafina: *"jo mos fshi asgje te serveri"*. Kopjet te
+   `app/` mbeten: 849 skedarë (56,9 MB) + 2 dosje bosh. Asnjë s'ekziston
+   VETËM te serveri: 825 janë identikë me Mac-un; 24 të tjerët janë
+   versione më të vjetra nga git (`project-context.md`, dy teste), cache e
+   Python-it (20) dhe një kopje e vjetër e `.claude/settings.local.json`.
+   Me kopjimin e ri s'shtohet më asgjë aty.
 
 ## Hapat e ardhshëm
 

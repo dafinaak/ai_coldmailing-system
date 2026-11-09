@@ -50,7 +50,7 @@ sys.path.insert(0, str(PROJEKT))
 
 from pipeline.env import lade_dotenv  # noqa: E402
 from pipeline.orte import (  # noqa: E402
-    daten_dir, env_datei, woher)
+    daten_dir, env_laden, woher)
 # Wo die Daten und die .env liegen, entscheidet pipeline/orte (seit dem
 # 05.11.2026): hier der Projektordner, auf dem Server
 # /opt/coldmailing/daten bzw. /opt/coldmailing/.env. Vorher griff dieses
@@ -77,7 +77,7 @@ def main() -> int:
     if not quelle.exists():
         print(f"NDALIM: {quelle} nuk ekziston")
         return 2
-    lade_dotenv(str(env_datei()))
+    env_laden()
     print(woher())
     import os
     url = os.environ.get("POSTGRES_SYNC_URL") or os.environ.get("POSTGRES_URL")

@@ -76,6 +76,38 @@ def env_datei() -> Path:
           "mit ENV_DATEI laesst sie sich auch direkt angeben.")
 
 
+def env_laden(reicht=("POSTGRES_SYNC_URL", "POSTGRES_URL")) -> Path | None:
+    """Die .env laden - oder feststellen, dass es sie nicht braucht.
+
+    Gefunden am 06.11.2026, mitten im Server-Umzug: die Werkzeuge riefen
+    `lade_dotenv(str(env_datei()))`, und env_datei() wirft ohne Datei.
+    Im Container ist genau das der NORMALE Fall - die Schluessel kommen
+    als echte Umgebungsvariablen (`--env-file`, `env_file:` in compose),
+    und eine Datei soll es dort nicht geben (Dockerfile: "Kein .env im
+    Image").
+
+    Der Behelf an dem Tag war, die .env in den Container zu mounten. Das
+    laeuft, gehoert aber nicht in eine Anleitung - also hier die Regel:
+
+      * Datei da          -> laden, Pfad zurueckgeben
+      * keine Datei, aber einer der `reicht`-Namen steht schon in der
+        Umgebung -> None, kein Fehler
+      * nichts von beidem -> FEHLER. Dann gibt es keine Zugangsdaten, und
+        ein leeres Weiter waere der Lauf, der ohne Schluessel anfaengt
+        und erst viel spaeter scheitert, weit weg von der Ursache.
+    """
+    from pipeline.env import lade_dotenv
+
+    try:
+        pfad = env_datei()
+    except FileNotFoundError:
+        if any(os.environ.get(name) for name in reicht):
+            return None
+        raise
+    lade_dotenv(str(pfad))
+    return pfad
+
+
 def woher() -> str:
     """Eine Zeile fuer die Ausgabe eines Werkzeugs: welche Orte gelten."""
     daten = daten_dir()

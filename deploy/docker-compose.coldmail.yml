@@ -19,9 +19,43 @@ services:
       - /opt/coldmailing/daten:/daten
     networks:
       - content-intelligence_ci-network
+      - coldmail-dwh_default
 
-# Gleiches Docker-Netz wie der ViralLab-Stack, damit ci-nginx per
-# Container-Name "coldmail-web" weiterleiten kann.
+# ZWEI Netze, und beide sind noetig:
+#
+#   content-intelligence_ci-network  damit ci-nginx per Container-Name
+#                                    "coldmail-web" weiterleiten kann
+#                                    (gleiches Netz wie der ViralLab-Stack)
+#   coldmail-dwh_default             damit die Oberflaeche Postgres
+#                                    ERREICHT
+#
+# Das zweite ist am 06.11.2026 dazugekommen, vor dem ersten Neustart mit
+# der Postgres-Fassung - und es war ein Fehler, der den Betrieb gekostet
+# haette:
+#
+#   Postgres veroeffentlicht seinen Port NUR auf 127.0.0.1 DES HOSTS
+#   (siehe docker-compose.postgres.yml, das ist Absicht). In einem
+#   Container ist 127.0.0.1 aber der Container selbst. Die URLs in der
+#   .env zeigten auf 127.0.0.1:5433 - von hier aus also ins Leere.
+#
+#   Die Oberflaeche liest seit dem 05./06.11.2026 die Benutzerliste aus
+#   Postgres. Ohne dieses Netz haette sich nach dem Neustart NIEMAND mehr
+#   anmelden koennen - und die Fehlerseite haette "Datenbank antwortet
+#   nicht" gezeigt, was richtig gewesen waere und niemandem geholfen
+#   haette.
+#
+# Darum zeigen die POSTGRES_*_URL auf dem Server auf den CONTAINERNAMEN
+# und nicht auf 127.0.0.1:
+#
+#   postgresql://coldmail_sync:...@coldmail-postgres:5432/coldmail
+#
+# Der Port bleibt dabei nach aussen zu: erreichbar ist er nur innerhalb
+# dieses Docker-Netzes.
 networks:
   content-intelligence_ci-network:
+    external: true
+  # Angelegt von docker-compose.postgres.yml (Projektname "coldmail-dwh").
+  # Laeuft der Postgres-Stack unter anderem Projektnamen, heisst das Netz
+  # anders und compose sagt es beim Start - geraten wird hier nichts.
+  coldmail-dwh_default:
     external: true

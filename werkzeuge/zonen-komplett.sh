@@ -98,5 +98,31 @@ fi
 echo "########## ZONA $ZONA - 4/5 Excel ##########"
 $PY werkzeuge/zona32-export.py --zone="$ZONA"
 
-echo "########## ZONA $ZONA - 5/5 raporti i burimeve ##########"
+echo "########## ZONA $ZONA - 5/6 raporti i burimeve ##########"
 $PY werkzeuge/zone-source-report.py --zone="$ZONA"
+
+# ---------------------------------------------------------------------
+# 6/6: te dhenat e reja shkojne te serveri - vete.
+#
+# Dafina, 06.11.2026: "cdo e dhene qe ruhen lokalisht ne postgres te
+# ruhet automatikisht edhe te serveri vet pa pas nevoj me shtu na me
+# tunel gjithmone". Hapi 4 tashme i shkruan firmat te Postgres-i lokal;
+# ky hap i con tutje.
+#
+# Nuk e rrezon zonen nese deshton: mbledhja u krye dhe te dhenat jane
+# te sigurta ketu. Nje server i fikur ose rrjet i keq nuk duhet ta beje
+# te dukshme si te deshtuar nje pune qe u krye - po duhet thene qarte,
+# qe te mos mbetet i heshtur dhe serveri te rrije prapa pa e ditur
+# njeri. Pastaj vrapohet me dore: werkzeuge/ne-server.py
+if [ "${PA_SERVER:-}" = "1" ]; then
+  echo "########## ZONA $ZONA - 6/6 serveri: u kapercye (PA_SERVER=1) ##########"
+else
+  echo "########## ZONA $ZONA - 6/6 te dhenat te serveri ##########"
+  if ! $PY werkzeuge/ne-server.py; then
+    echo ""
+    echo "KUJDES: zona u krye dhe te dhenat jane te sigurta KETU, po te"
+    echo "        serveri NUK shkuan. Vrapo me vone:"
+    echo "            .venv/bin/python werkzeuge/ne-server.py"
+    echo ""
+  fi
+fi

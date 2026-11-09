@@ -8,7 +8,7 @@ Server: prod-srv01-automations (Hetzner, 178.104.175.42), Zugang per SSH
 
 ```
 /opt/coldmailing/
-├── app/              Code (rsync aus dem Projektordner, ohne .env/.venv/laeufe)
+├── app/              Code (rsync NUR der Code-Ordner, siehe Ablauf Schritt 1)
 │   ├── Dockerfile
 │   ├── deploy/…
 │   ├── pipeline/  web/  prompts/
@@ -44,24 +44,45 @@ direkt im Datenverzeichnis.
 
 ## Ablauf (einmalig)
 
-1. Code synchronisieren - MIT diesen Ausschluessen:
+1. Code synchronisieren - NUR die Ordner, die der Server braucht
+   (Stand 09.11.2026):
 
    ```
-   rsync -a --delete \
-     --exclude .venv --exclude .env --exclude .git --exclude .superpowers \
-     --exclude laeufe --exclude daten --exclude entwuerfe \
-     --exclude kontakte.db --exclude __pycache__ --exclude '*.pyc' \
-     "AI Coldmailing system/" admin@178.104.175.42:/opt/coldmailing/app/
+   cd "AI Coldmailing system"
+   rsync -a --delete --relative \
+     --exclude __pycache__ --exclude '*.pyc' \
+     --exclude pipeline/server_sync.py --exclude werkzeuge/ne-server.py \
+     pipeline web prompts deploy werkzeuge requirements.txt Dockerfile \
+     admin@178.104.175.42:/opt/coldmailing/app/
    ```
 
-   **`--exclude daten` ist am 05.11.2026 dazugekommen, und das war ein
-   Fehler mit Folgen:** ohne ihn schiebt rsync die lokalen Datenbanken
-   (master.db 112 MB, stamm.db, die drei stamm-Kopien) nach
-   `app/daten/` - also 130 MB in den CODE-Ordner, an eine Stelle, von
-   der sie niemand liest. Die Daten gehoeren nach `/opt/coldmailing/daten`,
-   und der Code liest sie von dort ueber DATEN_DIR.
+   Erst mit `--dry-run --itemize-changes` laufen lassen und lesen, was
+   sich aendert. `--delete` wirkt nur INNERHALB der genannten Ordner;
+   was sonst unter `app/` liegt, bleibt unberuehrt.
 
-   `--exclude laeufe` war schon richtig (463 MB Laufdaten).
+   **Warum eine Liste dessen, was hinuebergeht, und nicht mehr "alles
+   ausser ..." (09.11.2026).** Die alte Zeile schickte den ganzen
+   Projektordner minus einer Ausschlussliste. Lokal mit `--dry-run`
+   nachgezaehlt: **1.013 Dateien statt 204**. Darunter
+   `app.wholix.ai.har` (21 MB Browser-Mitschnitt, kann Anmeldedaten
+   enthalten), 483 Excel/CSV-Dateien mit Firmen- und Kontaktlisten,
+   `users.yaml` mit dem Passwort-Hash, `kunden/` (so landeten am
+   05.11.2026 die 19 Mac-Kunden in `app/kunden/`) und die zwei
+   Phase-7-Dateien, die laut Abschnitt "Die Daten von hier gehen von
+   selbst hinueber" NICHT auf den Server gehoeren. Jede neue Datei im
+   Projektordner waere ohne Nachdenken mitgegangen. Mit der Liste geht
+   nur Code, und was neu dazukommt, muss jemand bewusst eintragen.
+
+   **Und ein stiller Fehler der alten Zeile:** `--exclude daten` (ohne
+   Schraegstrich) trifft JEDEN Ordner namens `daten` - auch
+   `pipeline/daten/`. Damit fehlte `pipeline/daten/plz_koordinaten.csv`,
+   die Postleitzahlen-Tabelle fuer die Umkreissuche
+   (`pipeline/plz_geo.py`). Ohne sie bricht die Umkreissuche laut ab
+   ("Die Postleitzahlen-Tabelle fehlt"). Die neue Zeile nimmt sie mit.
+
+   Die Datenbanken bleiben draussen, weil `daten/` gar nicht in der
+   Liste steht (der Grund vom 05.11.2026 gilt weiter: sie gehoeren nach
+   `/opt/coldmailing/daten`, nicht in den Code-Ordner).
 
 2. **Die Referenzdaten getrennt kopieren** (NICHT im Code-Ordner!).
    `daten/` enthaelt neben den Datenbanken Dateien, die der Zinxhir
@@ -100,6 +121,58 @@ direkt im Datenverzeichnis.
 Schritt 1 + `up -d --build` genuegen. Daten unter /opt/coldmailing/daten
 bleiben unangetastet. Empfehlung ans Team: daten/ in die Server-Backups
 aufnehmen.
+
+Die Reihenfolge, mit einem Rueckweg (09.11.2026):
+
+```
+# 0. Das laufende Image markieren - DAS ist der Rueckweg
+sudo docker tag deploy-coldmail-web:latest coldmail-web:vor-update-<JJJJMMTT>
+
+# 1. Code: erst --dry-run --itemize-changes lesen, dann ohne (Schritt 1 oben)
+
+# 2. Bauen + neu starten
+cd /opt/coldmailing/app && sudo docker compose -f deploy/docker-compose.coldmail.yml up -d --build
+
+# 3. Pruefen
+curl -s https://mailingsystem.polepositionautomation.de/health
+sudo docker exec coldmail-web python -c \
+  "from pipeline.plz_geo import plz_tabelle; print(len(plz_tabelle()))"
+# -> so viele wie Zeilen in pipeline/daten/plz_koordinaten.csv
+#    (09.11.2026: 10815 - der Docstring in plz_geo.py sagt noch 10813)
+```
+
+`coldmail-web:para-postgres-20261106` ist KEIN Rueckweg fuer ein normales
+Update: das ist die Fassung VOR Postgres, sie liest die Dateien und
+saehe nichts von dem, was das Team seit dem 06.11. in Postgres angelegt
+hat. Zurueck geht es auf das Tag aus Schritt 0.
+
+**Stand des Servers am 09.11.2026 (nur gelesen, nichts geaendert):**
+Schema 17; 44.825 Firmen, 178 Guthaben-Zeilen (die Verdopplung ist weg),
+2 Benutzer, 2 Kunden, CRM leer. Der laufende Code (Image vom
+06.11.2026, 13:18 UTC) ist bis auf zwei Dateien gleich mit dem Mac:
+`pipeline/orte.py` ist aelter, und **`pipeline/daten/plz_koordinaten.csv`
+fehlt** - die Umkreissuche im Kampagnen-Assistenten (Schritt 3, sobald
+ein Ort eingetragen ist) bricht dort mit "Die Postleitzahlen-Tabelle
+fehlt" ab. Ursache: das `--exclude daten` der alten rsync-Zeile (siehe
+Schritt 1).
+
+**Am selben Tag aktualisiert (Dafinas Wort: "beje te gjitha keto hapa"):**
+die zwei Phase-7-Dateien aus `deploy/postgres/` entfernt; Rueckweg
+getaggt (`coldmail-web:vor-update-20261109`, Image `84aac44764b3`);
+rsync mit der neuen Zeile (genau 4 Aenderungen: plz-Tabelle neu,
+DEPLOY.md, zonen-komplett.sh, verirrte `werkzeuge/orte.py` geloescht);
+`up -d --build`. Danach: `/health` und `/login` von aussen 200, Log ohne
+Fehler, 2 Benutzer, Postleitzahlen-Tabelle 10.815 (wie auf dem Mac),
+laufender Code **147 von 147 Dateien gleich mit dem Mac**.
+
+Bleibt so: unter `app/` liegt der ganze alte Projektordner - 849
+Dateien, 56,9 MB (Kontaktlisten, `users.yaml`, `app.wholix.ai.har`).
+Nichts davon gibt es NUR auf dem Server: 825 sind identisch mit dem Mac,
+die uebrigen 24 sind aeltere Fassungen aus git (3), Python-Cache (20)
+und eine alte Kopie von `.claude/settings.local.json`.
+**Entscheidung Dafina, 09.11.2026: NICHT loeschen** ("jo mos fshi asgje
+te serveri"). Die Dateien bleiben liegen; mit der neuen rsync-Zeile
+kommt nichts mehr dazu.
 
 ## DataWarehouse-Postgres (Phase 3, 08.09.2026) - EIGENER Stack
 
@@ -385,6 +458,71 @@ Liste zu nehmen ist eine normale Entscheidung, die die Oberflaeche
 anbietet. Einen Widerspruch zurueckzunehmen ist es nicht - der liegt
 darum in der anderen Tabelle, mit anderen Rechten.
 
+### DER FUND vom 06.11.2026: zwei Docker-Netze, nicht eines
+
+Vor dem ersten Neustart mit der Postgres-Fassung geprueft - und es war
+knapp:
+
+    coldmail-web       content-intelligence_ci-network
+    coldmail-postgres  coldmail-dwh_default
+    Postgres-Port      nur auf 127.0.0.1 DES HOSTS
+
+In einem Container ist `127.0.0.1` der Container selbst. Die URLs in der
+.env zeigten auf `127.0.0.1:5433` - von der Oberflaeche aus also ins
+Leere. Und die Oberflaeche liest ihre BENUTZERLISTE jetzt aus Postgres.
+
+**Ohne diesen Fund haette sich nach dem Neustart niemand mehr anmelden
+koennen** - und die Fehlerseite haette "Datenbank antwortet nicht"
+gezeigt: richtig, und keine Hilfe.
+
+Zwei Aenderungen:
+
+1. `deploy/docker-compose.coldmail.yml` haengt die Oberflaeche in BEIDE
+   Netze (dort steht die Begruendung im Kommentar).
+2. Die `POSTGRES_*_URL` auf dem Server zeigen auf den CONTAINERNAMEN:
+
+       postgresql://coldmail_sync:...@coldmail-postgres:5432/coldmail
+
+   Der Port bleibt nach aussen zu; erreichbar ist er nur im Docker-Netz.
+
+### Werkzeuge auf dem Server laufen lassen
+
+`werkzeuge/` ist mit Absicht NICHT im Image (Dockerfile kopiert nur
+`pipeline/`, `web/`, `prompts/`) - es ist Wartungswerkzeug, kein
+Laufzeitcode. Fuer einen einmaligen Lauf wird es gemountet:
+
+```
+sudo docker run --rm \
+  --env-file /opt/coldmailing/.env \
+  -e DATEN_DIR=/daten \
+  --network coldmail-dwh_default \
+  -v /opt/coldmailing/daten:/daten \
+  -v /opt/coldmailing/app/werkzeuge:/app/werkzeuge:ro \
+  deploy-coldmail-web python werkzeuge/betrieb-ne-postgres.py --nur-schauen
+```
+
+Eine `.env` wird dabei NICHT gebraucht und soll auch nicht hinein
+(Dockerfile: "Kein .env im Image"). Am 06.11.2026 war das zuerst
+anders: die Werkzeuge riefen `lade_dotenv(str(env_datei()))`, und das
+wirft ohne Datei - also musste die .env in den Container gemountet
+werden. `pipeline/orte.env_laden()` macht daraus die richtige Regel:
+Datei nehmen, wenn es eine gibt; sonst zufrieden sein, wenn die
+Variablen schon in der Umgebung stehen; und nur wenn beides fehlt, laut
+abbrechen. Drei Tests halten das fest.
+
+### Zurueck, wenn der Neustart schiefgeht
+
+Das Image, das vor dem Umzug lief, ist getaggt:
+
+```
+coldmail-web:para-postgres-20261106
+```
+
+Zuruecksetzen heisst: in `deploy/docker-compose.coldmail.yml` `build:`
+durch `image: coldmail-web:para-postgres-20261106` ersetzen und `up -d`.
+Die Daten in Postgres bleiben dabei stehen; die alte Fassung liest sie
+nur nicht - sie nimmt wieder die Dateien, und die sind unberuehrt.
+
 ### Der Umzug auf dem Server - die ganze Reihenfolge (05.11.2026)
 
 **Zuerst die gute Nachricht, nachgemessen:** auf einem LEEREN Volume
@@ -591,3 +729,75 @@ harmlos.
 Quellen, die sich NICHT wiederherstellen lassen - sie gehoeren ins
 Backup. Der Postgres selbst ist ein Spiegel und liesse sich neu
 befuellen, das Backup davon ist Komfort, keine Pflicht.
+
+### Die Daten von hier gehen von selbst hinueber (Phase 7, 06.11.2026)
+
+Dafina: *"duhet ta besh qe cdo e dhene qe ruhen lokalisht ne postgres te
+ruhet automatikisht edhe te serveri vet pa pas nevoj me shtu na me tunel
+gjithmone"* - und die Regel, die alles andere bestimmt: *"te dhenat ne
+server nuk duhet prekur, vetem kto lokalisht shtohen atje"*.
+
+```
+.venv/bin/python werkzeuge/ne-server.py --nur-shiko   # zaehlt nur
+.venv/bin/python werkzeuge/ne-server.py               # schickt
+```
+
+**Das Werkzeug laeuft auf dem Mac, NICHT auf dem Server.** Es baut seine
+eigene ssh-Verbindung auf, schiebt die Zeilen hindurch und schliesst sie
+wieder - niemand muss vorher einen Tunnel aufmachen, und nichts bleibt
+offen. Es steht auch als Schritt 6/6 in `werkzeuge/zonen-komplett.sh`;
+`PA_SERVER=1` laesst ihn aus.
+
+Also gehoeren `werkzeuge/ne-server.py` und `pipeline/server_sync.py`
+**nicht** in das rsync auf den Server. Am 06.11.2026 sind sie durch eine
+falsche rsync-Zeile in `deploy/postgres/` gelandet - dem initdb-Ordner
+des Postgres-Containers. Dort sind sie harmlos (initdb fuehrt nur `.sh`,
+`.sql`, `.sql.gz` aus), aber sie haben nichts in einem Ordner zu suchen,
+in dem sonst nur Schema-Skripte liegen:
+
+```
+ssh admin@178.104.175.42 'rm -f /opt/coldmailing/app/deploy/postgres/ne-server.py \
+                                /opt/coldmailing/app/deploy/postgres/server_sync.py'
+```
+
+#### Was der erste echte Lauf gekostet hat
+
+`betrieb.dropcontact_guthaben` wurde auf dem Server **verdoppelt**: 178
+Zeilen hier, 356 drueben. Ihr Primaerschluessel ist `id` - eine
+Zeilennummer, die der Sync mit Absicht weglaesst. Damit konnte
+`ON CONFLICT DO NOTHING` nie greifen, und jede Zeile galt als neu.
+
+Aufgefallen ist es nur, weil 356 genau 2 x 178 ist. Beim naechsten Lauf
+waeren es 534 gewesen, dann 712 - und eine Zahl, die nur steigt, sieht
+nicht nach Fehler aus. Die Gegenrechnung im Werkzeug hat "mehr auf dem
+Server" damals noch in Ordnung gefunden; sie meldet jetzt genaue
+Vielfache als Verdopplung.
+
+Behoben mit `deploy/postgres/17-guthaben-schluessel.sql` (Dubletten weg,
+`UNIQUE (request_id)`) und `("request_id",)` in der Regel.
+
+#### Vor jedem Lauf: hat jede Tabelle einen Schluessel, der greift?
+
+Ein Test prueft das lokal
+(`tests/postgres/test_server_sync.py::test_jede_tabelle_hat_einen_schluessel_der_wirklich_greift`).
+Der Server wurde aber **per Hand** migriert, nicht per initdb - dort
+kann ein Index fehlen, den es hier gibt. Also beide Seiten vergleichen:
+
+```sql
+SELECT n.nspname||'.'||t.relname, i.relname,
+       array_to_string(array_agg(DISTINCT a.attname), ',')
+  FROM pg_index x
+  JOIN pg_class i ON i.oid = x.indexrelid
+  JOIN pg_class t ON t.oid = x.indrelid
+  JOIN pg_namespace n ON n.oid = t.relnamespace
+  JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(x.indkey)
+ WHERE x.indisunique AND n.nspname IN ('kern','stamm','betrieb','historie')
+ GROUP BY 1,2 ORDER BY 1,2;
+```
+
+Entscheidend ist nicht, dass ein UNIQUE existiert, sondern dass seine
+Spalten **uebertragen werden**: ein UNIQUE auf `id` ist wertlos, weil
+`id` wegfaellt. Am 06.11.2026 nachgezaehlt: 18 Indizes, beide Seiten
+Zeile fuer Zeile gleich. 11 Tabellen haben einen Schluessel, der greift;
+`kern.entscheider` und `kern.firma_quelle` haben nur `id` - darum gehen
+sie ausschliesslich mit einer in diesem Lauf NEU angelegten Firma mit.

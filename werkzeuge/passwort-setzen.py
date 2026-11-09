@@ -28,8 +28,7 @@ PROJEKT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJEKT))
 
 from pipeline import benutzer_speicher as speicher  # noqa: E402
-from pipeline.env import lade_dotenv  # noqa: E402
-from pipeline.orte import daten_dir, env_datei  # noqa: E402
+from pipeline.orte import daten_dir, env_laden  # noqa: E402
 from web.auth import _pwd_context  # noqa: E402
 
 
@@ -39,7 +38,7 @@ def main() -> int:
         return 2
     name = sys.argv[1]
 
-    lade_dotenv(str(env_datei()))
+    env_laden()
     daten = daten_dir()
     try:
         nutzer = speicher.laden(daten)

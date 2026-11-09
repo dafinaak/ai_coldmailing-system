@@ -120,3 +120,58 @@ def test_woher_sagt_welche_dateien_benutzt_werden(monkeypatch, tmp_path):
     text = orte.woher()
     assert str(tmp_path) in text
     assert ".env" in text
+
+
+# --------------------------------------------------------------------------
+# env_laden(): im Container gibt es keine .env
+#
+# Gefunden am 06.11.2026, mitten im Server-Umzug. Die Werkzeuge riefen
+# `lade_dotenv(str(env_datei()))`, und env_datei() wirft, wenn keine
+# Datei da ist. Im Container ist aber genau das der NORMALE Fall: die
+# Schluessel kommen als echte Umgebungsvariablen (--env-file / env_file
+# in compose), eine Datei gibt es nicht und soll es nicht geben (siehe
+# Dockerfile: "Kein .env im Image").
+#
+# Behelf damals: die .env in den Container mounten. Das funktioniert und
+# gehoert nicht in eine Anleitung - also hier die richtige Regel.
+
+def test_env_laden_nimmt_die_datei_wenn_es_eine_gibt(monkeypatch, tmp_path):
+    from pipeline import orte
+
+    (tmp_path / ".env").write_text("AUS_DATEI=1\n", encoding="utf-8")
+    monkeypatch.delenv("DATEN_DIR", raising=False)
+    monkeypatch.delenv("ENV_DATEI", raising=False)
+    monkeypatch.setattr(orte, "PROJEKT", tmp_path)
+    assert orte.env_laden() == tmp_path / ".env"
+    import os
+    assert os.environ.get("AUS_DATEI") == "1"
+
+
+def test_env_laden_ist_zufrieden_wenn_die_variablen_schon_da_sind(
+        monkeypatch, tmp_path):
+    """Der Container-Fall: keine Datei, aber die Schluessel stehen schon
+    in der Umgebung. Das ist kein Fehler - und ein Fehler hier hiesse,
+    dass kein Werkzeug im Container laufen kann."""
+    from pipeline import orte
+
+    monkeypatch.delenv("DATEN_DIR", raising=False)
+    monkeypatch.delenv("ENV_DATEI", raising=False)
+    monkeypatch.setattr(orte, "PROJEKT", tmp_path)        # ohne .env
+    monkeypatch.setenv("POSTGRES_SYNC_URL", "postgresql://x@y:5432/z")
+    assert orte.env_laden() is None
+
+
+def test_env_laden_meldet_wenn_weder_datei_noch_variablen_da_sind(
+        monkeypatch, tmp_path):
+    """Beides fehlt heisst: keine Zugangsdaten. Ein leeres Weiter waere
+    der Lauf, der ohne Schluessel anfaengt und erst spaeter scheitert -
+    dann weiter weg von der Ursache."""
+    from pipeline import orte
+
+    monkeypatch.delenv("DATEN_DIR", raising=False)
+    monkeypatch.delenv("ENV_DATEI", raising=False)
+    monkeypatch.delenv("POSTGRES_SYNC_URL", raising=False)
+    monkeypatch.delenv("POSTGRES_URL", raising=False)
+    monkeypatch.setattr(orte, "PROJEKT", tmp_path)
+    with pytest.raises(FileNotFoundError):
+        orte.env_laden()

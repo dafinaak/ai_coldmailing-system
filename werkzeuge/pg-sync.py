@@ -48,7 +48,7 @@ sys.path.insert(0, str(PROJEKT))
 from pipeline import pg_sync  # noqa: E402
 from pipeline.env import lade_dotenv  # noqa: E402
 from pipeline.orte import (  # noqa: E402
-    daten_dir, env_datei, woher)
+    daten_dir, env_laden, woher)
 # Wo die Daten und die .env liegen, entscheidet pipeline/orte (seit dem
 # 05.11.2026): hier der Projektordner, auf dem Server
 # /opt/coldmailing/daten bzw. /opt/coldmailing/.env. Vorher griff dieses
@@ -61,7 +61,7 @@ NUR_SCHAUEN = "--nur-schauen" in sys.argv[1:]
 
 
 def main() -> int:
-    lade_dotenv(str(env_datei()))
+    env_laden()
     print(woher())
     url = os.environ.get("POSTGRES_SYNC_URL") or os.environ.get("POSTGRES_URL")
     if not url:

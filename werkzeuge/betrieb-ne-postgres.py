@@ -33,7 +33,7 @@ sys.path.insert(0, str(PROJEKT))
 
 from pipeline import betrieb_pg  # noqa: E402
 from pipeline.env import lade_dotenv  # noqa: E402
-from pipeline.orte import daten_dir, env_datei, woher  # noqa: E402
+from pipeline.orte import daten_dir, env_laden, woher  # noqa: E402
 
 DATEN = daten_dir()
 ARGUMENTE = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -449,7 +449,7 @@ PJESET = {
 
 
 def main() -> int:
-    lade_dotenv(str(env_datei()))
+    env_laden()
     print(woher())
 
     zgjedhur = ARGUMENTE or list(PJESET)

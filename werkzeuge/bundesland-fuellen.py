@@ -23,11 +23,10 @@ PROJEKT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJEKT))
 
 from pipeline import bundesland  # noqa: E402
-from pipeline.env import lade_dotenv  # noqa: E402
 from pipeline.master_db import DB_NAME  # noqa: E402
-from pipeline.orte import env_datei  # noqa: E402
+from pipeline.orte import env_laden  # noqa: E402
 
-lade_dotenv(str(env_datei()))
+env_laden()
 
 
 def log(*teile):

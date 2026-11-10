@@ -52,9 +52,16 @@ direkt im Datenverzeichnis.
    rsync -a --delete --relative \
      --exclude __pycache__ --exclude '*.pyc' \
      --exclude pipeline/server_sync.py --exclude werkzeuge/ne-server.py \
+     --exclude werkzeuge/backup-vom-server.sh \
      pipeline web prompts deploy werkzeuge requirements.txt Dockerfile \
      admin@178.104.175.42:/opt/coldmailing/app/
    ```
+
+   Die drei `--exclude` sind Werkzeuge, die auf dem MAC laufen und nicht
+   dort: der Server-Sync (`server_sync.py`, `ne-server.py`) und der, der
+   die Backups von dort holt (`backup-vom-server.sh`). Am 06.11.2026
+   sind zwei davon durch eine falsche rsync-Zeile im initdb-Ordner des
+   Postgres gelandet - daher stehen sie hier namentlich.
 
    Erst mit `--dry-run --itemize-changes` laufen lassen und lesen, was
    sich aendert. `--delete` wirkt nur INNERHALB der genannten Ordner;
@@ -298,7 +305,7 @@ leerem Volume. Auf einem Server mit Daten ist eine Aenderung deshalb ein
 `public.schema_version` (Version hochzaehlen, Notiz dazu), sonst weiss
 niemand mehr, welchen Stand eine Datenbank hat.
 
-Stand heute: **Version 16**
+Stand heute: **Version 18**
 
 | Version | Was |
 |---|---|
@@ -318,8 +325,10 @@ Stand heute: **Version 16**
 | 14 | `betrieb.plz_bundesland` - frueher daten/plz-bundesland.json (14-plz-bundesland.sql) |
 | 15 | `betrieb.lauf_zustand` (Freigabe und Versand, frueher Dateien im Laufordner) + `betrieb.antwort_verbraucht` (15-lauf-zustand.sql) |
 | 16 | `betrieb.kunde` - die Kunden, frueher kunden/*.yaml; Schluessel bleibt der Dateiname (16-kunde.sql) |
+| 17 | `UNIQUE` auf `dropcontact_guthaben.request_id` - ohne ihn verdoppelte der Server-Sync die Tabelle (17-guthaben-schluessel.sql) |
+| 18 | Ansicht: `created_at` kommt aus `stamm`, `updated_at` ist weg - 58 Spalten (18-datawarehouse-datum.sql) |
 
-**Eine Datenbank, die schon Daten haelt, auf Version 16 bringen** - in
+**Eine Datenbank, die schon Daten haelt, auf Version 18 bringen** - in
 DIESER Reihenfolge. Die Ansicht in 03 zeigt Spalten, die 04 und 06
 anlegen, also laeuft sie zuletzt:
 
@@ -337,13 +346,25 @@ sudo docker exec -i coldmail-postgres psql -U coldmail -d coldmail \
 sudo docker exec -i coldmail-postgres psql -U coldmail -d coldmail \
      < deploy/postgres/09-sperrliste.sql         # Version 9
 for f in 10-guthaben 11-benutzer 12-entwurf 13-automation-urteil \
-         14-plz-bundesland 15-lauf-zustand 16-kunde; do  # 10-16
+         14-plz-bundesland 15-lauf-zustand 16-kunde \
+         17-guthaben-schluessel; do                      # 10-17
   sudo docker exec -i coldmail-postgres psql -v ON_ERROR_STOP=1 \
        -U coldmail -d coldmail < deploy/postgres/$f.sql
 done
 sudo docker exec -i coldmail-postgres psql -U coldmail -d coldmail \
-     < deploy/postgres/03-datawarehouse.sql      # Version 4, zuletzt
+     < deploy/postgres/03-datawarehouse.sql      # Version 4
+# 18 ganz zuletzt: sie wirft die Ansicht weg und baut sie neu, mit
+# created_at aus stamm. Vor 07-stamm.sql waere das nicht moeglich.
+sudo docker exec -i coldmail-postgres psql -v ON_ERROR_STOP=1 \
+     -U coldmail -d coldmail \
+     < deploy/postgres/18-datawarehouse-datum.sql # Version 18, zuletzt
 ```
+
+**`18` ist nicht idempotent im Sinne von `CREATE OR REPLACE`** - sie
+macht `DROP VIEW IF EXISTS` und baut neu. Ein zweiter Durchlauf schadet
+nicht, aber zwischen DROP und CREATE gibt es die Ansicht kurz nicht.
+Darum laeuft sie in einer Transaktion: wer in dem Moment liest, wartet,
+statt eine fehlende Ansicht zu sehen.
 
 Alle Skripte sind idempotent (`ADD COLUMN IF NOT EXISTS`, `DROP
 CONSTRAINT IF EXISTS` + `ADD`, `CREATE OR REPLACE VIEW`, `ON CONFLICT DO
@@ -723,12 +744,103 @@ Spiegel stehen.
 Server heisst das: alle gespiegelten Daten weg. `down` ohne `-v` ist
 harmlos.
 
-### Backup
+### Backup (10.11.2026)
 
-`stamm.db` und `historie.db` unter `/opt/coldmailing/daten` sind die
-Quellen, die sich NICHT wiederherstellen lassen - sie gehoeren ins
-Backup. Der Postgres selbst ist ein Spiegel und liesse sich neu
-befuellen, das Backup davon ist Komfort, keine Pflicht.
+**Der Satz von vorher stimmt nicht mehr.** Bis Phase 6 war der Postgres
+ein Spiegel, und sein Backup war Komfort: die Quellen lagen in
+`stamm.db` und `historie.db`. Seit dem 05.11.2026 schreibt der Zinxhir
+direkt in die Datenbank, und seit dem 06.11. arbeitet das Team darin -
+**Benutzer, Kunden, Entwuerfe, Freigaben, Versand-Stand, CRM gibt es nur
+noch dort.** Der gespiegelte Teil (Firmen, Identitaet, Urteile) liesse
+sich vom Mac neu schieben; dieser nicht.
+
+**Entscheidung Dafina, 10.11.2026:** Kopie auf dem Server UND eine
+zweite, die der Mac sich holt. Eine Kopie auf derselben Platte schuetzt
+gegen eine falsche Loeschung, nicht gegen den Verlust des Servers.
+
+```
+# auf dem Server, jede Nacht per cron
+/opt/coldmailing/app/werkzeuge/backup-datenbank.sh
+
+# hier, taeglich - holt, was drueben neu ist
+./werkzeuge/backup-vom-server.sh
+```
+
+Beide tun dasselbe in drei Schritten, und der mittlere ist der Grund,
+warum sie ueberhaupt Skripte sind und keine cron-Zeile mit `pg_dump`:
+
+1. **Schreiben unter einem anderen Namen** (`*.unfertig`). Bricht der
+   Dump ab (Platte voll, Container weg), liegt da eine halbe Datei.
+   Haette sie gleich den richtigen Namen, wuerde sie als Backup gezaehlt
+   - und die Rotation koennte eine echte Kopie dafuer wegwerfen.
+2. **Lesen, bevor sie zaehlt.** `pg_restore --list` liest das
+   Inhaltsverzeichnis; weniger als 10 Tabellen heisst weg damit und
+   Rueckgabe 1. Eine Datei, die sich nicht oeffnen laesst, ist kein
+   Backup - und das soll man am Tag des Backups erfahren, nicht am Tag
+   des Ungluecks.
+3. **14 Tage behalten**, nur Dateien mit dem fertigen Namen.
+
+Rueckgabe 0 gibt es nur, wenn Schritt 1 und 2 durchgelaufen sind. Ein
+cron, der still fehlschlaegt, ist schlimmer als keiner: man glaubt, man
+haette ein Backup.
+
+**Am 10.11.2026 gegen die echte Datenbank geprobt** (lokal, mit
+`BACKUP_DOCKER=docker`): 15 MB, 19 Tabellen, Rueckgabe 0. Mit einem
+Container, den es nicht gibt: Rueckgabe 1, keine Datei liegen
+geblieben. Eine auf 2 KB abgeschnittene Kopie: 0 Tabellen, der Test
+greift. Und **wirklich zurueckgespielt**, in eine Wegwerf-Datenbank:
+44.825 Firmen, 20 Kunden, Ansicht 58 Spalten, Schema 18. Ein Backup,
+das nie zurueckgespielt wurde, ist eine Behauptung.
+
+**Am 10.11.2026 auch auf dem Server gelaufen** (von Hand, einmal):
+16 MB, 19 Tabellen, Rueckgabe 0. Der Mac hat sie sich geholt
+(`backup-vom-server.sh`, Rueckgabe 0, gelesen: 19 Tabellen) und **diese
+Kopie - die vom Server - wurde hier zurueckgespielt**: 44.825 Firmen, 2
+Benutzer, 2 Kunden, 178 Guthaben-Zeilen, Ansicht 59 Spalten, Schema 17.
+Damit ist beides belegt: der Weg funktioniert, und die Zahlen auf dem
+Server stimmen (die Verdopplung vom 06.11. ist weg und geblieben).
+
+#### Die cron-Zeile auf dem Server
+
+```
+sudo crontab -e
+30 3 * * * /opt/coldmailing/app/werkzeuge/backup-datenbank.sh >/dev/null 2>&1
+```
+
+`sudo crontab`, nicht der des Benutzers: das Skript ruft `docker exec`.
+Der Fehlerfall steht in `/opt/coldmailing/backups/backup.log`, darum
+darf die Ausgabe hier ins Nichts.
+
+#### Auf dem Mac
+
+`deploy/mac/de.polepositionautomation.coldmail-backup.plist` holt es
+taeglich 09:30. **Nicht installiert** - die Datei liegt ausserhalb des
+Projektordners (`~/Library/LaunchAgents`), das entscheidet Dafina. Die
+zwei Befehle stehen im Kopf der Datei.
+
+09:30 und nicht nachts, weil ein schlafender Mac nichts holt. launchd
+holt einen verpassten Termin nach, sobald der Rechner wach ist.
+
+Die Kopien landen in `~/coldmail-backups`, bewusst nicht im
+Projektordner: 14 Dumps sind ueber 200 MB und haben in git nichts zu
+suchen.
+
+#### Was NICHT im Backup ist
+
+`/opt/coldmailing/.env` - dort stehen alle Schluessel, und ohne sie
+startet nichts. Sie laeuft absichtlich nicht mit dem naechtlichen cron
+zum Mac: Geheimnisse sollen nicht von selbst eine Maschine wechseln.
+Eine Kopie von Hand, an einen Ort, den Dafina bestimmt, ist der richtige
+Weg - und sie ist noch nicht gemacht.
+
+Die alten SQLite-Dateien unter `/opt/coldmailing/daten` bleiben liegen
+(Entscheidung Dafina: nichts loeschen), sind aber keine Quelle mehr.
+`stamm.db` auf dem **Mac** dagegen schon - siehe AGENTS.md, dort ist das
+Backup keine Wahl. Stand 10.11.2026: drei Kopien von Hand in `daten/`,
+die neueste vom 15.10. mit 27.550 uid gegen heute 44.825. Weil `alias`
+leer ist, laesst sich jeder uid aus dem kennung neu berechnen - der
+Verlust waere heute noch heilbar. Ab der ersten Zusammenlegung nicht
+mehr.
 
 ### Die Daten von hier gehen von selbst hinueber (Phase 7, 06.11.2026)
 

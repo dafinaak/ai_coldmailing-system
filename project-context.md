@@ -2089,6 +2089,127 @@ keto hapa". Hapat 1–3 u kryen po atë ditë:**
    Python-it (20) dhe një kopje e vjetër e `.claude/settings.local.json`.
    Me kopjimin e ri s'shtohet më asgjë aty.
 
+## Katër punët e mbetura (10.11.2026)
+
+Dafina: *"can you do these tasks left"* — për listën: backup automatik,
+hyrja e Oliverit te baza, 13 kolonat shtesë, kontrollet e fundit.
+
+### Vendimet e Dafinës, 10.11.2026
+
+| punë | vendimi |
+|---|---|
+| backup | kopje te serveri (14 ditë) **dhe** një që e tërheq Mac-u |
+| hyrja e Oliverit | **faqe në shfletues me fjalëkalim** |
+| dy kolonat e datave | data e vërtetë te `created_at`, `updated_at` bie |
+
+Për hyrjen e Oliverit i tregova çmimin: një ndërfaqe baze e arritshme nga
+internet është sipërfaqe më e madhe, dhe fjalëkalimi bëhet i vetmi mur.
+Ajo e zgjodhi atë rrugë — pra ndërtohet ashtu, me rolin `coldmail_read`
+dhe me një shtresë hyrjeje para.
+
+### E kryer dhe e provuar: kolonat (migrimi 18)
+
+**Fundi:** `created_at` dhe `updated_at` mbanin **të njëjtën vulë kohe
+te të 44.825 firmat** — `05.11.2026 10:38:09`, momenti i rindërtimit të
+fundit. Tabela rindërtohet e tëra, pra çdo rresht merr të njëjtën vulë.
+Kush e lexon pamjen i merr si data të firmës. Një kolonë që përgjigjet
+një pyetjeje tjetër nga ajo që dukët — më keq se pa kolonë, se nuk e
+vë re njeri.
+
+`deploy/postgres/18-datawarehouse-datum.sql`:
+
+- `created_at` → `stamm.firma_uid.angelegt_am`, **me `MIN` dhe
+  `GROUP BY`**, se pas `set_alias()` dy kennung mund të kenë një uid dhe
+  një lidhje e thjeshtë do dyfishonte rreshtin e Oliverit. Sot `alias`
+  është bosh, pra ai gabim do mbetej i padukshëm deri te bashkimi i parë.
+- `updated_at` bie. Datë të vërtetë ndryshimi nuk kemi, dhe një e
+  shpikur është më keq se asnjë.
+- `DROP` + `CREATE`, se `CREATE OR REPLACE VIEW` kolona i shton vetëm
+  prapa, nuk i heq. Dosja 03 mbetet e paprekur si gjendja e Fazës 4/5;
+  18-ta gjenerohet prej saj, nuk shkruhet me dorë.
+
+**Provuar:** 59 → 58 kolona, 46 kolonat e Oliverit fjalë për fjalë të
+njëjta, 44.825 rreshta pa dyfishim, `created_at` me **305 data të
+ndryshme** (23.09–22.10) në vend të një. Katër teste të reja, dhe
+mutacioni: me lidhjen e thjeshtë firma del dy herë
+(`['f-dwtest-a', 'f-dwtest-a']`) dhe testi e kap. Suita: **1.997 kaluan,
+37 u kapërcyen.**
+
+Testi i versionit të skemës e kapi shtimin tim — `AKTUELLE_VERSION` ishte
+e shkruar me dorë pikërisht për atë. U ngrit në 18.
+
+### E kryer dhe e provuar: backup-i (vetëm ana jonë)
+
+`werkzeuge/backup-datenbank.sh` (vrapon te serveri) dhe
+`werkzeuge/backup-vom-server.sh` (vrapon te Mac-u). Tri hapa, dhe i
+dyti është arsyeja pse janë skripte e nuk janë një rresht cron:
+
+1. shkruan nën emër tjetër (`*.unfertig`) — një dosje gjysmake nuk
+   llogaritet kurrë si kopje, dhe rrotullimi nuk hedh një kopje të
+   vërtetë në vend të saj
+2. **e lexon para se ta llogarisë** — nën 10 tabela: hiqe dhe kodi 1
+3. mban 14 ditë
+
+**Provuar më 10.11:** 15 MB, 19 tabela, kodi 0. Me kontejner që nuk
+ekziston: kodi 1, asnjë dosje e lënë. Kopje e prerë në 2 KB: 0 tabela,
+kontrolli e kap. Dhe **e kthyer vërtet** në një bazë hedhurine: 44.825
+firma, 20 klientë, 58 kolona, skema 18. Një backup që nuk është kthyer
+kurrë është pretendim, jo backup.
+
+Planifikuesi i Mac-ut rri te
+`deploy/mac/de.polepositionautomation.coldmail-backup.plist`, **i
+painstaluar** — dosja do te `~/Library/LaunchAgents`, jashtë dosjes së
+projektit, pra atë e vendos Dafina.
+
+### E kryer: kontrollet e të dhënave (ana lokale)
+
+Firmat 44.825, burimet 58.118, vendimmarrësit 3.808, identiteti 44.825 —
+SQLite dhe Postgres **njësoj**. Historia është vërtet bosh (asnjë
+përpjekje kontakti e regjistruar), pra zeroja te Postgres është e saktë.
+
+### Çka pret — dhe pse
+
+**SSH-i nuk hyn.** Makina u ristartua, agjenti e harroi çelësin
+(`id_ed25519` ka fjalëkalim). Pa të nuk preket serveri. Një komandë:
+`ssh-add --apple-use-keychain ~/.ssh/id_ed25519`.
+
+**`ne-server.py` tash do ndalojë vetë** — dhe ashtu duhet: këtu skema
+është 18, te serveri 17. Kontrolli i versioneve ekziston pikërisht për
+këtë. Pra migrimi 18 duhet te serveri PARA sinkronizimit tjetër.
+
+### Çka u krye te serveri më 10.11.2026
+
+Dafina hapi SSH-in (`ssh-add --apple-use-keychain`). Pastaj:
+
+- **dosjet shkuan:** `backup-datenbank.sh`, `18-datawarehouse-datum.sql`,
+  DEPLOY.md, dosja `deploy/mac/`. Rsync-i i plotë me `--delete` u bllokua
+  nga roja e lejeve; kopjimi i ngushtë pa `--delete` kaloi — dhe ai është
+  më i sigurt gjithsesi.
+- **backup-i vrapoi te serveri:** 16 MB, 19 tabela, kodi 0.
+- **Mac-u e tërheqi:** kodi 0, i lexuar, rri te `~/coldmail-backups`.
+- **kopja e serverit u kthye vërtet** në një bazë hedhurine këtu: 44.825
+  firma, 2 përdorues, 2 klientë, **178 kredite** (ndreqja e 06.11 ka
+  mbajtur), 59 kolona, skema 17.
+
+Te lista e rsync-ut u shtua `--exclude werkzeuge/backup-vom-server.sh` —
+ai vrapon te Mac-u, si `ne-server.py`.
+
+Ora e serverit u kontrollua se dukej 39 minuta prapa: nuk ishte ashtu,
+është pikërisht një orë (UTC kundrejt CET) dhe NTP aktiv në të dyja.
+
+### Çka pret — kërkon dorën e Dafinës
+
+Roja e lejeve i ndal shkrimet te baza e serverit nga agjenti. Pra:
+
+1. **migrimi 18 te serveri** — pa të pamja atje mban dy kolonat e kota,
+   dhe `ne-server.py` ndalon vetë (18 këtu, 17 atje)
+2. **rreshti i cron-it** për backup-in (03:30 çdo natë)
+3. **vrapimi përsëritës `ne-server.py`** — duhet 178 = 178
+4. planifikuesi te Mac-u (plist) — nëse e do të instaluar
+5. **faqja e Oliverit** — e pafilluar; kërkon së pari të shihet nginx-i
+6. fjalëkalimi i Postgres-it që u shkrua në bisedë më 06.11 — **ende i
+   pandërruar**
+
 ## Hapat e ardhshëm
 
 ### Zonat e reja 40–69 (Jira AP-246, "In Progress" që nga 29.09.2026)

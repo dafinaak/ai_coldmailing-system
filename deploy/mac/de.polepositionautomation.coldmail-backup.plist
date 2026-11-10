@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Holt jeden Tag die Datenbank-Kopien vom Server auf diesen Mac.
+     NICHT installiert - das ist Dafinas Entscheidung, nicht unsere:
+     die Datei liegt ausserhalb des Projektordners, in
+     ~/Library/LaunchAgents.
+
+     Installieren:
+       cp deploy/mac/de.polepositionautomation.coldmail-backup.plist \
+          ~/Library/LaunchAgents/
+       launchctl load ~/Library/LaunchAgents/de.polepositionautomation.coldmail-backup.plist
+
+     Wieder weg:
+       launchctl unload ~/Library/LaunchAgents/de.polepositionautomation.coldmail-backup.plist
+       rm ~/Library/LaunchAgents/de.polepositionautomation.coldmail-backup.plist
+
+     09:30 und nicht nachts: ein schlafender Mac holt nichts. launchd
+     holt einen verpassten Termin nach, sobald der Rechner wach ist -
+     aber zu einer Zeit, zu der sie ohnehin arbeitet, ist es derselbe
+     Tag und nicht erst der naechste. -->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>de.polepositionautomation.coldmail-backup</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/sh</string>
+        <string>-lc</string>
+        <string>cd "$HOME/Documents/AI Coldmailing system" &amp;&amp; ./werkzeuge/backup-vom-server.sh</string>
+    </array>
+
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key><integer>9</integer>
+        <key>Minute</key><integer>30</integer>
+    </dict>
+
+    <!-- Fehler sollen irgendwo stehen, nicht im Nichts verschwinden.
+         Dasselbe Verzeichnis wie die Kopien selbst. -->
+    <key>StandardOutPath</key>
+    <string>/tmp/coldmail-backup.log</string>
+    <key>StandardErrorPath</key>
+    <string>/tmp/coldmail-backup.log</string>
+
+    <key>RunAtLoad</key>
+    <false/>
+</dict>
+</plist>

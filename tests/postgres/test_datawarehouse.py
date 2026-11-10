@@ -105,16 +105,29 @@ ZUSATZ = [
     "campaign_eligible",
     "ineligibility_reason",
     "completeness",
+    # Seit dem 10.11.2026 das echte Datum aus stamm.firma_uid, nicht
+    # mehr companies.created_at - das war bei ALLEN Firmen derselbe
+    # Wert, naemlich der Zeitpunkt des letzten Neuaufbaus.
     "created_at",
-    "updated_at",
     "last_enriched_at",
 ]
+
+# In master.db vorhanden, in der Ansicht mit Absicht NICHT.
+#
+# `updated_at` kam aus companies und trug dort - wie created_at - bei
+# jeder Firma den Stempel des letzten Neuaufbaus. Fuer created_at gibt
+# es einen echten Ersatz (stamm.firma_uid.angelegt_am); fuer "wann hat
+# sich diese Firma zuletzt geaendert" gibt es keinen. Eine Spalte, die
+# eine andere Frage beantwortet als die, die sie zu beantworten
+# scheint, ist schlimmer als keine Spalte - sie faellt niemandem auf.
+# Entscheidung Dafina, 10.11.2026.
+BEWUSST_NICHT_IN_DER_ANSICHT = {"updated_at"}
 
 # Welche companies-Spalte in welcher Ansichtsspalte steckt. Die Liste
 # beantwortet eine Frage: kann die Ansicht alles, was SQLite konnte?
 # `id` fehlt bewusst - das ist die Zeilennummer, und firma_uid steht als
 # "ID" an ihrer Stelle.
-ABGEDECKT = set(ZUSATZ) | {
+ABGEDECKT = set(ZUSATZ) | BEWUSST_NICHT_IN_DER_ANSICHT | {
     "firma_uid",        # ID
     "name",             # Firma
     "website",          # www
@@ -158,6 +171,12 @@ def _aufraeumen(db):
                   "WHERE firma_uid LIKE %s", (VORSILBE + "%",))
         c.execute("DELETE FROM kern.firma WHERE firma_uid LIKE %s",
                   (VORSILBE + "%",))
+        # stamm ist die eine Tabelle, die nie geloescht wird - hier
+        # trifft es ausschliesslich Testzeilen: ein echter firma_uid ist
+        # "f-" + Hex, und 'dwtest' enthaelt w, s und t. Er kann also
+        # nicht zufaellig so heissen.
+        c.execute("DELETE FROM stamm.firma_uid WHERE firma_uid LIKE %s",
+                  (VORSILBE + "%",))
     db.commit()
 
 
@@ -177,6 +196,19 @@ class Welt:
                       werte)
         self.db.commit()
         return uid
+
+    def stamm(self, uid=UID, kennung="dwtest.example",
+              angelegt_am="2026-03-04T05:06:07"):
+        """Eine Zeile in stamm.firma_uid - von dort kommt created_at.
+
+        Mehrmals mit demselben uid und verschiedenen kennung aufrufen
+        heisst: zusammengelegte Firma (set_alias).
+        """
+        with self.db.cursor() as c:
+            c.execute("INSERT INTO stamm.firma_uid "
+                      "(kennung, firma_uid, angelegt_am) VALUES (%s,%s,%s)",
+                      (kennung, uid, angelegt_am))
+        self.db.commit()
 
     def entscheider(self, anzahl, uid=UID):
         with self.db.cursor() as c:
@@ -290,6 +322,66 @@ def test_kein_feld_der_datenbank_selbst(admin):
     gefunden = set(_spalten(admin))
     assert "synced_at" not in gefunden
     assert "zusammengelegt_in" not in gefunden
+
+
+def test_updated_at_gibt_es_nicht_mehr(admin):
+    """Entscheidung Dafina, 10.11.2026 - und sie soll halten.
+
+    Wer die Spalte wieder einhaengt, soll BEWUSST_NICHT_IN_DER_ANSICHT
+    lesen muessen, nicht diesen Test passend machen.
+    """
+    assert "updated_at" not in _spalten(admin)
+
+
+def test_created_at_kommt_aus_stamm_und_nicht_vom_neuaufbau(welt):
+    """Der eigentliche Fund vom 10.11.2026.
+
+    Vorher stand hier companies.created_at, und das war bei ALLEN 44.825
+    Firmen derselbe Wert: der Zeitpunkt, an dem master_db.bauen() die
+    Tabelle zuletzt neu geschrieben hat. Die Spalte sah wie ein Datum
+    der Firma aus und war ein Datum unseres Werkzeugs.
+
+    Dieser Test faellt, sobald created_at wieder aus kern.firma kommt:
+    ein frei gewaehltes Datum in stamm muss durchkommen.
+    """
+    welt.firma()
+    welt.stamm(angelegt_am="2026-03-04T05:06:07")
+
+    assert str(welt.zeile()["created_at"]) == "2026-03-04 05:06:07"
+
+
+def test_ohne_eintrag_in_stamm_bleibt_created_at_leer(welt):
+    """Die Firma verschwindet NICHT, nur weil das Datum fehlt.
+
+    Alle Verbindungen in dieser Ansicht sind LEFT - eine Firma ohne
+    Identitaetszeile steht trotzdem in Olivers Tabelle, nur ohne Datum.
+    Waere es ein gewoehnlicher JOIN, fiele sie still heraus.
+    """
+    welt.firma()
+
+    zeile = welt.zeile()
+    assert zeile is not None
+    assert zeile["created_at"] is None
+
+
+def test_zwei_kennung_mit_einem_uid_verdoppeln_olivers_zeile_nicht(welt):
+    """Nach einer Zusammenlegung haben zwei kennung denselben firma_uid.
+
+    Ein gewoehnlicher JOIN auf stamm.firma_uid wuerde Olivers Zeile dann
+    verdoppeln - genau die Dopplung, gegen die firma_uid ueberhaupt
+    gebaut wurde. Darum steht in der Ansicht MIN mit GROUP BY.
+
+    Heute ist alias leer, es gibt also keine einzige Zusammenlegung: der
+    Fehler waere unsichtbar geblieben, bis jemand die erste macht. Und
+    das aeltere der beiden Daten gewinnt - seit DANN kennen wir die
+    Firma.
+    """
+    welt.firma()
+    welt.stamm(kennung="dwtest.example", angelegt_am="2026-03-04T05:06:07")
+    welt.stamm(kennung="dwtest-alt.example", angelegt_am="2026-01-02T03:04:05")
+
+    assert welt.alle_ids() == [UID]
+    assert str(welt.zeile()["created_at"]) == "2026-01-02 03:04:05"
 
 
 def test_jede_spalte_aus_master_db_ist_in_der_ansicht_zu_finden():

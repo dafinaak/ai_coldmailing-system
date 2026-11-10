@@ -1950,8 +1950,24 @@ thotë shprehimisht, që të mos duket si defekt dhe ta "ndreqë" dikush.
 
 | grupi | tabelat |
 |---|---|
-| **shtohen vetëm të rejat** | firmat, vendimmarrësit, burimet, gjykimet, kodet postare, sperrliste, historia, identiteti, kreditet |
+| **shtohen vetëm të rejat** | firmat, vendimmarrësit, burimet, identiteti, gjykimet, kodet postare, sperrliste, historia, `antwort_verbraucht` |
+| **mbeten këtu** | tabela e kreditit të Dropcontact-it (nga 10.11.2026) |
 | **nuk preken** (i takojnë serverit) | përdoruesit, klientët, draftet, gjendja e vrapimeve, CRM |
+
+Grupi i dytë hyri më 10.11.2026. Dafina: *"credits ske nevoj me i rujt
+ne server"*. Libri i kreditit është llogaria e kësaj makine — këtu
+pyetet Dropcontact-i, këtu paguhet, dhe këtu e pyet regjistri
+(`pipeline/dropcontact_register`) a është paguar dikush. Atje nuk e
+lexon njeri.
+
+**Grup i veçantë dhe jo bashkë me "nuk preken":** të dyja thonë "nuk
+kalon", po për arsye të kundërta. Atje kopjimi do shkatërronte punën e
+huaj; këtu do ishte vetëm i tepërt. Kush i ngatërron, nxjerr
+përfundimin e gabuar kur një ditë një tabelë vërtet të duhet atje.
+
+Ç'ka mbetur te serveri mbetet: **179 rreshta, gjendja e 10.11.2026, nga
+tash e tutje e ngrirë.** Te serveri nuk fshihet asgjë (vendim i Dafinës,
+09.11.2026) — gjendja e kreditit lexohet KËTU.
 
 **Fëmijët shkojnë vetëm me firmat e re.** `kern.entscheider` dhe
 `kern.firma_quelle` nuk kanë çelës unik — "shto vetëm të rejat" aty nuk
@@ -2017,7 +2033,9 @@ serveri" në rregull; tash i raporton shumëfishat e saktë si dyfishim.
   `UNIQUE (request_id)`. Numëruar para ndryshimit: 178 rreshta, 178
   `request_id` të ndryshme, asnjë bosh. U zbatua te serveri — `DELETE 178`.
 - rregulla: `("request_id",)` për kreditet, `("digest",)` për
-  `antwort_verbraucht`.
+  `antwort_verbraucht`. (Më 10.11.2026 tabela e kreditit doli **fare**
+  nga sinkronizimi — shih grupin "mbeten këtu". Çelësi unik mbetet, se
+  mbron edhe këtu nga dublikatat.)
 - tri roje të reja: një test që pyet `pg_index` se a ka çdo tabelë një
   çelës që **vërtet kap** (një UNIQUE mbi `id` nuk vlen, se `id` bie),
   një test që vrapon tri herë dhe kërkon që numrat të mos rritën, dhe
@@ -2197,18 +2215,128 @@ ai vrapon te Mac-u, si `ne-server.py`.
 Ora e serverit u kontrollua se dukej 39 minuta prapa: nuk ishte ashtu,
 është pikërisht një orë (UTC kundrejt CET) dhe NTP aktiv në të dyja.
 
-### Çka pret — kërkon dorën e Dafinës
+### E mbyllur: Dafina i vrapoi tri komandat (10.11.2026)
 
-Roja e lejeve i ndal shkrimet te baza e serverit nga agjenti. Pra:
+Shkrimet te baza e serverit roja e lejeve nuk i lëshon nga agjenti, pra
+ato i bëri ajo. Daljet:
 
-1. **migrimi 18 te serveri** — pa të pamja atje mban dy kolonat e kota,
-   dhe `ne-server.py` ndalon vetë (18 këtu, 17 atje)
-2. **rreshti i cron-it** për backup-in (03:30 çdo natë)
-3. **vrapimi përsëritës `ne-server.py`** — duhet 178 = 178
-4. planifikuesi te Mac-u (plist) — nëse e do të instaluar
-5. **faqja e Oliverit** — e pafilluar; kërkon së pari të shihet nginx-i
-6. fjalëkalimi i Postgres-it që u shkrua në bisedë më 06.11 — **ende i
+- **migrimi 18 te serveri:** `BEGIN / DROP VIEW / CREATE VIEW / COMMENT /
+  GRANT / INSERT 0 1 / COMMIT`
+- **kontrolli:** **58** kolona, skema **18**, **305** data të ndryshme te
+  `created_at` — saktësisht si këtu
+- **cron-i:** `30 3 * * * .../backup-datenbank.sh` i vendosur te
+  `sudo crontab`
+- **`ne-server.py`:** skema 18 = 18, dhe **të 9 tabelat që kanë rreshta
+  përkojnë saktësisht**
+
+**Prova e idempotencës doli më e forte nga sa u kërkua.** Prita 178 = 178;
+doli **179 = 179**. Pse është më mirë: te serveri ishin 178 (e provova
+duke kthyer kopjen e tij më 10.11 në mëngjes), kurse këtu 179 — një
+rresht i rij nga 09.11 ora 15:29. Pas sinkronizimit serveri ka
+**saktësisht 179**. Pra të 178 e njohurat u njohën dhe u kapërcyen, dhe
+u shtua vetëm i vërtetë i riji. Nëse çelësi nuk do kapte, do kishim
+178 + 179 = 357. Numrat e barabartë nuk e provojnë dot atë; këto e
+provojnë.
+
+Ai rresht i rij nxori edhe një gjë: gjendja e Dropcontact-it është
+**1.497 kredite** (09.11), kurse më 03.11 ishte 842. Dikush i shtoi.
+
+### Faza 8: faqja e Oliverit (10.11.2026)
+
+**Vendimet e Dafinës:** faqe në shfletues me fjalëkalim, dhe *"vetem ato
+per fushate"* — vetëm firmat gati për fushatë (1.336 nga 44.825).
+
+**Çka merr Oliveri:** një adresë dhe një fjalëkalim.
+
+    https://mailingsystem.polepositionautomation.de/berichte
+
+Asgjë më. Pa mjet baze, pa SQL, pa fjalëkalim të dytë.
+
+**Nginx-i i përbashkët nuk preket fare.** Faqja rri nën të njëjtin
+domain, dhe `location /` e kalon gjithçka te `coldmail-web`. Pra
+konfigurimi te i cili varen edhe n8n, Activepieces e Content-Intelligence
+mbetet i paprekur — ajo ishte frika, dhe nuk qëndron.
+
+#### Gjetja që e ndryshoi planin
+
+`betrieb.benutzer` kishte tri kolona: id, name, passwort_hash. **Asnjë
+rol.** Pra kush hyn, hyn kudo — edhe te fushatat, edhe te dërgimi. Një
+llogari për Oliverin do i kishte dhënë atë, dhe ajo përplaset drejt me
+rregullin që asnjë fushatë nuk niset pa fjalën e Dafinës.
+
+Një fjalëkalim i dytë te nginx-i do ishte më i shpejtë dhe do e lente
+boshllëkun hapur. Prandaj roli u bë pjesë e punës, jo anash.
+
+#### Tri mure, jo një
+
+1. **Roli te llogaria.** `rolle` = `team` (gjithçka, parazgjedhje) ose
+   `berichte`. Zbatohet te middleware `AnmeldePflicht` — pra për **çdo**
+   rrugë, edhe për ato që nuk ekzistojnë ende. Te `web/auth` rri lista e
+   **të lejuarës** (`/berichte*`, `/logout`); çdo gjë tjetër është e
+   mbyllur, pa pasur nevojë që dikush t'i mbajë mend.
+2. **Pamja.** `public.datawarehouse_kampagne` — vetëm firmat gati për
+   fushatë. Filtrimi bëhet te baza, jo te faqja.
+3. **Pa SQL të lirë.** Kolona të fiksuara, filtra të fiksuar; çka hyn,
+   hyn si **vlerë**, kurrë si emër kolone.
+
+Roli lexohet për **çdo kërkesë**, me qëllim jashtë cookie-t: po të rrinte
+te cookie-i, një njeri i ndërruar nga `team` në `berichte` do mbante
+rolin e vjetër deri 14 ditë. Lista ka tri rreshta; leximi nuk kushton.
+Dhe nëse lista nuk lexohet fare (Postgres i shuar), dera **mbyllet** —
+503, jo "le të kalojë".
+
+#### Dy gracka, të dyja të mbyllura me test
+
+**`SELECT *` e ngrin listën e kolonave.** Pamja e Oliverit është ndërtuar
+me `SELECT * FROM public.datawarehouse`. Kush ndryshon kolonat e pamjes
+së madhe — si bëri migrimi 18 — dhe nuk e rifreskon këtë, do i tregojë
+Oliverit kolonat e vjetra, në heshtje. Roja:
+`test_beide_ansichten_haben_dieselben_spalten`.
+
+**`speichern()` fshin tërë listën dhe e rishkruan**, dhe
+`passwort-setzen.py` e thërret pikërisht atë. Pa `rolle` në atë listë,
+Oliveri pas ndryshimit të parë të fjalëkalimit do kthehej **në heshtje**
+në anëtar të ekipit — me hyrje te fushatat. Roja:
+`test_ein_passwortwechsel_nimmt_die_rolle_nicht_weg`, dhe e provuar edhe
+kundër bazës së vërtetë: pas krijimit të një llogarie, `keti` mbeti
+`team`.
+
+#### Vegla e fjalëkalimeve mësoi dy fjalë
+
+Ajo nuk krijonte përdorues të rij — pra llogaria e Oliverit do kërkonte
+SQL me dorë:
+
+    python werkzeuge/passwort-setzen.py oliver --neu --rolle=berichte
+
+`--neu` është i detyrueshëm për krijim: pa të, një emër i panjohur është
+gabim, që një shkronjë e shtypur gabim te emri i një llogarie **ekzistuese**
+të mos krijojë në heshtje një të dytë.
+
+#### Ç'u provua
+
+- 20 teste rolesh, dhe **mutacioni**: me mbrojtjen e fshikur, 10 dështojnë
+- 9 teste të pamjes dhe të të drejtave (firma që nuk duhet nuk del; lexuesi
+  nuk i lexon përdoruesit; baza refuzon rol të panjohur)
+- **ndërfaqja u nis vërtet** dhe u drejtua si Oliveri: hyrja 303,
+  `/berichte` 200 me 1.336 firma / 10 kolona / 27 faqe, filtri Hessen 108
+  firma, shkarkimi 58 kolona dhe 1.336 rreshta pa asnjë firmë të papërshtatshme,
+  `/kampagnen` 303 te `/berichte`. Zero gabime te logu.
+
+### Çka pret
+
+1. **vendosja te serveri** e Fazës 8 — migrimi 19, kodi, dhe llogaria e
+   Oliverit (komandat te DEPLOY.md). Shkrimet te serveri roja e lejeve
+   nuk i lëshon nga agjenti.
+2. **konfirmimi i Oliverit** për 12 kolonat tona që mbesin — vetëm ai
+   mund ta thotë a i mjaftojnë
+3. planifikuesi te Mac-u (plist) — nëse e do të instaluar; pa të
+   tërheqja bëhet me dorë
+4. **kopja e `.env`** të serverit në një vend që e zgjedh Dafina — me
+   dorë, se fjalëkalimet nuk duhet të udhëtojnë vetë
+5. fjalëkalimi i Postgres-it që u shkrua në bisedë më 06.11 — **ende i
    pandërruar**
+6. llogaria lokale e provës `probe-oliver` — të fshihet kur Dafina ta
+   ketë shikuar faqen
 
 ## Hapat e ardhshëm
 
@@ -2968,7 +3096,7 @@ Dafina zgjodhi radhën: **A + C tash, pastaj B** (miratimi dhe dërgimi).
 
 | v | Tabela | Më parë | Te Lenovo-ja |
 |---|---|---|---|
-| 10 | `betrieb.dropcontact_guthaben` | `dropcontact-guthaben.json` + `-verlauf.jsonl` | 178 rreshta, gjendja 842 |
+| 10 | `betrieb.dropcontact_guthaben` | `dropcontact-guthaben.json` + `-verlauf.jsonl` | 179 rreshta, gjendja **1.497** (lexuar 09.11.2026 15:29; më 03.11 ishte 842 — dikush i shtoi) |
 | 11 | `betrieb.benutzer` | `users.yaml` | — (skedari s'ekziston këtu) |
 | 12 | `betrieb.entwurf` | `entwuerfe/*.json` | 37 drafte |
 | 13 | `betrieb.automation_urteil` | `daten/automation-klassifikation.json` | 4.964 gjykime |

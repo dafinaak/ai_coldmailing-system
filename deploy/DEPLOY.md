@@ -305,7 +305,7 @@ leerem Volume. Auf einem Server mit Daten ist eine Aenderung deshalb ein
 `public.schema_version` (Version hochzaehlen, Notiz dazu), sonst weiss
 niemand mehr, welchen Stand eine Datenbank hat.
 
-Stand heute: **Version 18**
+Stand heute: **Version 19**
 
 | Version | Was |
 |---|---|
@@ -327,8 +327,9 @@ Stand heute: **Version 18**
 | 16 | `betrieb.kunde` - die Kunden, frueher kunden/*.yaml; Schluessel bleibt der Dateiname (16-kunde.sql) |
 | 17 | `UNIQUE` auf `dropcontact_guthaben.request_id` - ohne ihn verdoppelte der Server-Sync die Tabelle (17-guthaben-schluessel.sql) |
 | 18 | Ansicht: `created_at` kommt aus `stamm`, `updated_at` ist weg - 58 Spalten (18-datawarehouse-datum.sql) |
+| 19 | `betrieb.benutzer.rolle` (team/berichte) und `public.datawarehouse_kampagne` - Olivers Seite (19-berichte-rolle.sql) |
 
-**Eine Datenbank, die schon Daten haelt, auf Version 18 bringen** - in
+**Eine Datenbank, die schon Daten haelt, auf Version 19 bringen** - in
 DIESER Reihenfolge. Die Ansicht in 03 zeigt Spalten, die 04 und 06
 anlegen, also laeuft sie zuletzt:
 
@@ -357,7 +358,12 @@ sudo docker exec -i coldmail-postgres psql -U coldmail -d coldmail \
 # created_at aus stamm. Vor 07-stamm.sql waere das nicht moeglich.
 sudo docker exec -i coldmail-postgres psql -v ON_ERROR_STOP=1 \
      -U coldmail -d coldmail \
-     < deploy/postgres/18-datawarehouse-datum.sql # Version 18, zuletzt
+     < deploy/postgres/18-datawarehouse-datum.sql # Version 18
+# 19 nach 18: sie baut Olivers Ansicht mit SELECT * auf der grossen auf,
+# und die muss vorher ihre endgueltigen Spalten haben.
+sudo docker exec -i coldmail-postgres psql -v ON_ERROR_STOP=1 \
+     -U coldmail -d coldmail \
+     < deploy/postgres/19-berichte-rolle.sql      # Version 19, zuletzt
 ```
 
 **`18` ist nicht idempotent im Sinne von `CREATE OR REPLACE`** - sie
@@ -744,6 +750,104 @@ Spiegel stehen.
 Server heisst das: alle gespiegelten Daten weg. `down` ohne `-v` ist
 harmlos.
 
+### Olivers Seite (Phase 8, 10.11.2026)
+
+Dafina: *"faqe ne browser me fjalekalim"* und *"vetem ato per fushate"*.
+
+**Was Oliver bekommt:** eine Adresse und ein Passwort.
+
+    https://mailingsystem.polepositionautomation.de/berichte
+
+Mehr nicht. Kein Datenbank-Werkzeug, kein SQL, kein zweites Passwort.
+
+**Am gemeinsamen nginx wird NICHTS geaendert.** Die Seite liegt unter
+derselben Domain, und `location /` schiebt ohnehin alles zu
+`coldmail-web`. Die ci-nginx-Konfiguration, an der auch n8n,
+Activepieces und Content-Intelligence haengen, bleibt unberuehrt - das
+war die Sorge, und sie trifft nicht zu.
+
+#### Drei Mauern, nicht eine
+
+1. **Die Rolle am Konto.** `betrieb.benutzer.rolle` ist neu: `team`
+   (alles wie bisher, Default) oder `berichte`. Durchgesetzt in der
+   Middleware `web/auth.AnmeldePflicht` - also fuer JEDE Route, auch
+   fuer jede, die es noch nicht gibt. Die Liste in `web/auth` nennt das
+   ERLAUBTE (`/berichte*`, `/logout`); alles andere ist zu, ohne dass
+   jemand daran denken muss.
+2. **Die Ansicht.** Gelesen wird `public.datawarehouse_kampagne` - nur
+   kampagnenfaehige Firmen, 1.336 von 44.825. Gefiltert wird in der
+   Datenbank, nicht auf der Seite.
+3. **Kein freies SQL.** Feste Spalten, feste Filter; was hereinkommt,
+   geht als WERT in die Abfrage, nie als Spaltenname.
+
+**Warum die Rolle und nicht nur ein zweites Passwort am nginx:** vorher
+hatte `betrieb.benutzer` drei Spalten - id, name, passwort_hash. Wer sich
+anmeldete, kam ueberall hin, auch an die Kampagnen und den Versand. Ein
+Konto fuer Oliver haette ihm das mitgegeben, und das steht gegen die
+Regel, die ueber allem steht: keine Kampagne startet ohne Dafinas Wort.
+Ein Passwort am nginx waere schneller gewesen und haette das Loch offen
+gelassen.
+
+#### Olivers Konto anlegen
+
+```
+python werkzeuge/passwort-setzen.py oliver --neu --rolle=berichte
+```
+
+`--neu` ist Pflicht zum Anlegen: ohne das Wort ist ein unbekannter Name
+ein Fehler, damit ein Tippfehler im Namen eines VORHANDENEN Kontos nicht
+still ein zweites anlegt. Die Rolle eines bestehenden Kontos aendert
+`--rolle=team` bzw. `--rolle=berichte` (das Passwort wird dabei trotzdem
+gesetzt - das Werkzeug kann nur beides).
+
+#### Die Falle, auf die ein Test aufpasst
+
+`public.datawarehouse_kampagne` ist mit `SELECT * FROM
+public.datawarehouse` gebaut, und **`SELECT *` friert die Spaltenliste
+beim Anlegen ein.** Wer spaeter in der grossen Ansicht eine Spalte
+aendert - so wie `18-datawarehouse-datum.sql` es getan hat - und diese
+hier nicht mit-erneuert, zeigt Oliver still die alten Spalten.
+
+    tests/postgres/test_berichte_ansicht.py
+        ::test_beide_ansichten_haben_dieselben_spalten
+
+Faellt der, ist `19-berichte-rolle.sql` noch einmal einzuspielen - auf
+BEIDEN Maschinen.
+
+Eine zweite Falle war schon fast zugeschlagen:
+`benutzer_speicher.speichern` loescht die ganze Liste und schreibt sie
+neu, und `passwort-setzen.py` ruft genau das auf. Ohne `rolle` in dieser
+Liste waere Oliver nach dem ersten Passwortwechsel still wieder
+Team-Mitglied gewesen - mit Zugang zu den Kampagnen. Dagegen steht
+`test_ein_passwortwechsel_nimmt_die_rolle_nicht_weg`.
+
+#### Auf den Server bringen
+
+```
+# 1. Schema
+sudo docker exec -i coldmail-postgres psql -U coldmail -d coldmail \
+     -v ON_ERROR_STOP=1 < deploy/postgres/19-berichte-rolle.sql
+
+# 2. Code (die rsync-Zeile aus Schritt 1 oben), dann neu bauen
+cd /opt/coldmailing/app && sudo docker compose \
+  --env-file /opt/coldmailing/.env -f deploy/docker-compose.coldmail.yml \
+  up -d --build coldmail-web
+
+# 3. Olivers Konto - IM Container, damit es die Server-Datenbank trifft
+sudo docker exec -it coldmail-web \
+  python werkzeuge/passwort-setzen.py oliver --neu --rolle=berichte
+```
+
+POSTGRES_READ_URL muss dem Container bekannt sein - die Seite liest mit
+`coldmail_read`. Die Variable steht schon in `/opt/coldmailing/.env`;
+also kein neues Passwort, das auf zwei Maschinen gepflegt werden muss.
+
+**Am 10.11.2026 lokal gegen die echten Daten gefahren:** Anmeldung 303,
+`/berichte` 200 (1.336 Firmen, 10 Spalten, 27 Seiten), Filter Hessen 108
+Firmen, Download 58 Spalten und 1.336 Zeilen, keine einzige nicht
+kampagnenfaehige darunter, `/kampagnen` 303 auf `/berichte`. Kein
+Fehler im Log.
+
 ### Backup (10.11.2026)
 
 **Der Satz von vorher stimmt nicht mehr.** Bis Phase 6 war der Postgres
@@ -854,6 +958,30 @@ server nuk duhet prekur, vetem kto lokalisht shtohen atje"*.
 .venv/bin/python werkzeuge/ne-server.py               # schickt
 ```
 
+Drei Gruppen, und die mittlere kam am 10.11.2026 dazu:
+
+| Gruppe | Tabellen |
+|---|---|
+| **NUR_NEUE** (12) | Firmen, Entscheider, Quellen, Identitaet, Urteile, PLZ, Sperrliste, Historie, `antwort_verbraucht` |
+| **BLEIBT_HIER** | `betrieb.dropcontact_guthaben` |
+| **NICHT_ANFASSEN** | Benutzer, Kunden, Entwuerfe, Lauf-Zustand, CRM |
+
+`BLEIBT_HIER` ist Dafinas Entscheidung vom 10.11.2026: *"credits ske
+nevoj me i rujt ne server"*. Das Guthaben-Buch ist Buchhaltung dieser
+Maschine - hier wird Dropcontact gefragt, hier wird gezahlt, hier fragt
+der Register, ob jemand schon bezahlt ist. Drueben liest das niemand.
+
+Eigene Gruppe und nicht `NICHT_ANFASSEN`: beide heissen "geht nicht
+hinueber", aber aus entgegengesetzten Gruenden. Dort wuerde Kopieren
+fremde Arbeit zerstoeren, hier waere es nur ueberfluessig. Wer die zwei
+verwechselt, zieht den falschen Schluss, wenn er eine Tabelle einmal
+doch braucht - darum nennt der Fehler beim Uebergeben auch den
+richtigen Grund, und ein Test prueft genau das.
+
+**Die 179 Zeilen, die schon drueben liegen, bleiben liegen** (Stand
+10.11.2026, ab jetzt eingefroren). Auf dem Server wird nichts geloescht;
+das Guthaben wird HIER gelesen.
+
 **Das Werkzeug laeuft auf dem Mac, NICHT auf dem Server.** Es baut seine
 eigene ssh-Verbindung auf, schiebt die Zeilen hindurch und schliesst sie
 wieder - niemand muss vorher einen Tunnel aufmachen, und nichts bleibt
@@ -887,6 +1015,15 @@ Vielfache als Verdopplung.
 
 Behoben mit `deploy/postgres/17-guthaben-schluessel.sql` (Dubletten weg,
 `UNIQUE (request_id)`) und `("request_id",)` in der Regel.
+
+**Am 10.11.2026 bestaetigt - und besser als geplant.** Erwartet war
+178 = 178. Herausgekommen ist **179 = 179**, und das ist der staerkere
+Beweis: drueben lagen 178 (belegt, weil die Server-Kopie am Morgen hier
+zurueckgespielt wurde), hier 179 - eine Zeile vom 09.11., 15:29. Nach
+dem Lauf stehen drueben **genau 179**. Die 178 bekannten wurden also
+erkannt und uebersprungen, dazugekommen ist nur die eine wirklich neue.
+Ohne greifenden Schluessel waeren es 178 + 179 = 357 gewesen. Gleiche
+Zahlen koennen das nicht zeigen; diese schon.
 
 #### Vor jedem Lauf: hat jede Tabelle einen Schluessel, der greift?
 

@@ -36,9 +36,15 @@ Entscheider unveraendert - genau wie die Regel es sagt.
 
 ## Was gar nicht erst mitgeht
 
-Die Arbeit des Teams. Ein blindes "alles kopieren" wuerde die zwei
-Team-Konten durch das eine hiesige ersetzen, und niemand kaeme mehr in
-die Oberflaeche.
+Zwei Gruppen, und sie bedeuten nicht dasselbe.
+
+`NICHT_ANFASSEN` ist die Arbeit des Teams. Ein blindes "alles kopieren"
+wuerde die zwei Team-Konten durch das eine hiesige ersetzen, und niemand
+kaeme mehr in die Oberflaeche.
+
+`BLEIBT_HIER` ist unser eigenes, nur ohne Verwendung drueben: das
+Dropcontact-Guthaben (Dafina, 10.11.2026). Kopieren waere nicht
+gefaehrlich, nur sinnlos.
 """
 from __future__ import annotations
 
@@ -63,20 +69,31 @@ NUR_NEUE = {
     "historie.kontakt": ("kennung", "person_email", "nummer"),
     "historie.uebergabe": ("kennung", "name", "datum"),
     "historie.opt_out": ("kennung", "email"),
-    # Geld. Was ausgegeben wurde, wird nicht umgeschrieben.
-    #
-    # request_id statt id: der Primaerschluessel ist eine Zeilennummer,
-    # und die laesst der Sync mit Absicht weg - also griff ON CONFLICT
-    # nie, und der erste echte Lauf am 06.11.2026 hat die Tabelle auf
-    # dem Server verdoppelt (178 -> 356). Der UNIQUE dazu kommt aus
-    # deploy/postgres/17-guthaben-schluessel.sql.
-    "betrieb.dropcontact_guthaben": ("request_id",),
     "betrieb.antwort_verbraucht": ("digest",),
 }
 
 # Ohne eigenen Schluessel - sie gehen nur mit einer NEU angelegten Firma
 # mit, sonst wuerden sie sich bei jedem Lauf vervielfachen.
 KINDER_NEUER_FIRMEN = ("kern.entscheider", "kern.firma_quelle")
+
+# Unser eigenes, aber der Server hat keine Verwendung dafuer.
+#
+# Dafina, 10.11.2026: "credits ske nevoj me i rujt ne server". Das
+# Guthaben-Buch ist Buchhaltung dieser Maschine - hier wird Dropcontact
+# gefragt, hier wird gezahlt, hier fragt der Register
+# (pipeline/dropcontact_register), ob jemand schon bezahlt ist. Drueben
+# liest das niemand.
+#
+# Eigene Gruppe und nicht NICHT_ANFASSEN: die beiden heissen beide
+# "geht nicht hinueber", aber aus entgegengesetzten Gruenden. Dort
+# wuerde Kopieren fremde Arbeit zerstoeren; hier waere es nur
+# ueberfluessig. Wer die zwei verwechselt, zieht den falschen Schluss,
+# wenn er eine Tabelle einmal doch braucht.
+#
+# Was schon drueben liegt, bleibt liegen: 179 Zeilen, Stand 10.11.2026,
+# ab jetzt eingefroren. Geloescht wird auf dem Server nichts
+# (Entscheidung Dafina, 09.11.2026) - gelesen wird das Guthaben HIER.
+BLEIBT_HIER = {"betrieb.dropcontact_guthaben"}
 
 # Das gehoert dem Server. Wer das kopiert, loescht die Arbeit des Teams.
 NICHT_ANFASSEN = {
@@ -106,7 +123,7 @@ def zwischenname(tabelle: str) -> str:
 
 
 def regel(tabelle: str) -> str:
-    """'neu' | 'nicht' - oder ein Fehler.
+    """'neu' | 'hier' | 'nicht' - oder ein Fehler.
 
     NUR vollstaendige Namen (schema.tabelle). Kurznamen sind
     mehrdeutig, siehe zwischenname(); eine Verwechslung hier heisst,
@@ -120,11 +137,13 @@ def regel(tabelle: str) -> str:
             f"(historie.kontakt und crm.kontakt heissen beide 'kontakt').")
     if tabelle in NUR_NEUE:
         return "neu"
+    if tabelle in BLEIBT_HIER:
+        return "hier"
     if tabelle in NICHT_ANFASSEN:
         return "nicht"
     raise ValueError(
         f"Fuer {tabelle!r} gibt es keine Regel. Sie gehoert in eine der "
-        f"zwei Gruppen in pipeline/server_sync - BEVOR der Sync wieder "
+        f"drei Gruppen in pipeline/server_sync - BEVOR der Sync wieder "
         f"laeuft, nicht hinterher.")
 
 
@@ -184,11 +203,18 @@ def anweisungen(db, zwischen_schema: str, tabellen, ziel=None) -> list[str]:
             f"SELECT firma_uid FROM eingefuegt;")
 
     for tabelle in tabellen:
-        if regel(tabelle) == "nicht":
+        welche = regel(tabelle)
+        if welche == "nicht":
             raise ValueError(
                 f"{tabelle!r} gehoert dem Server und wird nicht "
                 f"uebertragen. Wer sie kopiert, loescht die Arbeit des "
                 f"Teams.")
+        if welche == "hier":
+            raise ValueError(
+                f"{tabelle!r} bleibt auf dieser Maschine - der Server "
+                f"liest sie nicht. Siehe BLEIBT_HIER; soll sie doch "
+                f"hinueber, braucht sie einen Schluessel in NUR_NEUE, "
+                f"der ueber uebertragene Spalten geht.")
         if tabelle == "kern.firma":
             continue                     # oben schon, mit RETURNING
         quelle = f"{zwischen_schema}.{zwischenname(tabelle)}"

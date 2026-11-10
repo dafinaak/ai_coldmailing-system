@@ -19,6 +19,7 @@ from . import auth
 from pipeline.firmen_filter import ort_mit_plz, stadt
 from .nav import NAV_BEREICHE, nav_kontext
 from .routen import assistent as assistent_routen
+from .routen import berichte as berichte_routen
 from .routen import auftraege as auftraege_routen
 from .routen import dashboard as dashboard_routen
 from .routen import freigabe as freigabe_routen
@@ -121,6 +122,7 @@ def create_app(daten_dir: Path) -> FastAPI:
 
     app.add_middleware(auth.AnmeldePflicht)
 
+    app.include_router(berichte_routen.router)
     app.include_router(sperrliste_routen.router)
     app.include_router(kunden_routen.router)
     app.include_router(assistent_routen.router)

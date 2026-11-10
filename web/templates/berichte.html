@@ -1,0 +1,115 @@
+{# Olivers Seite. BEWUSST ohne layout.html: die Team-Navigation darf hier
+   nicht auftauchen. Ein 'berichte'-Konto kommt an keine dieser Seiten,
+   und Links anzubieten, die in einer Umleitung enden, waere nur
+   verwirrend. #}
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kampagnenfähige Firmen · Poleposition</title>
+<link rel="stylesheet" href="{{ url_for('static', path='stil.css') }}?v={{ stil_version }}">
+<style>
+  .b-seite { max-width: 1400px; margin: 0 auto; padding: 24px 16px 48px; }
+  .b-kopf { display: flex; flex-wrap: wrap; gap: 12px; align-items: baseline;
+            justify-content: space-between; margin-bottom: 4px; }
+  .b-kopf h1 { margin: 0; font-size: 22px; }
+  .b-zahl { color: #666; font-size: 14px; }
+  .b-filter { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end;
+              margin: 16px 0; }
+  .b-filter label { display: flex; flex-direction: column; gap: 4px;
+                    font-size: 12px; color: #555; }
+  .b-filter input, .b-filter select { padding: 6px 8px; font-size: 14px;
+              border: 1px solid #ccc; border-radius: 4px; min-width: 150px; }
+  .b-rahmen { overflow-x: auto; border: 1px solid #e3e3e3; border-radius: 6px; }
+  .b-tabelle { border-collapse: collapse; width: 100%; font-size: 13px; }
+  .b-tabelle th, .b-tabelle td { padding: 7px 10px; text-align: left;
+              border-bottom: 1px solid #eee; white-space: nowrap; }
+  .b-tabelle th { background: #fafafa; position: sticky; top: 0;
+              font-weight: 600; }
+  .b-tabelle tr:hover td { background: #fcfcfc; }
+  .b-blaettern { display: flex; gap: 8px; align-items: center;
+              margin-top: 14px; font-size: 14px; }
+  .b-leer { padding: 28px; text-align: center; color: #777; }
+</style>
+</head>
+<body>
+<div class="b-seite">
+
+  <div class="b-kopf">
+    <div>
+      <h1>Kampagnenfähige Firmen</h1>
+      <div class="b-zahl">
+        {{ "{:,}".format(gesamt).replace(",", ".") }}
+        {% if gesamt == 1 %}Firma{% else %}Firmen{% endif %}
+        {%- if hat_filter %} gefunden{% else %} insgesamt{% endif %}
+      </div>
+    </div>
+    <div>
+      <a class="knopf-primaer" href="{{ url_export }}">
+        Als Excel herunterladen</a>
+      {# /logout ist eine POST-Route (web/app.py). Eine einfache Verknuepfung
+         ergaebe 405. #}
+      <form method="post" action="/logout" style="display:inline">
+        <button class="knopf-sekundaer" type="submit">Abmelden</button>
+      </form>
+    </div>
+  </div>
+
+  {# GET, nicht POST: so steht der Filter in der Adresse und laesst sich
+     als Lesezeichen speichern oder weiterschicken. #}
+  <form class="b-filter" method="get" action="/berichte">
+    <label>Firma
+      <input type="text" name="suche" value="{{ filter.suche }}"
+             placeholder="Teil des Namens"></label>
+    <label>Bundesland
+      <select name="bundesland">
+        <option value="">alle</option>
+        {% for b in bundeslaender %}
+        <option value="{{ b }}"{% if b == filter.bundesland %} selected{% endif %}>{{ b }}</option>
+        {% endfor %}
+      </select></label>
+    <label>PLZ beginnt mit
+      <input type="text" name="plz" value="{{ filter.plz }}"
+             inputmode="numeric" placeholder="z. B. 40"></label>
+    <label>Branche
+      <input type="text" name="branche" value="{{ filter.branche }}"
+             placeholder="Teil der Branche"></label>
+    <button class="knopf-primaer" type="submit">Filtern</button>
+    <a class="knopf-sekundaer" href="/berichte">Zurücksetzen</a>
+  </form>
+
+  <div class="b-rahmen">
+    <table class="b-tabelle">
+      <thead><tr>{% for s in spalten %}<th>{{ s }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for zeile in zeilen %}
+        <tr>{% for wert in zeile %}<td>{{ wert if wert is not none else "" }}</td>{% endfor %}</tr>
+      {% else %}
+        <tr><td class="b-leer" colspan="{{ spalten|length }}">
+          Keine Firma passt zu diesem Filter.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if seiten > 1 %}
+  <div class="b-blaettern">
+    {% if url_zurueck %}
+      <a class="knopf-sekundaer" href="{{ url_zurueck }}">zurück</a>
+    {% endif %}
+    <span>Seite {{ seite }} von {{ seiten }}</span>
+    {% if url_weiter %}
+      <a class="knopf-sekundaer" href="{{ url_weiter }}">weiter</a>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <p class="b-zahl" style="margin-top:22px">
+    Auf dem Bildschirm stehen {{ spalten|length }} Spalten. Die vollständige
+    Tabelle mit allen Feldern steht in der Excel-Datei.
+  </p>
+
+</div>
+</body>
+</html>

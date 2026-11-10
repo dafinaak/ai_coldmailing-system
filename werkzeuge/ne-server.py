@@ -24,16 +24,23 @@ Team-Konten durch das eine hiesige ersetzen - und niemand kaeme mehr in
 die Oberflaeche.
 
 Welche Tabelle welche Regel hat, steht in pipeline/server_sync, mit
-Tests daneben. Kurz:
+Tests daneben. Kurz, drei Gruppen:
 
-    ERSETZEN         Firmen, Entscheider, Quellen, Urteile, PLZ
-    ZUSAMMENFUEHREN  Sperrliste, Historie, Identitaet, Guthaben
-    NICHT ANFASSEN   Benutzer, Kunden, Entwuerfe, Lauf-Zustand, CRM
+    NUR NEUE       Firmen, Entscheider, Quellen, Identitaet, Urteile,
+                   PLZ, Sperrliste, Historie, antwort_verbraucht
+    BLEIBT HIER    Dropcontact-Guthaben - unsere Buchhaltung, drueben
+                   liest sie niemand (Dafina, 10.11.2026)
+    NICHT ANFASSEN Benutzer, Kunden, Entwuerfe, Lauf-Zustand, CRM -
+                   die Arbeit des Teams
 
-Die Sperrliste wird zusammengefuehrt, nicht ersetzt - Entscheidung
-Dafina vom 06.11.2026: beide Seiten duerfen eintragen, nichts geht
-verloren. Der Preis, den sie kennt: ein hier entfernter Eintrag kommt
-von drueben zurueck, Entfernen muss auf beiden Seiten passieren.
+**Nichts, was drueben steht, wird geaendert oder geloescht** - es kommt
+nur dazu, was dort fehlt (Entscheidung Dafina, 06.11.2026 nachmittags:
+"te dhenat ne server nuk duhet prekur"). Bis mittags gab es eine Gruppe
+"ersetzen"; die ist weg.
+
+Der Preis, den sie kennt: eine Firma, die HIER besser wird, behaelt
+drueben ihren alten Stand, und ein hier entfernter Sperrlisten-Eintrag
+kommt von drueben zurueck - Entfernen muss auf beiden Seiten passieren.
 
 ## Der Weg
 

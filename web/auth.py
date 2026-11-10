@@ -12,7 +12,9 @@ from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from passlib.context import CryptContext
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
-from starlette.responses import RedirectResponse
+from starlette.responses import PlainTextResponse, RedirectResponse
+
+from pipeline import benutzer_speicher
 
 COOKIE_NAME = "poleposition_session"
 COOKIE_MAX_AGE = 60 * 60 * 24 * 14  # 14 Tage angemeldet bleiben
@@ -23,6 +25,16 @@ SESSION_SALT = "poleposition-session"
 # Login-Seite laden, bevor jemand angemeldet ist.
 OFFENE_PFADE = {"/login", "/health"}
 OFFENE_PRAEFIXE = ("/static/",)
+
+# Was ein Konto mit der Rolle 'berichte' erreichen darf - und sonst
+# nichts (10.11.2026, Oliver).
+#
+# Eine Liste des ERLAUBTEN, keine des Verbotenen. Der Unterschied ist
+# der ganze Punkt: eine Verbotsliste muesste bei jeder neuen Seite
+# gepflegt werden, und die eine, die jemand vergisst, ist offen. So ist
+# jede spaetere Seite automatisch zu, bis sie hier bewusst dazukommt.
+BERICHTE_PFADE = {"/berichte", "/logout"}
+BERICHTE_PRAEFIXE = ("/berichte/",)
 
 _pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -80,6 +92,24 @@ def aktueller_nutzer(request: Request) -> str | None:
         return None
 
 
+def rolle_von(nutzer: list[dict], name: str) -> str | None:
+    """Die Rolle des Kontos - oder None, wenn es den Namen nicht gibt.
+
+    None heisst: das Konto ist weg, obwohl der Cookie noch gueltig ist
+    (geloescht, umbenannt). Dann gilt niemand als angemeldet - nicht
+    "irgendeine Rolle".
+    """
+    for eintrag in nutzer:
+        if eintrag.get("name") == name:
+            return eintrag.get("rolle", benutzer_speicher.ROLLE_STANDARD)
+    return None
+
+
+def darf_berichte_konto(pfad: str) -> bool:
+    """Darf ein 'berichte'-Konto diesen Pfad sehen?"""
+    return pfad in BERICHTE_PFADE or pfad.startswith(BERICHTE_PRAEFIXE)
+
+
 def _cookie_secure_default() -> bool:
     """WEB_COOKIE_SECURE steuert das Secure-Attribut des Session-Cookies.
     Default AN (jeder Wert ausser 0/false/nein/leer zaehlt als an) - in
@@ -118,6 +148,43 @@ class AnmeldePflicht(BaseHTTPMiddleware):
         pfad = request.url.path
         if pfad in OFFENE_PFADE or pfad.startswith(OFFENE_PRAEFIXE):
             return await call_next(request)
-        if aktueller_nutzer(request) is None:
+        name = aktueller_nutzer(request)
+        if name is None:
             return RedirectResponse("/login", status_code=303)
+
+        # Ab hier die Rolle. Sie wird bei JEDER Anfrage frisch gelesen und
+        # steht mit Absicht nicht im Cookie: stuende sie dort, behielte
+        # ein bereits angemeldeter Mensch seine alte Rolle bis zu 14 Tage
+        # lang - eine Herabstufung waere also 14 Tage wirkungslos, ohne
+        # dass es jemand merkt. Die Benutzerliste hat drei Zeilen; das
+        # Nachlesen kostet nichts.
+        try:
+            nutzer = lade_nutzer(request.app.state.daten_dir)
+        except Exception:
+            # Geschlossen scheitern, nicht offen. Ohne Liste ist die Rolle
+            # unbekannt, und unbekannt darf hier nicht "darf alles"
+            # heissen. Die Seiten brauchen die Datenbank sowieso.
+            return PlainTextResponse(
+                "Die Benutzerliste ist gerade nicht lesbar. Bitte in einem "
+                "Moment neu laden.", status_code=503)
+
+        rolle = rolle_von(nutzer, name)
+        if rolle is None:
+            # Konto weg, Cookie noch gueltig: wie abgemeldet behandeln.
+            antwort = RedirectResponse("/login", status_code=303)
+            loesche_session_cookie(antwort)
+            return antwort
+
+        if rolle == "berichte" and not darf_berichte_konto(pfad):
+            if request.method in ("GET", "HEAD"):
+                # Ein Lesezeichen auf das Dashboard soll nicht in einer
+                # Fehlerseite enden, sondern auf der eigenen Seite.
+                return RedirectResponse("/berichte", status_code=303)
+            # Alles, was etwas AENDERN koennte, wird nicht umgeleitet,
+            # sondern abgelehnt. Eine Umleitung sieht hier zu leicht wie
+            # Erfolg aus.
+            return PlainTextResponse(
+                "Dieses Konto darf nur die Berichtsseite sehen.",
+                status_code=403)
+
         return await call_next(request)

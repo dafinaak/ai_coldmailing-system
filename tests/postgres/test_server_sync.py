@@ -274,11 +274,51 @@ def test_die_regeln_decken_jede_tabelle_ab():
     """Eine Tabelle ohne Regel waere eine, bei der jemand raet."""
     from pipeline import server_sync
 
-    doppelt = set(server_sync.NUR_NEUE) & set(server_sync.NICHT_ANFASSEN)
-    assert not doppelt, f"Tabelle in zwei Gruppen: {doppelt}"
-    assert len(server_sync.zu_uebertragen()) == 13
-    assert len(set(server_sync.NUR_NEUE)
-               | set(server_sync.NICHT_ANFASSEN)) == 19
+    gruppen = {
+        "NUR_NEUE": set(server_sync.NUR_NEUE),
+        "BLEIBT_HIER": set(server_sync.BLEIBT_HIER),
+        "NICHT_ANFASSEN": set(server_sync.NICHT_ANFASSEN),
+    }
+    namen = list(gruppen)
+    for i, a in enumerate(namen):
+        for b in namen[i + 1:]:
+            doppelt = gruppen[a] & gruppen[b]
+            assert not doppelt, f"in {a} UND {b}: {doppelt}"
+
+    assert len(server_sync.zu_uebertragen()) == 12
+    alle = set().union(*gruppen.values())
+    assert len(alle) == 19, f"19 Tabellen erwartet, {len(alle)} eingeteilt"
+
+
+def test_das_guthaben_bleibt_hier():
+    """Dafina, 10.11.2026: "credits ske nevoj me i rujt ne server".
+
+    Das Guthaben-Buch ist Buchhaltung dieser Maschine. Es ging bis zum
+    10.11. mit und war genau die Tabelle, die am 06.11. auf dem Server
+    verdoppelt wurde - jetzt geht sie gar nicht mehr.
+
+    Geprueft wird dreifach, weil drei verschiedene Fehler moeglich
+    sind: aus der Liste gefallen aber noch in NUR_NEUE, in der falschen
+    Gruppe, oder von Hand doch uebergeben.
+    """
+    import pytest as _pytest
+
+    from pipeline import server_sync
+
+    GUTHABEN = "betrieb.dropcontact_guthaben"
+
+    assert GUTHABEN not in server_sync.zu_uebertragen()
+    assert GUTHABEN not in server_sync.NUR_NEUE
+    assert server_sync.regel(GUTHABEN) == "hier"
+
+    # Und wer sie trotzdem uebergibt, bekommt einen Fehler mit dem
+    # richtigen Grund - nicht den von NICHT_ANFASSEN. Die zwei Gruppen
+    # heissen beide "geht nicht", aber aus entgegengesetzten Gruenden.
+    with _pytest.raises(ValueError) as fehler:
+        server_sync.anweisungen(None, "zw", [GUTHABEN])
+    text = str(fehler.value)
+    assert "bleibt auf dieser Maschine" in text
+    assert "Arbeit des Teams" not in text
 
 
 def test_jede_tabelle_hat_einen_schluessel_der_wirklich_greift(admin):

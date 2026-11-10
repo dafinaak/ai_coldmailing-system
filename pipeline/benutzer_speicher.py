@@ -31,6 +31,12 @@ _WAS = "Die Anmeldung (Benutzerliste)"
 
 NichtErreichbar = betrieb_pg.NichtErreichbar
 
+# Which roles exist. 'team' is everything as before and the default, so
+# nothing changes for the accounts that were there (10.11.2026).
+# 'berichte' is Oliver's: only the report page, enforced in web/auth.py.
+ROLLEN = ("team", "berichte")
+ROLLE_STANDARD = "team"
+
 
 def _pruefen(inhalt, herkunft) -> list[dict]:
     """The checks web/auth.py made on the file - for both storages."""
@@ -53,6 +59,19 @@ def _pruefen(inhalt, herkunft) -> list[dict]:
                 f"'passwort_hash' (siehe users.yaml.example), gefunden: "
                 f"{eintrag!r}."
             )
+        rolle = eintrag.get("rolle", ROLLE_STANDARD)
+        if rolle not in ROLLEN:
+            # A typo must NOT pass as "some unknown role". Unknown here
+            # would mean the middleware has to guess, and guessing on the
+            # side of "allowed" is how someone ends up at the campaigns.
+            raise RuntimeError(
+                f"{DATEINAME} in {herkunft}: {eintrag['name']!r} hat die "
+                f"Rolle {rolle!r}, die es nicht gibt. Erlaubt: "
+                f"{', '.join(ROLLEN)}.")
+        # Write it back, so EVERY path - file or database - hands out
+        # entries that carry a role. Otherwise the caller needs a default
+        # of its own, and the one place that forgets it is the hole.
+        eintrag["rolle"] = rolle
         if eintrag["name"] in gesehen:
             raise RuntimeError(
                 f"{DATEINAME} in {herkunft}: der Name {eintrag['name']!r} "
@@ -96,9 +115,10 @@ def _laden_pg() -> list[dict]:
     db = betrieb_pg.verbindung(URL, _WAS)
     try:
         with db.cursor() as c:
-            c.execute(f"SELECT name, passwort_hash FROM {schema}.benutzer "
-                      f"ORDER BY id")
-            return [{"name": n, "passwort_hash": h} for n, h in c.fetchall()]
+            c.execute(f"SELECT name, passwort_hash, rolle "
+                      f"FROM {schema}.benutzer ORDER BY id")
+            return [{"name": n, "passwort_hash": h, "rolle": r}
+                    for n, h, r in c.fetchall()]
     finally:
         db.close()
 
@@ -113,9 +133,10 @@ def _speichern_pg(nutzer: list[dict]) -> None:
             c.execute(f"DELETE FROM {schema}.benutzer")
             if nutzer:
                 c.executemany(
-                    f"INSERT INTO {schema}.benutzer (name, passwort_hash) "
-                    f"VALUES (%s, %s)",
-                    [(e["name"], e["passwort_hash"]) for e in nutzer])
+                    f"INSERT INTO {schema}.benutzer "
+                    f"(name, passwort_hash, rolle) VALUES (%s, %s, %s)",
+                    [(e["name"], e["passwort_hash"],
+                      e.get("rolle", ROLLE_STANDARD)) for e in nutzer])
     finally:
         db.close()
 
@@ -130,7 +151,14 @@ def laden(daten_dir=".") -> list[dict]:
 
 def speichern(daten_dir, nutzer) -> None:
     """Replaces the WHOLE list. Checks first, writes after."""
-    nutzer = [{"name": e["name"], "passwort_hash": e["passwort_hash"]}
+    # `rolle` MUST travel with the entry. This function deletes the whole
+    # list and writes it again, so a field dropped here is a field gone
+    # from the database - and werkzeuge/passwort-setzen.py calls it. Before
+    # 10.11.2026 only two fields survived; adding `rolle` without this line
+    # would have meant: every password change silently turns Oliver back
+    # into a team member with access to the campaigns.
+    nutzer = [{"name": e["name"], "passwort_hash": e["passwort_hash"],
+               "rolle": e.get("rolle", ROLLE_STANDARD)}
               for e in _pruefen(list(nutzer), "der neuen Liste")]
     if betrieb_pg.ablage_pruefen(ABLAGE) == betrieb_pg.POSTGRES:
         _speichern_pg(nutzer)

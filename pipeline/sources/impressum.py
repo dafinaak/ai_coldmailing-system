@@ -21,6 +21,13 @@ Die Pflicht-Sonderfaelle aus den Messlaeufen vom 23./27.07.2026:
   raus, was nach Firma statt Mensch aussieht.
 - Abgekuerzte Vornamen ("G. Hellberg") sind fuer Dropcontact wertlos und
   werden verworfen.
+- 26.11.2026 (Dafina, with the move to Claude Haiku 5.5): the whole top of
+  the company counts (CEO, Vorstand, Geschaeftsleitung, ...), and in a
+  one-person business the person named as the provider is the owner even
+  without the word "Inhaber". Haiku took the old wording ("ausschliesslich
+  ... als Inhaber ... genannt") literally and found nobody on 13 of 96 such
+  pages, where gpt-4.1-mini had guessed the owner right. Prokurist and
+  Aufsichtsrat stay out: they are not at the top. Rule: AGENTS.md.
 """
 import json
 import re
@@ -50,9 +57,22 @@ CHROME_PFAD = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 SYSTEM_AUFTRAG = """Du liest deutsche Impressums-Seiten und gibst NUR JSON zurueck.
 
 Regeln:
-- Nimm ausschliesslich Personen, die im Impressums-/Anbieterkennzeichnungs-Teil
-  als Inhaber, Geschaeftsfuehrer, vertretungsberechtigt oder "vertreten durch"
-  genannt sind.
+- Nimm ausschliesslich Personen aus der Unternehmensspitze, die im
+  Impressums-/Anbieterkennzeichnungs-Teil genannt sind: Inhaber, Mitinhaber,
+  Geschaeftsfuehrer, geschaeftsfuehrende Gesellschafter,
+  vertretungsberechtigte Personen ("vertreten durch"), CEO,
+  Managing Director, Owner, Vorstand, Geschaeftsleitung, Gruender, sowie
+  Gesellschafter einer GbR und Partner einer Partnerschaftsgesellschaft.
+- Einzelunternehmen (im Anbieter-Teil steht keine Rechtsform wie GmbH, UG,
+  AG, KG oder GbR; auch "e.K." oder "Inh."): die natuerliche Person, die dort
+  als Anbieter steht - meist zusammen mit dem Firmennamen und der Anschrift -
+  ist der Inhaber, auch wenn das Wort "Inhaber" fehlt. Nimm sie; "rolle" ist
+  dann null, wenn keine Bezeichnung dabeisteht.
+- Nicht nehmen, wenn eine Person NUR so genannt ist: Prokurist, Aufsichtsrat,
+  Datenschutzbeauftragter, Webdesign, Fotos/Bildnachweis, Ansprechpartner,
+  Support oder Vertrieb. Ebenso "Verantwortlich fuer den Inhalt"
+  (§ 18 MStV / § 55 RStV) - AUSSER beim Einzelunternehmen: steht dort nur
+  diese eine Person mit der Anschrift der Firma, ist sie der Inhaber.
 - Ignoriere Kundenstimmen, Bewertungen, Referenzen und Zitate komplett - ein
   "Geschaeftsfuehrer" in einer Kundenbewertung ist ein Kunde, NICHT der Chef
   dieser Firma.

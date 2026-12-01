@@ -44,7 +44,7 @@ ZIELGRUPPE = zielgruppe("it")
 from pipeline.automation_klassifikation import (  # noqa: E402
     urteile_je_firma, laden as pool_laden)
 from pipeline.decision_maker import sort_by_priority  # noqa: E402
-from pipeline.ki import KI  # noqa: E402
+from pipeline.ki import KI, model_prices  # noqa: E402
 from pipeline.ki_fehler import ist_infrastruktur_fehler  # noqa: E402
 from pipeline.sources.impressum import ImpressumQuelle  # noqa: E402
 from pipeline.website import fetch_text  # noqa: E402
@@ -59,10 +59,8 @@ DATASETS = [DATASET]
 PLZ_LISTE = PROJEKT / "laeufe/leadquellen/plz-liste-oliver-zona32.txt"
 LAUF = PROJEKT / "laeufe/leadquellen/zona32-herford-2026-08-21"
 
-# Cmimet e gpt-4.1-mini, USD per 1 milion token (faqja e OpenAI-t).
-# Shenuar ne raport qe te jete e kontrollueshme.
-PREIS_EIN = 0.40
-PREIS_AUS = 1.60
+# The AI prices live in pipeline/ki.py (PRICES_USD_PER_MILLION), per
+# model - since 26.11.2026 the run may use Claude instead of gpt-4.1-mini.
 
 GLEICHZEITIG = 8
 
@@ -90,33 +88,26 @@ def schreiben(name, daten):
         json.dumps(daten, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-class ZaehlendeSession:
-    """Numeron token-at e vertete nga pergjigjja e OpenAI-t, qe kostoja
-    te jete e matur e jo e vleresuar."""
-
-    def __init__(self, echt):
-        self._echt = echt
-        self.ein = self.aus = self.aufrufe = 0
-        self._sperre = threading.Lock()
-
-    def post(self, *args, **kwargs):
-        antwort = self._echt.post(*args, **kwargs)
-        try:
-            nutzung = (antwort.json() or {}).get("usage") or {}
-            with self._sperre:
-                self.ein += int(nutzung.get("prompt_tokens") or 0)
-                self.aus += int(nutzung.get("completion_tokens") or 0)
-                self.aufrufe += 1
-        except Exception:      # noqa: BLE001 - numerimi s'guxon te thyeje lauf-in
-            pass
-        return antwort
-
-    def __getattr__(self, name):
-        return getattr(self._echt, name)
-
-    @property
-    def kosten(self):
-        return (self.ein / 1e6) * PREIS_EIN + (self.aus / 1e6) * PREIS_AUS
+def cost_report(ki, started_at):
+    """The content of kosten.json: the tokens the KI really used, priced
+    at its model's price. Until 26.11.2026 this was counted by wrapping
+    the OpenAI HTTP session - a KI on the Claude path has none, and the
+    run stopped right at the start. The KI counts by itself now. An
+    unknown price gives None, never a made-up number."""
+    prices = model_prices(ki.model) or (None, None)
+    cost = ki.cost_usd()
+    return {
+        "modell": ki.model,
+        "ki_aufrufe": ki.calls,
+        "token_ein": ki.input_tokens,
+        "token_aus": ki.output_tokens,
+        "ersatz_antworten": ki.fallback_answers,
+        "preis_ein_pro_mio_usd": prices[0],
+        "preis_aus_pro_mio_usd": prices[1],
+        "kosten_usd": round(cost, 4) if cost is not None else None,
+        "bezahlte_api_ohne_ki": 0,
+        "laufzeit_minuten": round((time.time() - started_at) / 60, 1),
+    }
 
 
 _PLZ = re.compile(r"\b(\d{5})\b")
@@ -365,8 +356,14 @@ def impressum_lesen(kandidaten, ki):
     log(f"5/6 po lexohet impressum-i per {len(offen)} firma ...")
     quelle = ImpressumQuelle(ki)
     sperre = threading.Lock()
+    # Set when the AI cannot be used any more (empty credit, wrong key):
+    # the firms still waiting are skipped instead of loading their pages
+    # for nothing - they stay unread and the next run reads them.
+    angehalten = threading.Event()
 
     def eine(firma):
+        if angehalten.is_set():
+            return None
         satz = {"personen": [], "telefon": "", "grund": ""}
         try:
             text = quelle.impressum_text(firma["website"])
@@ -380,17 +377,30 @@ def impressum_lesen(kandidaten, ki):
                 if not satz["personen"]:
                     satz["grund"] = "asnje person ne impressum"
         except Exception as fehler:      # noqa: BLE001
+            # An empty credit balance or a wrong key hits every further
+            # request. Saved as "gabim", the firm would never be read
+            # again (a re-run skips every domain already in the file) -
+            # so the run stops instead, like the profile step (22.10.2026).
+            infra, grund = ist_infrastruktur_fehler(fehler)
+            if infra:
+                angehalten.set()
+                raise RuntimeError(
+                    f"AI not usable: {grund}. Run stopped so that no unread "
+                    f"firm counts as read. Error was: {fehler}") from fehler
             satz["grund"] = f"gabim: {fehler}"
         with sperre:
             ergebnisse[firma["domain"]] = satz
         return satz
 
-    with ThreadPoolExecutor(max_workers=GLEICHZEITIG) as pool:
-        for nummer, _ in enumerate(pool.map(eine, offen), 1):
-            if nummer % 25 == 0:
-                log(f"    ... {nummer}/{len(offen)}")
-                schreiben("04-impressum.json", ergebnisse)
-    schreiben("04-impressum.json", ergebnisse)
+    try:
+        with ThreadPoolExecutor(max_workers=GLEICHZEITIG) as pool:
+            for nummer, _ in enumerate(pool.map(eine, offen), 1):
+                if nummer % 25 == 0:
+                    log(f"    ... {nummer}/{len(offen)}")
+                    schreiben("04-impressum.json", ergebnisse)
+    finally:
+        # Also on a stop: what was read stays saved.
+        schreiben("04-impressum.json", ergebnisse)
     return ergebnisse
 
 
@@ -503,7 +513,6 @@ def main():
     webtexte = webtexte_laden(firmen)
 
     ki = KI()
-    ki.session = ZaehlendeSession(ki.session)
     log(f"    modeli i KI-se: {ki.model} ({ki.anbieter})")
 
     profil = profil_pruefen(firmen, webtexte, ki)
@@ -522,22 +531,15 @@ def main():
     impressum = impressum_lesen(kandidaten, ki)
     firmen_json_bauen(firmen, profil, automation, impressum)
 
-    kosten = {
-        "modell": ki.model,
-        "ki_aufrufe": ki.session.aufrufe,
-        "token_ein": ki.session.ein,
-        "token_aus": ki.session.aus,
-        "preis_ein_pro_mio_usd": PREIS_EIN,
-        "preis_aus_pro_mio_usd": PREIS_AUS,
-        "kosten_usd": round(ki.session.kosten, 4),
-        "bezahlte_api_ohne_ki": 0,
-        "laufzeit_minuten": round((time.time() - start) / 60, 1),
-    }
+    kosten = cost_report(ki, start)
     schreiben("kosten.json", kosten)
+    shuma = (f"{kosten['kosten_usd']:.4f} USD"
+             if kosten["kosten_usd"] is not None
+             else f"unknown (no price for {ki.model} in pipeline/ki.py)")
     log("=" * 62)
-    log(f"KOSTO: {ki.session.aufrufe} thirrje KI, "
-        f"{ki.session.ein:,} token hyrje, {ki.session.aus:,} token dalje "
-        f"= {kosten['kosten_usd']:.4f} USD")
+    log(f"KOSTO: {kosten['ki_aufrufe']} thirrje KI, "
+        f"{kosten['token_ein']:,} token hyrje, {kosten['token_aus']:,} "
+        f"token dalje = {shuma}")
     log(f"KOHA: {kosten['laufzeit_minuten']} minuta")
     log("=" * 62)
 

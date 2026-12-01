@@ -150,6 +150,14 @@ class Register:
             return None
         return dict(entry)
 
+    def asked_before(self, first_name, last_name, website) -> bool:
+        """Was this person ever asked - at ANY age, unlike lookup()?
+
+        For `--no-refresh` of werkzeuge/zona32-dropcontact.py (27.11.2026):
+        an answer older than 90 days is refreshed before a campaign is sent,
+        not every time a zone runs again for its new names."""
+        return person_key(first_name, last_name, website) in self._answers
+
     def reuse(self, first_name, last_name, website, today=None) -> tuple:
         """(known, address) for one person.
 

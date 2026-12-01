@@ -67,7 +67,10 @@ def quellenblatt(wb, firmen, zeilen_gesamt, personen_gesamt):
     for ordner in LAEUFE:
         pfad = PROJEKT / "laeufe/leadquellen" / ordner / "kosten.json"
         if pfad.exists():
-            kosten += json.loads(pfad.read_text(encoding="utf-8"))["kosten_usd"]
+            # None = the model of that run had no known price (see
+            # pipeline/ki.py); counted as 0 here rather than crashing.
+            kosten += json.loads(pfad.read_text(encoding="utf-8")).get(
+                "kosten_usd") or 0
 
     rijet = [
         ["Google Maps (Apify)", "Firmensuche + Adresse + Telefon",

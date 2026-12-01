@@ -28,45 +28,19 @@ from pipeline.env import lade_dotenv  # noqa: E402
 
 lade_dotenv(PROJEKT / ".env")
 
-import requests  # noqa: E402
 from pipeline.beschreibung_llm import beschreiben  # noqa: E402
 from pipeline.ki import KI  # noqa: E402
 
 GLEICHZEITIG = 8
 
-# Cmimet e gpt-4.1-mini, USD per 1 milion token - te njejtat si te
-# werkzeuge/zona32-lauf.py, qe shifrat te jene te krahasueshme.
-PREIS_EIN = 0.40
-PREIS_AUS = 1.60
+# The cost comes from the KI's own token counters, priced per model in
+# pipeline/ki.py. Until 26.11.2026 it was counted by wrapping the OpenAI
+# HTTP session, which a KI on the Claude path does not use - the report
+# would have said 0 $.
 
 
 def log(*teile):
     print(f"[{datetime.now():%H:%M:%S}]", *teile, flush=True)
-
-
-class ZaehlendeSession:
-    """Numeron token-at e vertete nga pergjigjja, qe kostoja te jete e
-    matur e jo e vleresuar."""
-
-    def __init__(self, echt):
-        self._echt = echt
-        self.ein = self.aus = self.aufrufe = 0
-        self._sperre = threading.Lock()
-
-    def post(self, *args, **kwargs):
-        antwort = self._echt.post(*args, **kwargs)
-        try:
-            nutzung = (antwort.json() or {}).get("usage") or {}
-            with self._sperre:
-                self.ein += int(nutzung.get("prompt_tokens") or 0)
-                self.aus += int(nutzung.get("completion_tokens") or 0)
-                self.aufrufe += 1
-        except Exception:      # noqa: BLE001 - numerimi s'guxon te thyeje asgje
-            pass
-        return antwort
-
-    def __getattr__(self, name):
-        return getattr(self._echt, name)
 
 
 def laeufe_waehlen():
@@ -88,8 +62,7 @@ def laeufe_waehlen():
 
 def main():
     laeufe, limit = laeufe_waehlen()
-    zaehler = ZaehlendeSession(requests.Session())
-    ki = KI(session=zaehler)
+    ki = KI()
 
     log("=" * 62)
     log(f"Kurz-Beschreibung nga tekstet e ruajtura ({len(laeufe)} vrapime)")
@@ -139,11 +112,13 @@ def main():
             json.dumps(firmen, ensure_ascii=False, indent=1), encoding="utf-8")
         log(f"      u shkruan: {neu} pershkrime")
 
-    kosten = (zaehler.ein / 1e6 * PREIS_EIN) + (zaehler.aus / 1e6 * PREIS_AUS)
+    kosten = ki.cost_usd()
+    shuma = (f"{kosten:.4f} USD" if kosten is not None
+             else f"unknown (no price for {ki.model} in pipeline/ki.py)")
     log("=" * 62)
     log(f"Pershkrime te reja: {gesamt_neu}")
-    log(f"KOSTO: {zaehler.aufrufe} thirrje KI, {zaehler.ein:,} token hyrje, "
-        f"{zaehler.aus:,} token dalje = {kosten:.4f} USD")
+    log(f"KOSTO ({ki.model}): {ki.calls} thirrje KI, {ki.input_tokens:,} "
+        f"token hyrje, {ki.output_tokens:,} token dalje = {shuma}")
     log("Hapi tjeter: rindertoje bazen qe fusha te mbushet.")
     log("=" * 62)
 

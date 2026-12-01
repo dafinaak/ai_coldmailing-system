@@ -90,8 +90,14 @@ def main():
             print(f"   {str(vlera[ifi])[:34]:<36} {typ[:46]}")
         if HIQ:
             emri = "IT - hequr"
-            fl = wb[emri] if emri in wb.sheetnames else wb.create_sheet(emri)
-            if fl.max_row == 1 and fl.cell(1, 1).value is None:
+            if emri in wb.sheetnames:
+                fl = wb[emri]
+            else:
+                # A new sheet gets its header right away, on row 1. Until
+                # 01.12.2026 this asked first whether cell A1 was empty -
+                # which created A1, so append() wrote the header on row 2
+                # and every "IT - hequr" sheet began with an empty row.
+                fl = wb.create_sheet(emri)
                 fl.append(hdr + ["Pse u hoq", "Gjykimi"])
             for vlera, arsye, typ in reversed(jashte):
                 fl.append(list(vlera) + [arsye, typ])

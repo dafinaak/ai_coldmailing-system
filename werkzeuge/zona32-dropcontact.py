@@ -1129,6 +1129,12 @@ NUR_ZEIGEN = "--nur-zeigen" in sys.argv[1:]
 # --nur-bezahlte: rebuild from the batches this run already paid for, and
 # stop instead of handing in a new one - a rebuild that can never cost.
 NUR_BEZAHLTE = "--nur-bezahlte" in sys.argv[1:]
+# --no-refresh (27.11.2026): a person whose answer is older than the 90
+# days is NOT asked now - the old answer stays where it is, and the refresh
+# happens before a campaign is sent (the purpose of the 90-day rule). Only
+# people never asked are paid for. Without it a zone run for a few new
+# names paid again for everyone checked more than 90 days ago.
+NO_REFRESH = "--no-refresh" in sys.argv[1:]
 # Grupi i synimit vendos tabelen e zonave dhe emrin e listave. IT-ja
 # mbetet parazgjedhja, qe cdo thirrje e vjeter te punoje si me pare.
 ZIELGRUPPE = zielgruppe("it")
@@ -1244,6 +1250,17 @@ def register_pruefen(kontakte):
                  "last_name": k["person"]["nachname"],
                  "website": k["firma"].get("website", "")} for k in kontakte]
     beantwortet, offen = register.split(anfragen)
+    if NO_REFRESH:
+        zu_alt = [nr for nr in offen
+                  if register.asked_before(anfragen[nr]["first_name"],
+                                           anfragen[nr]["last_name"],
+                                           anfragen[nr]["website"])]
+        for nr in zu_alt:
+            log(f"    older than 90 days, not refreshed now (--no-refresh): "
+                f"{kontakte[nr]['person']['vorname']} "
+                f"{kontakte[nr]['person']['nachname']} - "
+                f"{kontakte[nr]['firma'].get('name')}")
+        offen = [nr for nr in offen if nr not in set(zu_alt)]
     eigene_zone = f"zona{ZONE}-dropcontact-"
     wiederverwendet, schon_hier, ohne_ergebnis, catch_all = [], 0, 0, []
     for nr, mail in sorted(beantwortet.items()):

@@ -1343,7 +1343,14 @@ for _a in sys.argv[1:]:
         # sys.argv mban rruget e pytest-it: te gjitha do te ndalonin.
         sys.exit(f"Argument {_a!r} pa '--zone=': zonat shkruhen "
                  f"--zone={_a}, perndryshe vegla vrapon si zona {ZONE!r}.")
-if ZONE not in ZONEN:
+# A zone is unknown only when NO group has it. Until 27.11.2026 this line
+# asked the IT table alone, so a zone that only the consultant groups have
+# ("414" Neuss-Uedesheim, "452" Essen-Kettwig) stopped here as unknown -
+# after Dropcontact had already been paid for it. That is how the
+# consultant lists of 27.11 first came out without those two zones, and the
+# process consultant list of 20.10 without zone 452. Whether the zone
+# belongs to the chosen group is the next check.
+if not any(ZONE in tabelle for tabelle in ZONEN_JE_ZIELGRUPPE.values()):
     sys.exit(f"Unbekannte Zone {ZONE!r}")
 ZONEN = ZONEN_JE_ZIELGRUPPE[ZIELGRUPPE.schluessel]
 if ZONE not in ZONEN:

@@ -36,3 +36,7 @@ arkiv-listat-vjetra/
 # wachsender Haufen Datendubletten. Die Sicherung gehoert auf den Server
 # (/opt/coldmailing/backups), nicht in die Versionsgeschichte.
 daten/backup/
+
+# Model measurements (werkzeuge/impressum-model-measurement.py): the
+# Impressum pages and the names read from them - real people, never commit.
+messungen/

@@ -22,6 +22,202 @@ vërtetë.
 
 ## Gjendja tash
 
+- **26.11–01.12.2026 — PROFILI I TRETË (Unternehmensberater) U MBYLL ME
+  HAIKU. Listat Beratung: 599 kontakte gati për dërgim; listat Prozess:
+  233. Asnjë person në dy profile.**
+  - Dafina (26.11): *"per kejt firmat qe na kane mbet ne gjysme pa i gjeneru
+    kontaktet me mi perfundu kejta ... vazhdoje tnjejten logjike si ather,
+    mi jep kontatet e fundit me emaila dhe nr tel te gjitha ne excel si me
+    heret. sepse apify dropcontact i kam paguar"*. "Gjysma" është vrapimi i
+    21.–22.10: OpenAI-t i mbaroi krediti më **21.10 rreth 12:20** (429 "no
+    credits remaining"); 3.129 firma në 90 dosje mbetën pa gjykim (5.113
+    gjykime), 25 zonat më të vogla s'u mblodhën fare, Dropcontact-i dhe
+    listat s'u bënë. Okay-n për Apify, Dropcontact dhe Haiku e dha ajo.
+  - Vendimet e saj (26.11): (1) **i tërë profili me një gjykues, Claude
+    Haiku 5.5** — edhe 29 zonat që i gjykoi gpt-4.1-mini para se të mbaronte
+    krediti; (2) **pas këtij profili, rilexohen edhe 502 firmat IT** që
+    presin emrin (548 te baza; vegla gjen 502 me profil, automatizim të
+    pastër dhe faqe).
+  - Prova para rigjykimit, mbi 100 firma të gjykuara nga gpt-4.1-mini:
+    profili 83/100 njësoj, automatizimi 76/90. Haiku ndjek më rreptë
+    rregullin e shkruar: nga 50 "po" të gpt-së hodhi 13 (softuer i vet,
+    këshillim IT, firma që shesin vetë automatizim; 8 prej tyre i kishte
+    kapur gjithsesi kontrolli i automatizimit), pranoi 4 "jo" kufitare (HR e
+    zhvillim ekipesh për firma). 0,07 $. Rezultatet: `messungen/ub-judge-measurement/`.
+  - Si u bë: 89 zonat e vjetra — gjykimet dhe leximet pa person u hoqën me
+    `rigjykim-pergatit.py --zielgruppe=unternehmensberater --te-gjitha
+    --impressum --zonat=...` (kopjet `*.para-20261126-1539`, edhe për
+    `firmen.json` e `kosten.json`), rigjykimi me `werkzeuge/zones-rejudge.sh`
+    (pa Apify, pa server). 25 zonat e reja me `werkzeuge/zones-run.sh`
+    (Apify me frenë parash, frenë AI-je dhe Postgres-i, `PA_SERVER=1`).
+  - Dy ndërprerje: (1) 26.11 rreth 16:20 seanca u mbyll dhe i ndali të dy
+    vrapimet — skriptet rrinin te dosja e përkohshme, që u fshi; tash rrinë
+    te `werkzeuge/`, regjistrat te `laeufe/vrapime/`, dhe vrapimet nisen të
+    shkëputura nga seanca. (2) 27.11 në mëngjes Docker-i ishte i fikur:
+    Postgres-i (ku rri "pool"-i i automatizimit) s'përgjigjej dhe çdo zonë
+    dështonte te hapi i automatizimit. U ndez Docker-i; tash vrapuesit e
+    pyesin Postgres-in para çdo zone dhe ndalen nëse s'përgjigjet.
+  - **E gjetur 26.11 — kujdes:** te 17 dosje IT të vjetra (zonat 32–39,
+    gusht–shtator) `firmen.json` mban të dhëna që s'rrijnë gjetiu: 3.562
+    përshkrime, 3.196 numra punonjësish, 1.326 forma juridike dhe 250
+    rigjykime të 03.09 (110 e ndryshuan vendimin). `zona32-lauf.py` e shkruan
+    `firmen.json` nga e para — mbi ato dosje do t'i fshinte pa zhurmë.
+    `zones-rejudge.sh` i refuzon; për to (dhe për 502 firmat IT) përdoret
+    `werkzeuge/impressum-rilexo.py`, që ndryshon vetëm fushat e personit.
+  - Gjendja 27.11 ~11:30: **të 114 zonat e konsulentëve të kryera dhe të
+    provuara** (çdo firmë e gjykuar nga Haiku, të dy burimet, 0 gabime
+    krediti). 7.528 firma → 2.210 konsulentë për firma → 1.276 pa
+    automatizim → 1.040 me emrin e shefit. Apify: 4,40 $ nga 199; Claude
+    ~2,8 $ nga 100.
+  - IT, 27.11: `impressum-rilexo.py --zielgruppe=it` lexoi 502 firma, **71
+    morën person** (0,09 $). Provuar: te 104 dosjet asnjë fushë jashtë atyre
+    të personit s'ndryshoi; 15 nga 15 emra të provuar janë në faqen e
+    Impressum-it. Kopjet: `*.para-20261127-1009`.
+  - Preview falas i Dropcontact-it (27.11): konsulentët **936 për t'u
+    pyetur + 183 falas nga regjistri**; IT **187** (62 emra të rinj + 125
+    që s'u pyetën kurrë që nga shtatori — dosja e Dropcontact-it e
+    planifikuar për 04.09 te zonat 33/34 s'u krijua kurrë) dhe 178 me
+    përgjigje më të vjetër se 90 ditë. Bilanci i fundit i njohur: 1.497
+    kredite (09.11).
+  - Dafina (27.11): **vetëm konsulentët tash**; IT-ja (187) mbetet për më
+    vonë; **178 adresat e vjetra IT rikontrollohen para fushatës së
+    radhës**, jo tash; **orgamax.de dhe dedata.de te lista e bllokimit**
+    (e shkelin rregullin e 31.08; 14 hyrje tash, kopja
+    `laeufe/vrapime/sperrliste-para-20261127.json`). Për t'i lënë të
+    vjetrat pa rikontroll u shtua `--no-refresh` te
+    `zona32-dropcontact.py` (dhe `NO_REFRESH=1` te `after-collection.sh`),
+    me 3 teste.
+  - **Dropcontact-i i konsulentëve (27.11, 12:33–15:42):** 114 zona, 0
+    dështuan; 924 të pyetur → **602 email**; 81 falas nga regjistri; 70 të
+    paguara po jo për dërgim (catch-all). **~650 kredite** (5.474 te batch-i
+    i parë → 4.825 te i fundit, 15:40). Regjistri:
+    `laeufe/vrapime/dc-unternehmensberater.log`.
+  - **Listat (27.11, 15:50):** `Beratung-Liste-Emails-Zonat-30-39 … 80-89
+    -20261127-1550.xlsx` — **666 kontakte**, të gjitha me email, 655 me
+    telefon (577 personal), të gjitha me Anrede, 0 firma IT. 101 zona me
+    kontakte, 13 pa asnjë për t'u pyetur. Ndërtimi i parë (15:44, pa zonat
+    414 e 452) rri te `arkiv-listat-vjetra/sammellistat-e-vjetra/`.
+  - **Gabim i gjetur dhe i ndrequr (27.11):** `zona32-itliste-final.py` e
+    pyeste tabelën e IT-së nëse zona ekziston, pastaj tabelën e grupit.
+    Zonat 414 (Neuss-Uedesheim) dhe 452 (Essen-Kettwig) i kanë vetëm
+    grupet e konsulentëve → ndaleshin si "Unbekannte Zone", edhe pse
+    Dropcontact-i ishte paguar. Tash zona është e panjohur vetëm kur s'e ka
+    asnjë grup; e ruan `tests/test_final_list_group_zones.py` (6 teste, 4
+    prej tyre dështojnë me rreshtin e vjetër). Mbetje: **lista Prozess e
+    20.10 e kishte pa zonën 452** (Smilestone, 1 kontakt) — u rindërtua më
+    01.12 me fjalën e Dafinës (shih më poshtë). Tabela IT e veglës s'i ka
+    414/452 fare (aty s'ka pasur Dropcontact IT); ka rëndësi vetëm kur të
+    bëhen listat IT të atyre cepave.
+  - **Kontrolli (`listen-pruefung.py`, 27.11):** 88 gjetje në 666 rreshta —
+    58 domain i email-it ≠ faqja (të gjitha e njëjta firmë: .de/.com,
+    emra të shkurtuar; asnjë gmail/web.de), 11 pa telefon, 10 faqe s'u
+    hapën, 6 gabime HTTP, 3 numra të cunguar. 0 dublikata brenda profilit,
+    0 email gjenerale. Raporti: `Listen-Pruefbericht-20261127-1552.xlsx`.
+  - **67 persona në dy lista — zgjidhur më 01.12:** të njëjtit 67 (i njëjti
+    email) ishin edhe te listat Prozess të tetorit edhe te listat e reja
+    Beratung. Dafina: **i mban lista Prozess** (rregulli te `AGENTS.md`).
+    `werkzeuge/profile-overlap-out.py --hiq` i kaloi te fleta "Prozess -
+    hequr" e listave Beratung (lëvizur, jo fshirë); e thërret tash çdo
+    `after-collection.sh lists`. 8 teste (`tests/test_profile_overlap_out.py`),
+    5 prishje me qëllim, të gjitha të kapura. Prova në rutinë: rindërtimi i
+    listave Beratung i solli prapë 67, hapi i ri i hoqi, dhe listat dolën
+    qelizë për qelizë njësoj. `dublikata-mes-profileve.py`: "Pa perplasje".
+  - **Listat Prozess u rindërtuan (01.12):** krahasuar rresht për rresht me
+    ato të tetorit, ndryshimi i vetëm është Smilestone (zona 452) te 40-49:
+    232 → 233. Kontrolli: 31 gjetje në 240 rreshta, të njëjtat lloje si më
+    parë (22 domain email ≠ faqja); Smilestone pa gjetje. Raporti:
+    `Listen-Pruefbericht-20261201-0838.xlsx`.
+  - **Gabim i vogël i ndrequr (01.12):** `it-firmat-jashte.py` e shkruante
+    kokën e fletës "IT - hequr" te rreshti 2 (rreshti 1 bosh) që nga tetori:
+    pyetja "a është qeliza A1 bosh?" e krijonte vetë A1-në. Dërgimin s'e
+    prekte (ajo fletë s'dërgohet). Test: `tests/test_it_firmat_jashte_sheet.py`.
+  - **Listat e sotme (te dosja kryesore, nga një për çdo dhjeteshe):**
+    `Beratung-Liste-Emails-Zonat-*-20261201-0837.xlsx` (599 + 67 te
+    "Prozess - hequr"), `Prozess-Liste-Emails-Zonat-*-20261201-0835.xlsx`
+    (233), `IT-Liste-Emails-Zonat-*-20261021-0907.xlsx` (1.244). Versionet e
+    vjetra (Prozess i tetorit, Beratung i 27.11) rrinë te
+    `arkiv-listat-vjetra/sammellistat-e-vjetra/`.
+  - Si vazhdohet nëse ndërpritet prapë: gjendja lexohet nga vetë të dhënat
+    (çdo hap e kapërcen punën e kryer). Zonat e vjetra:
+    `ZONAT="..." ZIELGRUPPE=unternehmensberater ./werkzeuge/zones-rejudge.sh`;
+    të rejat: `ZONAT="..." ZIELGRUPPE=unternehmensberater PRAG=8
+    ./werkzeuge/zones-run.sh`. Docker-i duhet të jetë ndezur.
+  - Hapat që mbeten: (1) dhe (2) u kryen më 01.12 (67 personat; listat
+    Prozess); (3) IT, kur ta
+    thotë Dafina: `NO_REFRESH=1 ZONAT="30 32 33 34 35 36 38 39 40 45 48 501
+    51 5384 55 560 58 60 634 637 67 68 70 76 8225 840 85 86"
+    ZIELGRUPPE=it ./werkzeuge/after-collection.sh dropcontact`, pastaj
+    `... lists` për IT-në; (4) para fushatës së radhës: rikontrolli i 178
+    adresave të vjetra IT (pa `NO_REFRESH`); (5) `python -m pipeline
+    master-db`; (6) serveri — vetëm me fjalën e Dafinës.
+  - Mjete të reja: `werkzeuge/zones-run.sh`, `zones-rejudge.sh`,
+    `after-collection.sh`, `apify-balance.py`, `osm-broken.py`,
+    `impressum-rilexo.py`; `rigjykim-pergatit.py` mori `--zonat=` dhe
+    `--impressum`. 15 teste të reja (`tests/test_rigjykim_pergatit.py`,
+    `tests/test_impressum_rilexo.py`), secili i provuar me prishje me qëllim.
+
+- **26.11.2026 — KI: KALIMI NGA OPENAI TE CLAUDE. Kodi gati e i provuar,
+  pret çelësin.**
+  - Pse: OpenAI-t i mbaroi krediti (23.11), dhe plani Claude Max 5x i
+    Dafinës (100 $/muaj, email-i i punës) jep **100 $ kredit API në çdo
+    cikël**. Dafina e lidhi me organizatën e Console-it më 25.11; krediti i
+    parë skadon më **10.12.2026**. Kur mbaron, thirrjet ndalen — plani s'paguan
+    asgjë më shumë. Detajet: kujtesa `claude-max-kredit-api`.
+  - Çka u ndreq: `pipeline/ki.py` (e merr tekstin pas bllokut të "mendimit";
+    ndalet qartë te përgjigjja e prerë, refuzimi ose përgjigjja bosh; gabimet
+    e Anthropic-ut dalin si "Anthropic antwortet mit <kod>", që
+    `ki_fehler.py` ta ndalë vrapimin kur mbaron krediti; numëron vetë token-at
+    dhe koston me çmimin e modelit; Sonnet/Opus 5.5 me "fallback" të
+    Anthropic-ut kur refuzojnë). `werkzeuge/zona32-lauf.py` (s'rrëzohet më
+    në start me Claude; kostoja nga KI-ja; hapi i Impressum-it **ndalet kur
+    mbaron krediti** në vend që t'i shënojë firmat "gabim" përgjithmonë).
+    `werkzeuge/beschreibungen-fuellen.py` (kostoja s'del më 0 $).
+  - Provat: 29 prova të reja (`tests/test_ki_claude.py`,
+    `tests/test_tools_on_claude.py`, `tests/test_impressum_model_measurement.py`);
+    gjithë suita 1.659 kaluan, 0 dështuan.
+  - Vegla e re: `werkzeuge/impressum-model-measurement.py` — mat modelet e
+    Claude-it mbi faqet që i lexoi gpt-4.1-mini. Pa `--run` s'pyet AI-në.
+    Prova e thatë: 2.943 firma referencë, 100 në mostër, 96 faqe të
+    lexueshme; vlerësimi Haiku 0,03–0,09 $, Sonnet 0,56–1,71 $. Rezultatet
+    (emra të vërtetë) rrinë te `messungen/`, jashtë git-it.
+  - Bërë më 26.11: Dafina e vuri çelësin; `KI_MODELL=claude-haiku-5-5` te
+    `.env`; një thirrje prove përmes `ki.py` ("OK", 0,000005 $); matja me
+    Haiku mbi 96 faqe: **0,042 $** (≈ 0,91 $ për 2.076 firma), 0 gabime, 79
+    njësoj si gpt-4.1-mini. Te 4 GmbH Haiku e ka sipas faqes së sotme (p.sh.
+    "Umblia", jo "Umbliä" si gpt). Te 13 faqe Haiku s'gjeti askënd: të gjitha
+    firma me një person, ku Impressum-i e jep pronarin pa fjalën "Inhaber".
+    Udhëzimi (`SYSTEM_AUFTRAG` te `pipeline/sources/impressum.py`) thotë
+    "ausschliesslich ... als Inhaber ... genannt", dhe Haiku e merr fjalë për
+    fjalë; gpt-4.1-mini e hamendësonte (drejt). Rezultatet:
+    `messungen/impressum-model-measurement/`.
+  - Dafina (26.11): *"shtoje, ama duhet edhe ceo e ksi pozita ... ne
+    krye"* → udhëzimi i ri; rregulli rri te `AGENTS.md` ("Kush merret nga
+    Impressum-i"). Matja e dytë: 89 njësoj, 4 ku Haiku e ka sipas faqes së
+    sotme, 3 pa emër; 0,043 $. Dy nga të tre i shkaktonte përjashtimi i
+    "Verantwortlich für den Inhalt" (pronari i firmës me një person shënohej
+    vetëm ashtu) — u ndreq; i treti ("S. Mazhar Ali Khan") ka emër të parë
+    të shkurtuar dhe mbetet jashtë me qëllim.
+  - Matja e tretë (26.11, me okay-n e Dafinës): 91 njësoj, 4 ku Haiku e ka
+    sipas faqes së sotme, 1 pa emër me qëllim (emër i parë i shkurtuar),
+    0 emra të shpikur — pra **95 nga 96 të sakta**; 0,044 $ (≈ 0,95 $ për
+    2.076 firma). Gjithsej i harxhuar nga krediti deri këtu: ~0,13 $.
+  - **Ndreqje e numrit (26.11):** "2.076 firma presin emrat" (23.11) ishte
+    gabim. 2.076 = profil IT po, jo gati për fushatë, pa asnjë person. Prej
+    tyre: 667 pa faqe interneti, 260 ofrues automatizimi (jashtë sipas
+    rregullit), 1.268 "automatizim i pasigurt" (u mungon gjykimi, jo emri).
+    **548 presin vërtet emrin**, të gjitha të provuara më parë: 395 Impressum
+    i palexueshëm, 147 pa person me udhëzimin e vjetër, 6 gabim rrjeti — në
+    165 dosje vrapimi.
+  - Hapat që mbeten: prova me 16 firmat e Essen-it u zëvendësua më 26.11
+    nga urdhri i Dafinës për të gjitha firmat e mbetura — shih pikën e
+    26.–27.11 më sipër. Më vonë: 1.268 firmat me automatizim të pasigurt.
+    **Serveri mbetet me OpenAI (pa kredit)** — ndërrimi
+    atje është vendim i veçantë; para tij serveri do `anthropic>=0.116,<1`
+    (te `requirements.txt`).
+  - Jira: më 26.11 çelësi i Dafinës u refuzua (401), si ai i terminalit
+    ashtu edhe ai te `.env`. Task-u për këtë punë shkruhet kur ajo ta
+    ripërtërijë çelësin.
+
 - **21.10.2026 — PROFIL I TRETE NE MBLEDHJE: Unternehmensberater.**
   Dafina: "okej a munesh edhe qet termin veqmas me e scrape
   'Unternehmensberater'" - "beje njesoj si me terminin e dyte". Nje fjale
@@ -1628,6 +1824,41 @@ rezultati dukej i plotë. Kjo ishte dita e gjashtë e kësaj forme në tri javë
 
 ## Vendimet
 
+- **01.12.2026 — Një person në dy profile: e mban lista Prozess
+  (Dafina).** 67 persona ishin edhe te listat Prozess edhe te listat e reja
+  Beratung, me të njëjtin email. Mbeten te Prozess; te Beratung kalojnë te
+  fleta "Prozess - hequr" (lëvizur, jo fshirë). Pse: lista Prozess është më
+  e vjetra dhe mbetet si është, kurse Beratung ishte e re. Rregulli rri te
+  `AGENTS.md`. Po atë ditë: **listat Prozess rindërtohen** që të hyjë
+  kontakti i humbur i zonës 452 (Smilestone), me kushtin që çdo ndryshim
+  tjetër t'i tregohet para se të zëvendësohen të vjetrat — s'pati asnjë.
+- **27.11.2026 — Dropcontact: vetëm konsulentët tash (Dafina).** 936
+  persona te konsulentët pyeten tash; 187 te IT-ja (emra të rinj dhe të
+  papyetur që nga shtatori) mbeten për më vonë. Adresat IT më të vjetra se
+  90 ditë (178) rikontrollohen **para fushatës së radhës**, jo sa herë që
+  një zonë vrapon prapë për emra të rinj — rregulli i 90 ditëve vlen për
+  dërgimin. orgamax.de (softuer i vet) dhe dedata.de (siguria si thelb)
+  shkojnë te lista e bllokimit, si 6 firmat e 31.08.
+- **26.11.2026 — Profili i tretë mbyllet, me një gjykues (Dafina).** Të
+  gjitha firmat që mbetën në gjysmë kur i mbaroi krediti OpenAI-t
+  (21.10) mbarohen me "të njëjtën logjikë si atëherë": rigjykim, zonat e
+  mbetura, Dropcontact, listat Excel me email e telefon. Apify dhe
+  Dropcontact: *"i kam paguar"* — okay për këtë punë. I tërë profili gjykohet
+  me **Claude Haiku 5.5**, edhe zonat që i kishte gjykuar gpt-4.1-mini
+  (*"Yes, all with Haiku"*), që lista të ketë një gjykues. Pas tij
+  rilexohen me udhëzimin e ri edhe firmat IT që presin emrin (*"Yes, after
+  the third profile"*). Serveri nuk preket pa fjalën e saj.
+- **26.11.2026 — KI: Claude në vend të OpenAI-t (Dafina).** *"beje ashtu
+  sic me ke propozuar ne vend te openai credits me bo me claude me lidh
+  tnjejten forme"*. Çelësi rri te `.env` si gjithë të tjerët (jo te
+  Keychain-i). Paguhet nga krediti API i planit Max (100 $ në cikël), pa
+  blerje kreditesh. **Modeli: vetëm Claude Haiku 5.5, jo Sonnet** —
+  *"veq me haiku duhesh me bo jo sonnet"*. Matja bëhet vetëm me Haiku, si
+  kontroll i cilësisë kundrejt asaj që lexoi gpt-4.1-mini; nëse Haiku del
+  dukshëm më dobët, vendoset prapë me Dafinën. Pjesa e Sonnet-it te
+  `pipeline/ki.py` (fallback-u) rri e fjetur — vlen vetëm nëse dikush e
+  vendos Sonnet-in. OpenAI mbetet rruga e kthimit: heqet çelësi i
+  Claude-it dhe `KI_MODELL` kthehet si ishte.
 - **09.11.2026 — Serveri: kopjet e vjetra te `app/` nuk fshihen (Dafina).**
   *"jo mos fshi asgje te serveri"*. 849 skedarët jo-kod te
   `/opt/coldmailing/app/` (listat me kontakte, `users.yaml`,

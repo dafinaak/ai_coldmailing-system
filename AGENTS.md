@@ -92,6 +92,59 @@ hartës vetëm hidhte poshtë 61 firma; faqja e konfirmoi për 49 dhe i
 ktheu brenda 12 firma IT të vërteta (Computer live, Deltatec, ELAAX,
 IT-HAUS, Klanke, Wulf Systems ...).
 
+## Kush merret nga Impressum-i: drejtuesit në krye (nga 26.11.2026)
+
+Nga Impressum-i merren vetëm personat **në krye të firmës**: Inhaber,
+Mitinhaber, Geschäftsführer, geschäftsführende Gesellschafter, "vertreten
+durch", CEO, Managing Director, Vorstand, Geschäftsleitung, Gründer, si
+dhe Gesellschafter të një GbR ose Partner të një Partnerschaftsgesellschaft.
+
+Te **firma me një person** (pa formë juridike si GmbH, UG, AG, KG, GbR;
+edhe "e.K."), personi që del si pronar i faqes, me adresën e firmës, merret
+si Inhaber — edhe pa këtë fjalë, edhe kur faqja e quan vetëm "verantwortlich".
+
+Nuk merren, kur përmenden vetëm ashtu: Prokuristët, Aufsichtsrat-i,
+"Verantwortlich für den Inhalt" te firmat me formë juridike, përgjegjësi i
+mbrojtjes së të dhënave, dizajneri i faqes, fotografët, personat e
+kontaktit, support-i dhe shitja. Emrat e parë të shkurtuar ("G. Hellberg")
+mbeten jashtë si më parë: me ta Dropcontact-i s'gjen gjë.
+
+Ku zbatohet: `SYSTEM_AUFTRAG` te `pipeline/sources/impressum.py`; e ruan
+`tests/test_impressum_prompt.py`. Dropcontact-it i shkon vetëm personi i
+parë sipas rolit (`pipeline/decision_maker.py`: Inhaber, CEO,
+Geschäftsführer ...), prandaj më shumë drejtues për firmë nuk do të thotë
+më shumë kredite.
+
+Pse u shkrua: Dafina, 26.11.2026 — *"duhet edhe ceo e ksi pozita dmth
+menaxheriale qe jane ne krye"*. Me kalimin te Claude Haiku 5.5 doli se
+udhëzimi i vjetër ("vetëm" Inhaber/Geschäftsführer) e bënte Haiku-n të mos
+gjente askënd te 13 nga 96 firma me një person, ku gpt-4.1-mini e
+hamendësonte pronarin drejt. Me udhëzimin e ri mbetën 3 (matja e dytë e
+26.11); dy prej tyre i shkaktonte përjashtimi i "verantwortlich", që u
+ndreq menjëherë.
+
+## Një person në dy profile: e mban lista Prozess (nga 01.12.2026)
+
+Kur i njëjti person është edhe te listat Prozess (konsulentët e procesit
+dhe të organizimit) edhe te listat Beratung (konsulentët e firmave), **e
+mban lista Prozess**. Te lista Beratung ai kalon nga "Versandfertig" te
+fleta "Prozess - hequr" e të njëjtit skedar: lëvizet, nuk fshihet. "I
+njëjti person" do të thotë i njëjti email, ose i njëjti njeri te e njëjta
+firmë.
+
+Ku zbatohet: `werkzeuge/profile-overlap-out.py --hiq`. E thërret çdo
+`after-collection.sh lists`, për çdo grup, sepse rindërtimi i listave
+Beratung i sjell këta njerëz prapë nga listat e zonave. E ruan
+`tests/test_profile_overlap_out.py`. Para çdo dërgimi,
+`werkzeuge/dublikata-mes-profileve.py` duhet të thotë "Pa perplasje".
+
+Pse u shkrua: më 27.11.2026, kur dolën listat e para Beratung, 67 persona
+ishin edhe te listat Prozess të tetorit, me të njëjtin email. Po të
+dërgoheshin bashkë, të dyja fushatat do t'u shkruanin dy herë, si gabimi
+i 17.08.2026, tash mes profileve. Dafina zgjodhi Prozess-in: lista më e
+vjetër mbetet si është, kurse lista Beratung ishte e re dhe s'e kishte
+parë askush.
+
 ## Gelbe Seiten nuk përdoret më (nga 04.09.2026)
 
 Burimet për mbledhjen e firmave janë **Google Maps dhe Overpass/OSM**.

@@ -61,6 +61,14 @@ def listat_e_fundit() -> list:
 
 
 def main():
+    if ZG.schluessel == "it":
+        # The IT lists ARE the IT firms. Run on them, this tool moves every
+        # row out of "Versandfertig" - on 01.12.2026 it would have moved
+        # 1,244 of 1,244, the first time the IT lists were to go through
+        # after-collection.sh. It is for the other groups only.
+        sys.exit("STOP: --zielgruppe=it - the IT lists are the IT firms "
+                 "themselves; this tool is for the other groups "
+                 "(prozess, unternehmensberater). Nothing was changed.")
     firmat = firmat_e_mbledhura()
     gjithsej = 0
     for f in listat_e_fundit():

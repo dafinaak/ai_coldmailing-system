@@ -22,6 +22,63 @@ vërtetë.
 
 ## Gjendja tash
 
+- **01.12.2026 — IT: DROPCONTACT PËR 208 PERSONA DHE LISTAT E REJA. U
+  kry.** Listat: `IT-Liste-Emails-Zonat-*-20261201-1027/1028.xlsx`,
+  **1.289 kontakte** (tetori: 1.244). Te dosja kryesore tash ka nga 6 lista
+  për çdo profil: IT 1.289, Prozess 233, Beratung 599 — "Pa perplasje".
+  - **Dropcontact-i (09:40–10:26):** 30 zona, 0 dështuan; 207 të pyetur →
+    **46 email**; 34 falas nga regjistri; 33 të paguara po jo për dërgim
+    (catch-all). **~79 kredite** (4.824 → 4.746). Pak gjetje, siç pritej: 148
+    emrat e vjetër s'kishin rezultat në shtator dhe kryesisht s'kanë as tash.
+  - **Krahasimi me listat e tetorit, rresht për rresht:** +45 të gjetur sot;
+    asgjë e tetorit s'humbi. INTERBYTES (interbytes.de) kaloi nga zona 65 te
+    36 — i njëjti person, i njëjti email, rregulli "zona më e vogël e mban".
+    Një nga 46 (DUOSYS, zona 36) s'hyri se i njëjti person (Sascha Gerber)
+    është në listë te firma motër HEFCOM IT — rregulli "një person, një
+    rresht". Listat e tetorit: `arkiv-listat-vjetra/sammellistat-e-vjetra/`.
+  - **Kontrolli (`listen-pruefung.py --zielgruppe=it`):** 236 gjetje në 1.289
+    rreshta: 123 domain email ≠ faqja, 97 faqe s'u hapën, 11 gabime HTTP, 3
+    pa telefon, 1 numër shumë i gjatë, 1 Anrede. 0 dublikata, 0 email
+    gjenerale. **76 nga 97 faqet rrinë te Strato (`81.169.145.x`)**, që pas
+    vizitave të shumta brenda pak sekondash na refuzoi (https: connection
+    refused, http: 503) — pra s'janë firma të mbyllura; vetëm 2 emra
+    domain-i s'ekzistojnë më. Raporti: `Listen-Pruefbericht-20261201-1030.xlsx`.
+  - **Mosha e kontrollit të adresave (para fushatës IT):** 761 deri 60 ditë,
+    386 61–90 ditë, **142 më të vjetra se 90 ditë** (më e vjetra 11.08).
+    Prozess dhe Beratung: të gjitha nën 60 ditë.
+  - Dafina (01.12): *"bej edhe profilet IT"*; pastaj, për 148 emrat e
+    vjetër: **"Të gjithë 208"**.
+  - **Gabim i rrezikshëm i kapur para se të bënte dëm:** `after-collection.sh
+    lists` e thërriste `it-firmat-jashte.py --hiq` për çdo grup. Për IT-në,
+    prova pa `--hiq` tregoi se do t'i kalonte **të 1.244 kontaktet** IT te
+    "IT - hequr" (listat IT janë vetë firmat IT). Rutina s'kishte vrapuar
+    kurrë për IT-në. Tash rutina e kapërcen këtë hap për IT-në dhe vegla
+    ndalet vetë me `--zielgruppe=it` (test te
+    `tests/test_it_firmat_jashte_sheet.py`).
+  - **Dropcontact-i i mban përgjigjet e një batch-i vetëm disa javë.** Për
+    batch-in e 21.10 (41 ditë) përgjigjet "Request not ready yet" pa fund;
+    ai i 27.11 (4 ditë) vjen menjëherë. Vrapimi në dosjen e vjetër të zonës
+    e kërkon batch-in e vet të paguar para se të pyesë këdo, prandaj priste
+    15 minuta për zonë dhe pastaj e ndalte zonën (22 nga 28 zona IT kishin
+    batch të vjetër). U ndal më 09:31 — **0 batch të dërguar, 0 kredite**.
+    Ndreqja: `--new-folder` te `zona32-dropcontact.py` (dosje e re me datën
+    e sotme, ndërrohet vetëm data — cepi 414 mbetet `zona41-dropcontact-cep-…`);
+    `after-collection.sh` e jep gjithmonë, edhe te preview. Lista e zonës i
+    bashkon të gjitha dosjet Dropcontact të zonës. 5 teste
+    (`tests/test_dropcontact_new_folder.py`).
+  - **Ndreqje e shënimit të 27.11:** "125 që s'u pyetën kurrë që nga
+    shtatori" ishte **gabim**. Dosjet Dropcontact të zonave 32–39 nga gushti
+    e shtatori (para 03.09) ruanin vetëm numrat rendorë, jo emrat: rreth 400
+    persona u pyetën pa rezultat dhe regjistri s'i sheh. Preview i 01.12
+    (të gjitha zonat IT, dosje të reja): **208 për t'u pyetur = 60 emra të
+    rinj** (nga rileximi i 27.11) **+ 148 emra të vjetër** (146 te zonat
+    32–39, me shumë gjasë të pyetur pa rezultat). Dropcontact-i merr kredit
+    vetëm kur gjen adresë; asnjë adresë e gjetur s'paguhet dy herë.
+  - **Cepat IT 414 e 452:** kontaktet e tyre shkojnë te listat e zonave 41 e
+    45; `zona32-itliste-final.py` tash e thotë qartë ("is a corner of zone
+    41") dhe rutina i numëron veç, jo si "failed".
+  - Testet: 2.099 kaluan, 0 dështuan (para vrapimit të paguar).
+
 - **26.11–01.12.2026 — PROFILI I TRETË (Unternehmensberater) U MBYLL ME
   HAIKU. Listat Beratung: 599 kontakte gati për dërgim; listat Prozess:
   233. Asnjë person në dy profile.**
@@ -142,8 +199,14 @@ vërtetë.
     `ZONAT="..." ZIELGRUPPE=unternehmensberater ./werkzeuge/zones-rejudge.sh`;
     të rejat: `ZONAT="..." ZIELGRUPPE=unternehmensberater PRAG=8
     ./werkzeuge/zones-run.sh`. Docker-i duhet të jetë ndezur.
-  - Hapat që mbeten: (1) dhe (2) u kryen më 01.12 (67 personat; listat
-    Prozess); (3) IT, kur ta
+  - Hapat që mbeten (gjendja 01.12, pas IT-së): (a) para një fushate IT:
+    rikontrolli i adresave më të vjetra se 90 ditë (142 më 01.12, rriten
+    çdo ditë; pa `NO_REFRESH`, me `--new-folder` që e jep rutina); (b)
+    `python -m pipeline master-db` — shkruan edhe te Postgres-i lokal
+    (numrat e firmave), prandaj vetëm kur ta kërkojë Dafina; (c) Jira: pret
+    çelësin e ri; (d) serveri: vetëm me fjalën e Dafinës.
+  - Hapat e vjetër (para 01.12): (1) dhe (2) u kryen më 01.12 (67 personat;
+    listat Prozess); (3) IT u krye më 01.12 (shih më lart); më parë: IT, kur ta
     thotë Dafina: `NO_REFRESH=1 ZONAT="30 32 33 34 35 36 38 39 40 45 48 501
     51 5384 55 560 58 60 634 637 67 68 70 76 8225 840 85 86"
     ZIELGRUPPE=it ./werkzeuge/after-collection.sh dropcontact`, pastaj
@@ -1824,6 +1887,12 @@ rezultati dukej i plotë. Kjo ishte dita e gjashtë e kësaj forme në tri javë
 
 ## Vendimet
 
+- **01.12.2026 — IT: pyeten të gjithë 208 personat (Dafina).** 60 emra të
+  rinj dhe 148 të vjetër, që me shumë gjasë u pyetën në gusht–shtator pa
+  rezultat (në dosje që s'ruanin emrat). Pse: Dropcontact-i merr kredit
+  vetëm kur gjen adresë, dhe asnjë adresë e gjetur s'paguhet dy herë.
+  Shmangia e pranuar: një pjesë u pyetën 89–90 ditë më parë, pra brenda
+  afatit 90-ditor për "pa rezultat".
 - **01.12.2026 — Një person në dy profile: e mban lista Prozess
   (Dafina).** 67 persona ishin edhe te listat Prozess edhe te listat e reja
   Beratung, me të njëjtin email. Mbeten te Prozess; te Beratung kalojnë te

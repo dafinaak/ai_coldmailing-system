@@ -12,6 +12,12 @@
 #                                     zona32-dropcontact.py); the refresh comes
 #                                     before a campaign is sent
 #
+# Every Dropcontact run of a zone writes into a folder of its own, dated
+# today (--new-folder of zona32-dropcontact.py, 01.12.2026): Dropcontact
+# keeps the answers of a batch only for some weeks, and a run in a zone's
+# old folder waited on them 15 minutes per zone. The final list joins all
+# Dropcontact folders of a zone, so nothing is lost.
+#
 # Three separate steps on purpose:
 #   preview      FREE - who would be asked, who comes free from the register
 #                (zona32-dropcontact.py --nur-zeigen); nothing is sent.
@@ -53,7 +59,7 @@ preview)
   for Z in $ZONES; do
     echo "===== ZONE $Z =====" >> "$LOG"
     if ! $PY werkzeuge/zona32-dropcontact.py --zone="$Z" --zielgruppe="$ZG" \
-        --nur-zeigen $REFRESH_FLAG >> "$LOG" 2>&1; then
+        --nur-zeigen --new-folder $REFRESH_FLAG >> "$LOG" 2>&1; then
       FAILED="$FAILED $Z"
     fi
   done
@@ -68,7 +74,7 @@ dropcontact)
   OK=0; FAILED=""
   for Z in $ZONES; do
     if $PY werkzeuge/zona32-dropcontact.py --zone="$Z" --zielgruppe="$ZG" \
-        $REFRESH_FLAG >> "$LOGS/dc-$ZG.log" 2>&1; then
+        --new-folder $REFRESH_FLAG >> "$LOGS/dc-$ZG.log" 2>&1; then
       OK=$((OK+1))
     else
       FAILED="$FAILED $Z"; echo "   ZONE $Z FAILED - see $LOGS/dc-$ZG.log"
@@ -77,12 +83,16 @@ dropcontact)
   echo "Dropcontact: $OK fine, failed:${FAILED:- none}"
   ;;
 lists)
-  OK=0; NOBODY=0; NO_EMAIL=""; FAILED=""
+  OK=0; NOBODY=0; NO_EMAIL=""; FAILED=""; CORNERS=""
   for Z in $ZONES; do
     LOG="$LOGS/list-$ZG-$Z.log"
     if $PY werkzeuge/zona32-itliste-final.py --zone="$Z" --zielgruppe="$ZG" \
         > "$LOG" 2>&1; then
-      OK=$((OK+1))
+      if grep -q "is a corner of zone" "$LOG"; then
+        CORNERS="$CORNERS $Z"       # IT corner: in the list of its main zone
+      else
+        OK=$((OK+1))
+      fi
     elif grep -q "asnje rezultat Dropcontact-i" "$LOG"; then
       NOBODY=$((NOBODY+1))          # nobody to ask in this zone
     elif grep -q "nxori liste te zbrazet" "$LOG"; then
@@ -92,11 +102,17 @@ lists)
     fi
   done
   echo "Zone lists: $OK with contacts, $NOBODY with nobody to ask, without" \
-       "any address:${NO_EMAIL:- none}, failed:${FAILED:- none}"
+       "any address:${NO_EMAIL:- none}, failed:${FAILED:- none}" \
+       "${CORNERS:+| corners, in the list of their main zone:$CORNERS}"
   echo "--- lists per ten zones ---"
   $PY werkzeuge/zonen-sammelliste.py 30 40 50 60 70 80 --zielgruppe="$ZG"
-  echo "--- IT firms out ---"
-  $PY werkzeuge/it-firmat-jashte.py --zielgruppe="$ZG" --hiq
+  # Only for the consultant groups: the IT lists ARE the IT firms, and on
+  # them this step would move every row out (seen 01.12.2026: 1,244 of
+  # 1,244, before the IT lists ever went through this routine).
+  if [ "$ZG" != "it" ]; then
+    echo "--- IT firms out ---"
+    $PY werkzeuge/it-firmat-jashte.py --zielgruppe="$ZG" --hiq
+  fi
   # Dafina, 01.12.2026: a person a Prozess list has leaves the Beratung
   # list (to its sheet "Prozess - hequr"). It runs for every group: a
   # rebuilt Beratung list brings those people back from the zone lists,

@@ -11,6 +11,11 @@ first came out without those two zones; the process consultant list of
 Now a zone is unknown only when no group has it, and the check that the
 zone belongs to the chosen group stays as it was.
 
+For IT the two are corners, not zones with a list of their own: their
+contacts go into the lists of zones 41 and 45. Since 01.12.2026 the tool
+says so and ends without an error, instead of "nuk rri te grupi" - which a
+routine over all IT zones would have counted as two failed zones.
+
 The source folders are not looked at here: whether the data of a zone is
 on this machine is the next gate of the tool, not the one under test.
 """
@@ -53,10 +58,17 @@ def test_a_zone_only_the_consultant_groups_have_is_not_unknown(
     assert tool.ZIELGRUPPE.schluessel == group
 
 
-def test_the_zone_must_still_belong_to_the_chosen_group(monkeypatch):
+@pytest.mark.parametrize("zone, main_zone", [("414", "41"), ("452", "45")])
+def test_for_it_the_two_corners_point_to_their_main_zone(
+        monkeypatch, capsys, zone, main_zone):
+    """For IT the two are corners: their contacts are in the lists of zones
+    41 and 45 (01.12.2026). The tool says so and ends without an error, so a
+    routine over all zones does not count them as failed."""
     with pytest.raises(SystemExit) as stop:
-        load_tool(monkeypatch, "--zone=452", "--zielgruppe=it")
-    assert "nuk rri te grupi" in str(stop.value)
+        load_tool(monkeypatch, f"--zone={zone}", "--zielgruppe=it")
+
+    assert stop.value.code == 0
+    assert f"is a corner of zone {main_zone}" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("group", ["it", "unternehmensberater"])

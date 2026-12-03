@@ -32,6 +32,7 @@ one - and our rule throws it away. So:
 ASNJE email nuk dergohet askujt. Instantly nuk preket fare.
 """
 import json
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -1167,6 +1168,26 @@ if _fehlt:
              f"te dilte pa ato dhe do te dukej e plote. Ndreqe emrin te "
              f"ZONEN ose rinis mbledhjen.")
 LAUF = PROJEKT / "laeufe/leadquellen" / ZONEN[ZONE]["lauf"]
+
+# --new-folder (01.12.2026): this run writes into a folder of its own - the
+# name of the zone's folder with today's date - and leaves the old one as
+# it is. Dropcontact keeps the answers of a batch only for some weeks:
+# asked on 01.12.2026 for the batches of October, it said "Request not
+# ready yet" without end. A run in the OLD folder fetches that folder's
+# paid batches again before it asks anyone, so it waited 15 minutes per
+# zone and then stopped the zone - 22 of 28 IT zones had such a batch.
+# In a new folder the old answers come from the register (they are on
+# disk), only new people are asked, and the final list joins every
+# Dropcontact folder of the zone. Replacing only the date keeps the
+# corners right: "414" stays "zona41-dropcontact-cep-...", in zone 41.
+NEW_FOLDER = "--new-folder" in sys.argv[1:]
+if NEW_FOLDER:
+    _today = datetime.now().strftime("%Y-%m-%d")
+    _name, _found = re.subn(r"\d{4}-\d{2}-\d{2}$", _today, LAUF.name)
+    if not _found:
+        sys.exit(f"--new-folder: the folder name {LAUF.name!r} does not end "
+                 f"with a date, so there is no date to replace.")
+    LAUF = LAUF.with_name(_name)
 
 
 def log(*teile):

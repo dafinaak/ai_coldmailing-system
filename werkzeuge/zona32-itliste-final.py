@@ -1352,6 +1352,19 @@ for _a in sys.argv[1:]:
 # belongs to the chosen group is the next check.
 if not any(ZONE in tabelle for tabelle in ZONEN_JE_ZIELGRUPPE.values()):
     sys.exit(f"Unbekannte Zone {ZONE!r}")
+# For IT, "414" and "452" are corners collected on 30.09.2026 with circles of
+# their own; zona32-dropcontact.py writes their contacts into the folders of
+# zones 41 and 45, whose lists take them in ("quellen" of 41 and 45 above).
+# They have no list of their own - said here plainly, so that a routine over
+# all zones does not count them as failed, while a zone missing from a
+# table by mistake still stops below.
+CORNER_OF = {"it": {"414": "41", "452": "45"}}
+_main_zone = CORNER_OF.get(ZIELGRUPPE.schluessel, {}).get(ZONE)
+if _main_zone:
+    print(f"Zone {ZONE} ({ZIELGRUPPE.name}) is a corner of zone "
+          f"{_main_zone}: its contacts are in the list of zone "
+          f"{_main_zone}, it has no list of its own.")
+    sys.exit(0)
 ZONEN = ZONEN_JE_ZIELGRUPPE[ZIELGRUPPE.schluessel]
 if ZONE not in ZONEN:
     sys.exit(f"Zona {ZONE!r} nuk rri te grupi {ZIELGRUPPE.schluessel!r}")

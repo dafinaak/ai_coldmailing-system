@@ -30,6 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import requests
 
+from pipeline import host_limiter
 from pipeline.website import _sichtbarer_text
 
 STARTWERT = 20260821
@@ -64,8 +65,12 @@ UNTERSEITEN = re.compile(
 
 def hole(url: str, max_zeichen: int = 12000):
     try:
-        a = requests.get(url, timeout=12,
-                         headers={"User-Agent": "Mozilla/5.0 (Recherche)"})
+        # Through the one limiter of the process (10.12.2026), like
+        # pipeline.website.fetch_text: start page plus up to six subpages
+        # of the same firm, ten firms at a time, is exactly the pattern
+        # that got the list check refused by Strato on 01.12.2026.
+        a = host_limiter.shared().request(url, lambda: requests.get(
+            url, timeout=12, headers={"User-Agent": "Mozilla/5.0 (Recherche)"}))
         a.raise_for_status()
         return a.text, _sichtbarer_text(a.text)[:max_zeichen]
     except requests.RequestException:

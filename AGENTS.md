@@ -171,8 +171,8 @@ OpenStreetMap". E ruan testi `tests/test_collect_without_gelbe_seiten.py`.
 ## Në zonë hyn vetëm firma me kod postar nga lista (nga 10.09.2026)
 
 Një firmë i takon një zone vetëm nëse një nga burimet e zonës (Maps, OSM,
-MailCom) ia jep kodin postar, dhe ai kod është në listën e Oliverit për
-atë zonë. Firma pa kod postar nuk hyn — as në listë, as në raportin e
+MailCom, Overture) ia jep kodin postar, dhe ai kod është në listën e
+Oliverit për atë zonë. Firma pa kod postar nuk hyn — as në listë, as në raportin e
 burimeve. Kodi i Handelsregister-it (Dropcontact) nuk vlen si provë:
 ai është selia zyrtare, jo zyra që kërkuam.
 
@@ -200,6 +200,30 @@ jashtë pa u vënë re. Prandaj zonat 40–69 marrin kodet nga
 qytete). Origjinali mbetet i paprekur. Ndreqja bëhet me
 `werkzeuge/plz-list-correction.py`, dhe shënimi për Oliverin është te
 `docs/postal-code-list-40-69-correction.md`.
+
+**Plotësim (Vendim i Dafinës, 10.12.2026): Overture Maps.** Overture Maps
+Places është burim i përhershëm dhe falas për çdo zonë, krahas Maps-it dhe
+OSM-së. Edhe për të vlen rregulli i mësipërm: vendi hyn vetëm me një kod
+postar nga lista e zonës. Katrori i kërkimit (rrethi i zonës, i zgjeruar 5
+km) nuk vendos asgjë; vendos kodi. Jashtë mbeten edhe vendet e mbyllura
+(përgjithmonë ose përkohësisht) dhe vendet nga një shtet tjetër. Facebook-u,
+Instagram-i, Gelbe Seiten-i e të ngjashme nuk vlejnë si faqe e firmës. Email-at
+e Overture-s nuk merren — email-in e jep vetëm Dropcontact-i. Firmat e
+Overture-s ndjekin rrugën e Maps-it: pa `fusionieren`, pa bashkim me emër
+apo me emër + kod postar, dhe kalojnë nëpër të njëjtat kontrolle (profili,
+automatizimi, Impressum-i, Dropcontact-i).
+
+Shteti dhe formati i kodit vijnë nga zona (`land`, `plz_format` te
+`pipeline/zonen.py`; kur mungojnë: Gjermani, 5 shifra), kategoritë nga
+profili (`overture_categories`, `overture_exclude` te
+`pipeline/zielgruppen.py`). Ku zbatohet: `pipeline/sources/overture.py`. E
+ruajnë `tests/test_overture.py`, `tests/test_overture_categories.py` dhe
+`tests/test_overture_chain.py`.
+
+Pse: Dafina, 10.12.2026, pas takimit për CompanyScout — një sistem i
+vetëm, dhe nga CompanyScout merret vetëm burimi Overture. Leximi i parë i
+zonës 30 (Hannover) dha falas 719 firma IT dhe 422 UB, dhe pothuajse çdo
+vend kishte kod postar (1.023 nga 1.027).
 
 ## Te Jira shkruhet me llogarinë e Dafinës (nga 23.09.2026)
 

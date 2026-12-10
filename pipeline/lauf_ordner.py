@@ -53,6 +53,22 @@ _DATUM_AM_ENDE = re.compile(r"-\d{4}-\d{2}-\d{2}$")
 _NUR_EIN_DATUM = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
+def dated_runs(leadquellen_dir, zone: str, schluessel: str, art: str) -> list:
+    """The runs of one kind ("overture", "overpass" ...) of this zone and
+    profile that hold a firmen.json, oldest first (10.12.2026).
+
+    The name is built by the profile (Zielgruppe.lauf_ordner), so the
+    consultants' "zona30-ub-overture-..." is never taken for IT, and the
+    dash after the number keeps "zona30-..." out of zone 3. A run folder
+    ends in its date - the same rule as aufloesen() below: a copy made by
+    hand ("...-overture-test") is no run."""
+    stamm = zielgruppe(schluessel).lauf_ordner(zone, art, "")
+    return sorted(
+        o.name for o in Path(leadquellen_dir).glob(f"{stamm}*")
+        if _NUR_EIN_DATUM.match(o.name[len(stamm):])
+        and (o / "firmen.json").is_file())
+
+
 def aufloesen(ordner_namen, leadquellen_dir) -> list:
     """Jeden Namen auf den Ordner bringen, der wirklich da ist.
 

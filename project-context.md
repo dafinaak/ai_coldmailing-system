@@ -22,6 +22,60 @@ vërtetë.
 
 ## Gjendja tash
 
+- **10.12.2026 — OVERTURE MAPS SI BURIM I TRETË, FALAS: PJESËT A, B DHE C
+  GATI.** Pjesa D (piloti mbi zonën 30):
+  - D1 u krye falas: IT 719, Prozess 478 dhe UB 478 firma Overture. Prozess
+    dhe UB kanë të njëjtat vende.
+  - D2 u krye me fjalën e Dafinës: 1.286 firma të reja, 2.029 thirrje AI,
+    0,70 $, 18 minuta. Profilin e kaluan IT 13, Prozess 4 dhe UB 120. Me
+    drejtues dhe pa automatizim mbetën 10, 2 dhe 55.
+  - D3 (Dropcontact) pret fjalën e Dafinës: 54 persona të rinj nga
+    Overture, rreth 40 kredite. Me rikontrollin 90-ditor të IT-së do të
+    ishin 97 persona dhe rreth 72 kredite.
+  - Filtri kërkon Docker-in e ndezur (Postgres-i me klasifikimin e vjetër
+    të automatizimit). Më 10.12 u desh ndezur para filtrit.
+
+  Plani, vendimet dhe progresi: `docs/plan-overture-2026-12-10.md` (pjesët
+  A–E, çdo PRIT me fjalën e Dafinës).
+  - Gati dhe provuar: moduli `pipeline/sources/overture.py` (lexon Overture-n
+    falas me DuckDB, vetëm pjesën që i duhet zonës); zonat marrin fushat
+    opsionale `land` / `plz_format` (pa to: Gjermani, 5 shifra); kategoritë
+    për profil te `pipeline/zielgruppen.py`; rregulli i zonës te `AGENTS.md`
+    e përfshin Overture-n. Zona 30, lexim provë: 719 firma IT, 422 UB.
+  - **Pjesa C, zinxhiri (gati dhe provuar, pa asnjë thirrje me pagesë):**
+    - `werkzeuge/zonen-overture.py` (`--zone=` / `--alle`, `--zielgruppe=`,
+      `--neu`).
+    - `zonen-komplett.sh` me radhën Overpass → Overture → Maps. Maps-i
+      s'thërret Apify-n kur vrapimi i paguar është në disk, dhe kufiri i
+      tij vjen nga konfigurimi (`maps_kufi`, 0 = pa Maps).
+    - Filtri i jep firmës së njohur gjykimin gati (`--judged-in`, pa AI) dhe
+      s'e rifiltron një dosje të gjykuar.
+    - Dropcontact-i, lista dhe eksporti e marrin vetë dosjen më të re të
+      gjykuar të Overture-s. Ajo shton vetëm firma të reja.
+    - Raporti i burimeve dhe eksporti numërojnë çdo profil veç (deri tash
+      i përzienin të tre profilet e zonës), me ndarjet mes burimeve dhe me
+      kombinimin e burimeve për çdo kontakt final.
+    - Udhëzuesi "Si shtohet një zonë e re" është më poshtë.
+    - Gjithë suita: 1.960 kalojnë, 0 dështojnë.
+  - **Pjesa B, vizitat e faqeve (gati dhe provuar):** `pipeline/host_limiter.py`
+    — një kërkesë njëherësh për server (serveri = rrjeti, tri numrat e parë
+    të adresës IPv4), 1,5 s pushim nga fundi i kërkesës, më së shumti 8
+    kërkesa njëherësh gjithsej, edhe dy tentime pas refuzimit, timeout-it,
+    429 e 503 (pritje 5 s e 15 s; `Retry-After` deri në 60 s). E përdorin
+    `pipeline/website.py`, `pipeline/sources/impressum.py`,
+    `werkzeuge/listen-pruefung.py` dhe `werkzeuge/audit-not-automation.py`,
+    përmes `host_limiter.shared()`. Një vegël e re që viziton faqe firmash
+    duhet ta përdorë të njëjtin (propozimi për rregull te `AGENTS.md` pret
+    fjalën e Dafinës).
+  - **Kontrolli i listave IT të 01.12, dy herë më 10.12 (falas):** nga 97
+    faqet që s'u hapën më 01.12 tash hapen 81; të 76-tat e Strato-s hapen
+    që me kërkesën e parë, Strato s'refuzoi asnjë kërkesë. 16 s'hapen për
+    arsye të vërteta (3 emra s'ekzistojnë më, 5 serverë heshtin, 3 e
+    mbyllin lidhjen, 4 certifikata të prishura, 1 pa rrugë). 50 nga 1.370
+    kërkesa u riprovuan; zgjati rreth 14,5 minuta. Raportet:
+    `Listen-Pruefbericht-20261210-1251.xlsx` dhe `-1339.xlsx`.
+  - Asnjë thirrje me pagesë, asgjë te `laeufe/`.
+
 - **01.12.2026 — IT: DROPCONTACT PËR 208 PERSONA DHE LISTAT E REJA. U
   kry.** Listat: `IT-Liste-Emails-Zonat-*-20261201-1027/1028.xlsx`,
   **1.289 kontakte** (tetori: 1.244). Te dosja kryesore tash ka nga 6 lista
@@ -1885,6 +1939,142 @@ rezultati dukej i plotë. Kjo ishte dita e gjashtë e kësaj forme në tri javë
     PLR 30-39 që kemi këtu — duket ndërtuar nga një version tjetër i
     listës. Nuk u prek.
 
+## Si shtohet një zonë e re
+
+Gjendja: 10.12.2026, pasi Overture-a hyri në zinxhir (plani i Overture-s,
+pjesa C). Komandat nisen nga dosja e projektit. Profili shkruhet `it`,
+`prozess` ose `unternehmensberater`; pa të vlen `it`. Hapat që paguajnë
+janë shënuar, dhe nuk nisen pa fjalën e Dafinës, me numrat dhe koston para.
+
+**1. Zona te `pipeline/zonen.py`.** Shto një rresht te tabela `ZONEN`, me
+numrin e zonës si çelës. Tabelat e dy profileve të tjera (`ZONEN_PROZESS`,
+`ZONEN_UB`) dalin vetë prej saj, me të njëjtën gjeografi — vetëm emrat e
+dosjeve ndryshojnë. Fushat:
+
+- `stadt` — emri i qytetit (del edhe te emri i Excel-it);
+- `kreise` — një rreth `{"ort": ..., "mitte": (gjerësia, gjatësia),
+  "radius": km}`, ose një rreth për çdo qytet kur qytetet janë larg njëri-
+  tjetrit (ndryshe paguhet Maps-i për tokën mes tyre);
+- `plz` — emri i skedarit me kodet postare te `laeufe/leadquellen/` (hapi 2);
+- `lauf` — emri i dosjes së Maps-it për IT, `zona<NR>-<qyteti>-<data>`;
+- kur duhen: `maps_dazu` (vendet që vrapimi i Maps-it i një zone fqinje i
+  ka paguar tashmë brenda kësaj zone); `land` dhe `plz_format` për një
+  zonë jashtë Gjermanisë (pa to: Gjermani, 5 shifra); `maps_kufi` për ta
+  ndryshuar kufirin e Maps-it vetëm te kjo zonë, gjithmonë me profilin:
+  `"maps_kufi": {"it": 60}` (0 = pa Maps).
+
+Pastaj, **me dorë**, te dy vegla që i mbajnë tabelat e veta (kjo mbetet punë
+dore edhe pas Overture-s):
+
+- `werkzeuge/zona32-dropcontact.py` — te `ZONEN`, `ZONEN_PROZESS` dhe
+  `ZONEN_UB`: `laeufe` (dosjet e Maps-it dhe të Overpass-it) dhe `lauf`
+  (dosja e Dropcontact-it);
+- `werkzeuge/zona32-itliste-final.py` — te të tri tabelat: `lauf` dhe
+  `quellen`; dhe emri i burimit për çdo dosje te `QUELLE_FIRMA` (pa të,
+  kolona "Quelle - Firma" e listës tregon "?").
+
+Dosjen e Overture-s s'ka nevojë ta shkruash askund: të dyja veglat e
+gjejnë vetë dosjen më të re të gjykuar të zonës dhe të profilit.
+
+Kontrolli i tabelës: `.venv/bin/python -m pytest tests/test_zonen.py -q`
+(rrethi e mbulon çdo kod të listës, nuk është tepër i madh, kodet i
+takojnë zonës).
+
+**2. Kufijtë dhe kodet postare.** Lista e kodeve është një skedar tekst te
+`laeufe/leadquellen/`, një kod për rresht (p.sh.
+`plz-liste-oliver-zona<NR>.txt`), dhe shkruhet me dorë — s'ka vegël që e
+bën. Për zonat 40–69 kodet merren nga
+`daten/plz-liste-oliver-40-69-corrected.csv` (origjinali s'përdoret). Lista
+vendos kush hyn në zonë: një firmë hyn vetëm me një kod nga kjo listë,
+cilido qoftë burimi (rregulli te `AGENTS.md`). Rrethi duhet ta mbulojë kodin
+më të largët dhe të mos hyjë thellë në qytetin fqinj. Overture-a lexon
+brenda rrethit të zgjeruar me 5 km, po edhe aty vendos vetëm kodi.
+Kontrolli: `tests/test_zonen.py`, si te hapi 1.
+
+**3. Overpass (OSM) — falas.**
+
+```
+.venv/bin/python werkzeuge/zonen-overpass.py --zone=<NR> --zielgruppe=it
+```
+
+Shkruan dosjen `laeufe/leadquellen/zona<NR>[-prozess|-ub]-overpass-<data>/`.
+Zinxhiri i hapit 5 e bën vetë këtë hap dhe e kapërcen kur dosja ekziston.
+
+**4. Overture — falas.**
+
+```
+.venv/bin/python werkzeuge/zonen-overture.py --zone=<NR>                   # të tri profilet
+.venv/bin/python werkzeuge/zonen-overture.py --zone=<NR> --zielgruppe=it
+.venv/bin/python werkzeuge/zonen-overture.py --alle --zielgruppe=it        # çdo zonë e tabelës
+.venv/bin/python werkzeuge/zonen-overture.py --zone=<NR> --zielgruppe=it --neu
+```
+
+Shkruan `laeufe/leadquellen/zona<NR>[-prozess|-ub]-overture-<data>/` me
+`firmen.json` dhe `overture-meta.json` (versioni i Overture-s, licenca,
+koha e nisjes dhe e mbarimit, numrat). Kur dosja ekziston, zona kapërcehet;
+`--neu` e lexon prapë në një dosje me datën e sotme. Një lexim i ndërprerë
+s'lë gjysmë dosjeje: nisja e radhës e vazhdon aty ku mbeti. Në fund del një
+përmbledhje për çdo zonë. Firmat e Overture-s s'janë ende të gjykuara —
+filtri i profilit i gjykon (hapi 5), dhe deri atëherë Dropcontact-i dhe
+lista s'e marrin këtë dosje.
+
+**5. Zinxhiri i plotë.**
+
+```
+DRY_RUN=1 ./werkzeuge/zonen-komplett.sh <NR>         # vetëm tregon: pa Apify, pa AI, pa shkrim
+./werkzeuge/zonen-komplett.sh <NR>                   # IT
+ZIELGRUPPE=unternehmensberater ./werkzeuge/zonen-komplett.sh <NR>
+MAX_USD=2.40 ./werkzeuge/zonen-komplett.sh <NR>      # tavan parash për Maps-in
+PA_SERVER=1 ./werkzeuge/zonen-komplett.sh <NR>       # pa hapin e serverit
+```
+
+Radha: Overpass (falas) → Overture (falas) → Google Maps (**paguhet**, te
+Apify) → filtri i profilit për çdo dosje që s'është gjykuar ende
+(**paguhet**, AI) → Excel-i → raporti i burimeve → serveri. Kufiri i
+Maps-it vjen nga konfigurimi (`maps_kufi`: te profili, pastaj te zona;
+parazgjedhja 110; 0 = hapi i Maps-it kapërcehet). Një vrapim i Maps-it që
+është shkarkuar tashmë merret nga disku, pa Apify. Firma që është gjykuar
+në një dosje tjetër të zonës e merr gjykimin gati, pa AI; një dosje e
+gjykuar nuk filtrohet më (filtri do t'i fshinte rigjykimet e mëvonshme).
+Nisja pa `DRY_RUN=1` vetëm me fjalën e Dafinës.
+
+Pastaj Dropcontact-i dhe listat:
+
+```
+ZIELGRUPPE=it ZONAT="<NR>" ./werkzeuge/after-collection.sh preview       # falas: kush do të pyetej
+ZIELGRUPPE=it ZONAT="<NR>" ./werkzeuge/after-collection.sh dropcontact   # PAGUAN kredite
+ZIELGRUPPE=it ZONAT="<NR>" ./werkzeuge/after-collection.sh lists         # falas: listat Excel
+```
+
+`dropcontact` vetëm me fjalën e Dafinës. Overture-a sjell këtu vetëm firma
+që burimet e tjera të zonës s'i njohin; një firmë e njohur mbetet ashtu si
+e kanë ato (gjykimi, personi, burimi), pra askush s'paguhet prapë. `lists`
+i bashkon dhjetëshet 30–80 (`zonen-sammelliste.py 30 40 50 60 70 80`): një
+zonë jashtë 30–89 s'hyn te lista e dhjetëshes pa e shtuar atje.
+
+**6. Eksportet dhe raportet.**
+
+```
+.venv/bin/python werkzeuge/zone-source-report.py --zone=<NR> --zielgruppe=it   # vetëm lexim
+.venv/bin/python werkzeuge/zone-source-report.py --zone=<NR>                   # çdo profil
+.venv/bin/python werkzeuge/zona32-export.py --zone=<NR> --zielgruppe=it
+.venv/bin/python werkzeuge/ne-server.py --nur-shiko
+.venv/bin/python werkzeuge/ne-server.py
+```
+
+- Raporti i burimeve (vetëm lexon; e nis edhe hapi 6 i zinxhirit): për çdo
+  profil veç, sa firma solli çdo burim, sa i gjeti vetëm ai, me cilin burim
+  i ndan (Maps, OSM, Overture), sa firma i gjetën edhe dy burime të tjera a
+  më shumë, sa firma çdo kombinim burimesh — dhe nga cili kombinim vjen çdo
+  kontakt i listës përfundimtare më të re të zonës.
+- Eksporti (hapi 5 i zinxhirit): e rindërton `master.db` dhe e shkruan
+  `zona<NR>[-prozess|-ub]-<qyteti>-hapi1-<koha>.xlsx`; kolona e fundit
+  "Found By" tregon burimet e çdo firme, fleta "Sources" mban raportin e
+  burimeve. Me të dhëna të vërteta vetëm me fjalën e Dafinës (shkruan te
+  baza lokale).
+- `ne-server.py --nur-shiko` vetëm tregon; pa të, të dhënat shkojnë te
+  serveri — vetëm me fjalën e Dafinës.
+
 ## Vendimet
 
 - **01.12.2026 — IT: pyeten të gjithë 208 personat (Dafina).** 60 emra të
@@ -2689,6 +2879,8 @@ origjinali `daten/plz-liste-oliver-40-69.csv` nuk përdoret më për zonat.
 Pas çdo zone: `zonen-sammelliste.py 40` (ose 50, 60) për Excel-in e
 përbashkët.
 
+(Udhëzuesi i plotë, me Overture-n, nga 10.12.2026: pjesa "Si shtohet një
+zonë e re" më lart. Paragrafi më poshtë mbetet si u shkrua atëherë.)
 Si shtohet një zonë (si te zonat 40 e 41): skedari i kodeve
 `laeufe/leadquellen/plz-liste-oliver-zona<NR>.txt` nga lista e ndrequr,
 rreshti te `pipeline/zonen.py` (një rreth, ose `kreise` me një rreth për

@@ -147,3 +147,68 @@ def test_polygon_schliesst_sich_und_umschliesst_den_mittelpunkt():
     for lon, lat in ring:
         weg = entfernung_km((51.0, 9.0), (lat, lon))
         assert 49 <= weg <= 51, f"Eckpunkt liegt {weg:.1f} km statt 50 km weit"
+
+
+# --- Country and postal-code format per zone (10.12.2026) -----------------
+#
+# Overture reads a zone's country and postal-code format from the zone
+# config, so that a zone outside Germany needs config, not code. A zone
+# that does not say anything stays what every zone has been so far:
+# Germany, five digits. The zone "T1" below exists only in these tests.
+
+def _test_zone(monkeypatch, tmp_path, lines, **fields):
+    plz_file = tmp_path / "plz-liste-testzone.txt"
+    plz_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    monkeypatch.setattr(zonen, "PLZ_ORDNER", tmp_path)
+    monkeypatch.setitem(zonen.ZONEN, "T1", {
+        "mitte": (50.0, 10.0), "radius": 10, "stadt": "Testort",
+        "plz": plz_file.name, "lauf": "zonaT1-test", **fields})
+    return "T1"
+
+
+def test_zone_without_country_is_germany_with_five_digit_codes(
+        monkeypatch, tmp_path):
+    nummer = _test_zone(monkeypatch, tmp_path, ["30159", "# note", "", "30161"])
+    assert zonen.land(nummer) == "DE"
+    assert zonen.plz_kodes(nummer) == ["30159", "30161"]
+
+
+def test_zone_with_its_own_country_reads_its_own_postal_codes(
+        monkeypatch, tmp_path):
+    nummer = _test_zone(monkeypatch, tmp_path, ["AB-123", "# note", "CD-456"],
+                        land="XY", plz_format="[A-Z]{2}-[0-9]{3}")
+    assert zonen.land(nummer) == "XY"
+    assert zonen.plz_format(nummer) == "[A-Z]{2}-[0-9]{3}"
+    assert zonen.plz_kodes(nummer) == ["AB-123", "CD-456"]
+
+
+def test_code_that_breaks_the_zone_format_is_an_error_not_a_skip(
+        monkeypatch, tmp_path):
+    """A five-digit line is a valid German code, but not a code of a zone
+    whose format is two letters and three digits."""
+    nummer = _test_zone(monkeypatch, tmp_path, ["AB-123", "12345"],
+                        land="XY", plz_format="[A-Z]{2}-[0-9]{3}")
+    with pytest.raises(ValueError, match="Zeile 2"):
+        zonen.plz_kodes(nummer)
+
+
+def test_german_zone_still_rejects_a_four_digit_line(monkeypatch, tmp_path):
+    nummer = _test_zone(monkeypatch, tmp_path, ["30159", "3016"])
+    with pytest.raises(ValueError, match="Zeile 2"):
+        zonen.plz_kodes(nummer)
+
+
+def test_every_real_zone_keeps_exactly_its_postal_codes():
+    """Guard for the switch from the fixed five-digit check to the zone's
+    own format: for a zone that sets no format, the list must be the very
+    same as under the old rule, line by line."""
+    for zielgruppe, tabelle in zonen.ZONEN_JE_ZIELGRUPPE.items():
+        for nummer, zone in tabelle.items():
+            if "plz_format" in zone:
+                continue
+            old_rule = [z.strip() for z in zonen.plz_datei(nummer, zielgruppe)
+                        .read_text(encoding="utf-8").splitlines()
+                        if z.strip() and not z.strip().startswith("#")]
+            assert all(len(k) == 5 and k.isdigit() for k in old_rule)
+            assert zonen.plz_kodes(nummer, zielgruppe) == old_rule, (
+                f"{zielgruppe} zone {nummer}")

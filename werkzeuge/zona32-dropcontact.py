@@ -45,7 +45,7 @@ from pipeline.env import lade_dotenv  # noqa: E402
 lade_dotenv(PROJEKT / ".env")
 
 import os  # noqa: E402
-from pipeline import zonen  # noqa: E402
+from pipeline import zone_chain, zonen  # noqa: E402
 from pipeline.anrede_spalte import aus_lauf  # noqa: E402
 from pipeline.config import lade_globale_sperrlisten_eintraege  # noqa: E402
 from pipeline.dropcontact_register import load_register, person_key  # noqa: E402
@@ -1167,6 +1167,13 @@ if _fehlt:
     sys.exit(f"Zona {ZONE}: mungojne dosjet e burimit {_fehlt}. Lista do "
              f"te dilte pa ato dhe do te dukej e plote. Ndreqe emrin te "
              f"ZONEN ose rinis mbledhjen.")
+# Overture (Dafina, 10.12.2026): the newest judged Overture folder of the
+# zone comes after the folders above, found by itself - the table above is
+# written by hand and knows no Overture. It brings only firms the folders
+# above do not know (kontakte_sammeln), so nobody they know is paid for
+# again or judged anew.
+LAEUFE, OVERTURE_ORDNER, OVERTURE_NOTES = zone_chain.with_overture(
+    LAEUFE, PROJEKT / "laeufe/leadquellen", [ZONE], ZIELGRUPPE.schluessel)
 LAUF = PROJEKT / "laeufe/leadquellen" / ZONEN[ZONE]["lauf"]
 
 # --new-folder (01.12.2026): this run writes into a folder of its own - the
@@ -1212,6 +1219,10 @@ def kontakte_sammeln():
             vorher = firmen.get(kennung)
             if vorher is None:
                 firmen[kennung] = firma
+                continue
+            # A firm the other folders know stays as they have it: an
+            # Overture copy fills nothing in, so no new person is paid for.
+            if ordner in OVERTURE_ORDNER:
                 continue
             # Te njejten firme mund ta njohin dy burime. Deri me 03.09.2026
             # i dyti e mbishkruante te parin i tere - dhe nese Overpass-i
@@ -1664,6 +1675,8 @@ def main():
     log(f"ZONA {ZONE} - Hapi 2: Dropcontact + Anrede")
     log("Asnje email nuk dergohet. Instantly i paprekur.")
     log("=" * 62)
+    for note in OVERTURE_NOTES:
+        log(f"Overture: {note}")
 
     kontakte = kontakte_sammeln()
     log(f"1/6 kontakte te pranueshme: {len(kontakte)}")

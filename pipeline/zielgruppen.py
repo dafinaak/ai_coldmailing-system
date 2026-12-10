@@ -27,6 +27,10 @@ from pipeline import zonen
 from pipeline.branchen_filter import SYSTEM_PROMPT
 from pipeline.sources.overpass import STANDARD_MERKMALE
 
+# Places per search word at Google Maps when nothing else is set - the
+# value the zone chain has used since September (--kufi=110).
+STANDARD_MAPS_KUFI = 110
+
 # Dafinas Liste vom 15.10.2026, in ihrer Reihenfolge. "Prozessoptimierung"
 # stand zweimal drin und steht hier einmal: jeder Begriff kostet bis zu
 # 110 Orte bei Apify, ein doppelter zahlt dasselbe zweimal.
@@ -162,6 +166,23 @@ class Zielgruppe:
     # bleibt draussen. Dafina am 15.10.2026 fuer die Prozessberater
     # bestaetigt: "po vlen automatizimi edhe ketu".
     wettbewerber_pruefung: bool = True
+    # Overture Maps Places (10.12.2026): the categories this profile searches,
+    # and the ones left out even when they sit under one of them. Names from
+    # Overture's official list (daten/overture-taxonomy-2026-10-21.0.csv);
+    # tests/test_overture_categories.py checks each one against it. A
+    # profile without categories is skipped by Overture with a message -
+    # a new profile does not break the zone chain.
+    overture_categories: tuple = ()
+    overture_exclude: tuple = ()
+    # Google Maps (Apify, paid): how many places per search word - the
+    # cost brake (10 words x limit = the most places a zone can cost).
+    # Until 10.12.2026 the zone chain had it as --kufi=110 in its text;
+    # now it is config (Dafina, Part C3), so Maps can be narrowed or left
+    # out per profile without touching code. 0 = Maps is not used for the
+    # profile. A zone can set its own value for one profile:
+    # "maps_kufi": {"it": 60} in pipeline/zonen.py. Read through
+    # pipeline/zone_chain.maps_limit().
+    maps_kufi: int = STANDARD_MAPS_KUFI
 
     def lauf_ordner(self, zone: str, art: str, datum: str) -> str:
         """Emri i plote i nje dosje vrapimi - i vetmi vend qe e ndertón.
@@ -181,6 +202,24 @@ class Zielgruppe:
         return f"zona{zone}{self.ordner_teil}-{art}-*"
 
 
+# Overture categories, Dafina 10.12.2026 (after the A3 proposal).
+# IT: mobile_phone_repair sits under it_service_and_computer_repair in the
+# official tree - without the exclusion 22 phone shops of Hannover would
+# have come in. Firms with their own software (software_development) are
+# removed by the profile filter, as the rule of 31.08.2026 says.
+OVERTURE_IT = ("information_technology_company",
+               "it_service_and_computer_repair", "software_development",
+               "it_consultant")
+OVERTURE_IT_EXCLUDE = ("mobile_phone_repair",)
+# Overture has no category for process consultants. As with OSM's
+# office=consulting, both consulting profiles search the same categories
+# and their profile filter decides. In Hannover about a third of
+# b2b_business_management_service were consultancies by name; its two
+# children - headhunters and secretarial services - are not.
+OVERTURE_CONSULTING = ("business_consulting", "b2b_business_management_service")
+OVERTURE_CONSULTING_EXCLUDE = ("b2b_executive_search_consultants",
+                               "b2b_secretarial_service")
+
 ZIELGRUPPEN = {
     "it": Zielgruppe(
         schluessel="it",
@@ -189,6 +228,8 @@ ZIELGRUPPEN = {
         system_prompt=SYSTEM_PROMPT,
         listen_prefix="IT-Liste-Emails-",
         osm_merkmale=STANDARD_MERKMALE,
+        overture_categories=OVERTURE_IT,
+        overture_exclude=OVERTURE_IT_EXCLUDE,
     ),
     "prozess": Zielgruppe(
         schluessel="prozess",
@@ -198,6 +239,8 @@ ZIELGRUPPEN = {
         listen_prefix="Prozess-Liste-Emails-",
         osm_merkmale=(("office", "consulting"),),
         ordner_teil="-prozess",
+        overture_categories=OVERTURE_CONSULTING,
+        overture_exclude=OVERTURE_CONSULTING_EXCLUDE,
     ),
     "unternehmensberater": Zielgruppe(
         schluessel="unternehmensberater",
@@ -207,6 +250,8 @@ ZIELGRUPPEN = {
         listen_prefix="Beratung-Liste-Emails-",
         osm_merkmale=(("office", "consulting"),),
         ordner_teil="-ub",
+        overture_categories=OVERTURE_CONSULTING,
+        overture_exclude=OVERTURE_CONSULTING_EXCLUDE,
     ),
 }
 

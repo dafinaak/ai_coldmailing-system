@@ -5,6 +5,13 @@ pyyaml>=6.0
 # Below 1.0: tested on 0.116; 1.x moves to httpx2 and drops old parameters.
 anthropic>=0.116,<1
 pytest>=8.0
+# Overture Maps Places (pipeline/sources/overture.py, 10.12.2026): reads the
+# GeoParquet files straight from Overture's storage, only the columns and row
+# groups a zone needs. Pinned: 2.0.1 is the version tested against release
+# 2026-11-18.0 (schema 2.0.0) on Python 3.14; a newer DuckDB is a deliberate
+# step with the tests, not a silent one. On first use it downloads its httpfs
+# extension into ~/.duckdb (needs internet once per machine).
+duckdb==2.0.1
 
 # Web-Interface (Team-Bedienung im Browser, siehe web/)
 fastapi>=0.115

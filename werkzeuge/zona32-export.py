@@ -10,7 +10,13 @@ mbishkruhet.
 
 Perdorimi:
     python werkzeuge/zona32-export.py            # vetem zona 32
+    python werkzeuge/zona32-export.py --zone=30 --zielgruppe=unternehmensberater
     python werkzeuge/zona32-export.py --alle     # e gjithe baza
+
+Per profile, with Overture (Overture plan, C4, 10.12.2026): --zielgruppe
+(it, prozess, unternehmensberater; IT if left out) picks the profile's own
+folders and puts the profile in the file name. The last column "Found By"
+and the sheet "Sources" come from pipeline/zone_sources.py.
 """
 import json
 import sys
@@ -20,7 +26,12 @@ from pathlib import Path
 PROJEKT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJEKT))
 
+from pipeline import zone_chain, zone_sources  # noqa: E402
 from pipeline.dateiname import sicherer_teil  # noqa: E402
+from pipeline.lauf_ordner import dated_runs, gehoert_zu  # noqa: E402
+from pipeline.zielgruppen import ZIELGRUPPEN, zielgruppe  # noqa: E402
+
+LEADQUELLEN = PROJEKT / "laeufe/leadquellen"
 
 # Welche Zone exportiert wird - per --zone umschaltbar, damit derselbe
 # Export fuer 32, 33 ... funktioniert statt fest verdrahtet zu sein.
@@ -41,9 +52,16 @@ ZONEN = {
            "name": "zona34-kassel"},
 }
 ZONE = "32"
+ZIELGRUPPE = zielgruppe("it")
 for _a in sys.argv[1:]:
     if _a.startswith("--zone="):
         ZONE = _a.split("=", 1)[1]
+    elif _a.startswith("--zielgruppe="):
+        _schluessel = _a.split("=", 1)[1]
+        if _schluessel not in ZIELGRUPPEN:
+            sys.exit(f"Unknown profile {_schluessel!r} - known: "
+                     f"{', '.join(ZIELGRUPPEN)}")
+        ZIELGRUPPE = zielgruppe(_schluessel)
 
 # Zonat 32-34 rrijne te shkruara me dore me siper, qe eksportet e vjetra
 # te dalin saktesisht si me pare. Per zonat e reja (35 e tutje) dosjet
@@ -51,28 +69,34 @@ for _a in sys.argv[1:]:
 # nje burim i ri (Overpass, Gelbe Seiten) hyn ne eksport pa e prekur kete
 # skedar. Ndryshe do te harrohej nje dosje dhe firmat e saj do te dilnin
 # heshtazi si "not_checked".
-if ZONE in ZONEN:
-    PLZ_LISTE = PROJEKT / "laeufe/leadquellen" / ZONEN[ZONE]["plz"]
-    LAEUFE = [PROJEKT / "laeufe/leadquellen" / o for o in ZONEN[ZONE]["laeufe"]]
+if ZONE in ZONEN and ZIELGRUPPE.schluessel == "it":
+    PLZ_LISTE = LEADQUELLEN / ZONEN[ZONE]["plz"]
+    LAEUFE = [LEADQUELLEN / o for o in ZONEN[ZONE]["laeufe"]]
     NAME = ZONEN[ZONE]["name"]
 else:
     from pipeline import zonen as _zonen
     try:
-        _zone = _zonen.zone(ZONE)
+        _zone = _zonen.zone(ZONE, ZIELGRUPPE.schluessel)
     except KeyError as _gabim:
         sys.exit(str(_gabim))
-    PLZ_LISTE = _zonen.plz_datei(ZONE)
+    PLZ_LISTE = _zonen.plz_datei(ZONE, ZIELGRUPPE.schluessel)
     # Gelbe Seiten mbetet JASHTE (vendim i Dafines, 04.09.2026): u provua
     # mbi te teta zonat dhe dha zero kontakte. Dosjet e saj rrijne te
     # gelbeseiten-arkiv/ jashte laeufe/, prandaj as ky glob as ndertimi i
     # master.db nuk i sheh; kontrolli ketu eshte fre i dyte, per rastin
     # kur dikush i kthen brenda pa e ditur pse dolen.
+    #
+    # Only the profile's own folders (lauf_ordner.gehoert_zu). Until
+    # 10.12.2026 "zona<NR>-*" took all three profiles of the zone, and the
+    # judgement read last won - in zone 30's IT Excel a consultant's.
     LAEUFE = sorted(
-        o for o in (PROJEKT / "laeufe/leadquellen").glob(f"zona{ZONE}-*")
-        if (o / "firmen.json").exists() and "-gelbeseiten-" not in o.name)
+        o for o in LEADQUELLEN.glob(f"zona{ZONE}-*")
+        if (o / "firmen.json").exists() and "-gelbeseiten-" not in o.name
+        and gehoert_zu(o.name, ZONE, ZIELGRUPPE.schluessel))
     if not LAEUFE:
-        sys.exit(f"Zona {ZONE}: asnje dosje vrapimi me firmen.json - "
-                 f"nis se pari mbledhjen (zonen-maps.py / zonen-overpass.py).")
+        sys.exit(f"Zona {ZONE} ({ZIELGRUPPE.name}): asnje dosje vrapimi me "
+                 f"firmen.json - nis se pari mbledhjen (zonen-maps.py / "
+                 f"zonen-overpass.py / zonen-overture.py).")
     # Emri i dosjes pa shkronja te veçanta: "Gießen" -> "giessen",
     # "Göttingen" -> "goettingen". Nje "ö" ne emrin e skedarit del i
     # koduar ndryshe ne sisteme te ndryshme dhe skedari nuk gjendet me -
@@ -80,9 +104,22 @@ else:
     _stadt = _zone["stadt"].lower()
     for _nga, _ne in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
         _stadt = _stadt.replace(_nga, _ne)
-    NAME = f"zona{ZONE}-{_stadt}"
+    NAME = f"zona{ZONE}{ZIELGRUPPE.ordner_teil}-{_stadt}"
     ZONEN[ZONE] = {"plz": PLZ_LISTE.name,
                    "laeufe": [o.name for o in LAEUFE], "name": NAME}
+
+# Overture (C4, 10.12.2026): of the zone's Overture folders only the newest
+# judged one is read - the one the Dropcontact step and the final list take
+# (zone_chain.with_overture). A folder whose profile filter has not run
+# carries no judgement; read after the others it would turn their firms
+# into "not_checked". It adds firms: one the other folders know keeps their
+# judgement (profil_daten). The zones written by hand get it the same way.
+_OVERTURE = set(dated_runs(LEADQUELLEN, ZONE, ZIELGRUPPE.schluessel,
+                           "overture"))
+_NAMEN, OVERTURE_ORDNER, OVERTURE_NOTES = zone_chain.with_overture(
+    [o.name for o in LAEUFE if o.name not in _OVERTURE], LEADQUELLEN,
+    [ZONE], ZIELGRUPPE.schluessel)
+LAEUFE = [LEADQUELLEN / name for name in _NAMEN]
 
 KOPF = [
     "Nr",
@@ -96,6 +133,10 @@ KOPF = [
     "IT Profile", "IT Profile Reason",
     "Campaign Eligibility", "Ineligibility Reason",
     "Sector", "Categories", "Completeness %", "Checked At",
+    # Which sources found the firm in this zone and profile, e.g.
+    # "maps+overture"; "—" when none of its folders has it (C4, 10.12.2026).
+    # Last, so that every column before it keeps its place.
+    "Found By",
 ]
 
 # Ngjyrat: koke e erret, rreshta te alternuar, gjelber/kuq per statusin.
@@ -121,6 +162,9 @@ def profil_daten():
             continue
         for firma in json.loads(pfad.read_text(encoding="utf-8")):
             schluessel = (firma.get("domain") or firma.get("name") or "").lower()
+            # Overture adds firms; one the other folders know keeps theirs.
+            if lauf.name in OVERTURE_ORDNER and schluessel in daten:
+                continue
             daten[schluessel] = {
                 "passt": firma.get("profil_passt"),
                 "grund": firma.get("profil_grund", ""),
@@ -134,11 +178,81 @@ def profil_daten():
     return daten
 
 
+def quellen_blatt(wb, fett):
+    """Sheet "Sources" (C4, 10.12.2026): what each source found in the zone
+    and profile, whom it shares its firms with, each combination of sources,
+    and the contacts of the zone's newest final list with the sources of
+    their firm. The numbers are those of pipeline/zone_sources.py, the same
+    as werkzeuge/zone-source-report.py prints."""
+    blatt = wb.create_sheet("Sources")
+    profil = ZIELGRUPPE.schluessel
+    try:
+        report = zone_sources.zone_source_report(ZONE, LEADQUELLEN,
+                                                 profile=profil)
+    except zone_sources.NoFolders as gabim:
+        blatt.append([str(gabim)])
+        return
+    kontakte = zone_sources.final_contacts(ZONE, LEADQUELLEN, profile=profil,
+                                           lists_dir=PROJEKT)
+
+    def titel(*werte):
+        blatt.append(list(werte))
+        for zelle in blatt[blatt.max_row]:
+            zelle.font = fett
+
+    titel(f"Zone {ZONE} ({ZIELGRUPPE.name}): {report['companies']} companies "
+          f"proven in the zone - {report['new']} new, "
+          f"{report['known_before']} known before")
+    blatt.append(["Folders: " + ", ".join(report["folders"])])
+    blatt.append([f"Left out - no postal code, so not proven in the zone: "
+                  f"{report['left_out_no_postal_code']}"])
+    blatt.append([])
+    namen = list(report["sources"])
+    titel("Source", "Found", "Only this source", "Only this source, new",
+          *[f"Also found by {name}" for name in namen],
+          "Found by 2+ other sources")
+    for quelle, zahl in report["sources"].items():
+        geteilt = report["shared_with"].get(quelle, {})
+        blatt.append([quelle, zahl["found"], zahl["only_this_source"],
+                      zahl["new_only_this_source"],
+                      *["" if name == quelle else geteilt.get(name, 0)
+                        for name in namen],
+                      report["with_two_or_more_others"].get(quelle, 0)])
+    blatt.append([])
+    titel("Source combination", "Companies", "Final contacts")
+    for kombination in sorted(set(report["combinations"])
+                              | set(kontakte["by_combination"])):
+        blatt.append([kombination,
+                      report["combinations"].get(kombination, 0),
+                      kontakte["by_combination"].get(kombination, 0)])
+    titel("Total", report["companies"],
+          sum(kontakte["by_combination"].values()))
+    blatt.append([])
+    if kontakte["list"] is None:
+        blatt.append(["Final contacts: no final list of this zone and "
+                      "profile yet"])
+        return
+    zeile = (f"Final contacts: {kontakte['list']} - "
+             f"{len(kontakte['contacts'])} contacts")
+    if kontakte["unmatched"]:
+        zeile += (f", not matched to a firm of the zone: "
+                  f"{len(kontakte['unmatched'])}")
+    blatt.append([zeile])
+    titel("Company", "Person", "E-Mail", "Found By")
+    for kontakt in kontakte["contacts"]:
+        blatt.append([kontakt["firma"], kontakt["person"], kontakt["email"],
+                      kontakt["found_by"] or "not matched"])
+    for spalte, breite in zip("ABCDEFGH", (34, 22, 30, 22, 22, 22, 22, 24)):
+        blatt.column_dimensions[spalte].width = breite
+
+
 def bauen(nur_zone=True):
     from pipeline import master_db
 
     zahlen = master_db.bauen(str(PROJEKT))
     print(f"Baza u rindertua: {zahlen}")
+    for note in OVERTURE_NOTES:
+        print(f"Overture: {note}")
 
     # Seit dem 05.11.2026 (Phase 6, Schritt 4a) entscheidet
     # pipeline/firmen_lesen, aus welcher Ablage gelesen wird.
@@ -146,6 +260,15 @@ def bauen(nur_zone=True):
     db = firmen_lesen.oeffnen(PROJEKT)
     zone = plz_der_zone()
     profile = profil_daten()
+    # Who found each firm in this zone and profile - every folder of it,
+    # also one not judged yet: finding is not judging.
+    found_by = {}
+    if nur_zone:
+        try:
+            found_by = zone_sources.firm_sources(ZONE, LEADQUELLEN,
+                                                 ZIELGRUPPE.schluessel)
+        except zone_sources.NoFolders:
+            found_by = {}
 
     import openpyxl
     from openpyxl.styles import Alignment, Font, PatternFill
@@ -199,6 +322,7 @@ def bauen(nur_zone=True):
             firma["ineligibility_reason"] or "",
             firma["sektor"], firma["keywords"],
             firma["completeness"], (firma["automation_checked_at"] or "")[:19],
+            found_by.get(schluessel_firma) or "—",
         ]
 
         if personen:
@@ -233,7 +357,7 @@ def bauen(nur_zone=True):
     blatt.auto_filter.ref = blatt.dimensions
 
     breiten = [5, 34, 32, 8, 14, 16, 26, 12, 18, 26, 22, 22, 26, 18,
-               14, 40, 18, 30, 14, 14, 46, 11, 46, 12, 34, 26, 30, 8, 18]
+               14, 40, 18, 30, 14, 14, 46, 11, 46, 12, 34, 26, 30, 8, 18, 24]
     for nummer, breite in enumerate(breiten[:len(KOPF)], 1):
         blatt.column_dimensions[get_column_letter(nummer)].width = breite
 
@@ -252,6 +376,9 @@ def bauen(nur_zone=True):
         blatt.cell(1, nummer).alignment = Alignment(
             vertical="center", wrap_text=True)
         get_column_letter(nummer)
+
+    if nur_zone:
+        quellen_blatt(wb, Font(bold=True))
 
     stempel = datetime.now().strftime("%Y%m%d-%H%M")
     name = (ZONEN[ZONE]["name"] if nur_zone else "master-komplett")

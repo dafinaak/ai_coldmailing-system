@@ -150,6 +150,21 @@ class Register:
             return None
         return dict(entry)
 
+    def answer(self, first_name, last_name, website):
+        """The latest answer for this person at ANY age, or None: never asked.
+
+        For the Lead Engine's import (phase 2, 16.12.2026): it stores an
+        address with the day of its real check, also when that day is older
+        than 90 days, and applies the 90-day rule when the address is used.
+        Reuse goes through lookup(), which keeps the 90 days."""
+        entry = self._answers.get(person_key(first_name, last_name, website))
+        return None if entry is None else dict(entry)
+
+    def catch_all_domains(self) -> dict:
+        """{domain: {"run", "date"}} - every catch-all finding, at any age."""
+        return {domain: dict(entry)
+                for domain, entry in self._catch_all.items()}
+
     def asked_before(self, first_name, last_name, website) -> bool:
         """Was this person ever asked - at ANY age, unlike lookup()?
 

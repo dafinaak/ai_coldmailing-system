@@ -314,12 +314,20 @@ def bauen(nur_zone=True):
             firma["ort"], firma["strasse"], firma["land"],
             firma["telefon"], firma["email_allgemein"],
         ]
+        # The database's campaign column is the IT campaign's (16.12.2026).
+        # Another profile's Excel takes its own judgement for the same gate.
+        if ZIELGRUPPE.schluessel == "it":
+            gati = bool(firma["campaign_eligible"])
+            pse = firma["ineligibility_reason"] or ""
+        else:
+            gati, pse = master_db.campaign_eligibility(
+                firma, personen, profil_text, ZIELGRUPPE.schluessel)
         schwanz = [
             firma["offers_automation_services"],
             (firma["automation_check_reason"] or "")[:300],
             profil_text, (profil.get("grund") or "")[:300],
-            "yes" if firma["campaign_eligible"] else "no",
-            firma["ineligibility_reason"] or "",
+            "yes" if gati else "no",
+            pse,
             firma["sektor"], firma["keywords"],
             firma["completeness"], (firma["automation_checked_at"] or "")[:19],
             found_by.get(schluessel_firma) or "—",

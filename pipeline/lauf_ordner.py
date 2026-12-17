@@ -26,7 +26,29 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from pipeline.zielgruppen import ZIELGRUPPEN, zielgruppe
+from pipeline.zielgruppen import STANDARD, ZIELGRUPPEN, zielgruppe
+
+# "zona8-..." is one zone; "zonat40-45-..." a run for the zones 40 to 45.
+_ZONEN_ORDNER = re.compile(r"^(?:zona\d+|zonat\d+-\d+)(-.*)$")
+
+
+def profile_of_folder(ordner_name: str) -> str:
+    """The profile whose judgements a collection folder holds (16.12.2026).
+
+    The same rule as gehoert_zu(), for one folder without its zone: a
+    folder belongs to another profile when its name goes on with that
+    profile's part right after the zone ("zona8-ub-...",
+    "zonat40-45-prozess-..."). Everything else is IT's - the IT folders
+    are named after the city, and before the other profiles came every
+    folder was IT's.
+    """
+    gefunden = _ZONEN_ORDNER.match(ordner_name)
+    if gefunden:
+        rest = gefunden.group(1)
+        for schluessel, zg in ZIELGRUPPEN.items():
+            if zg.ordner_teil and rest.startswith(zg.ordner_teil + "-"):
+                return schluessel
+    return STANDARD
 
 
 def gehoert_zu(ordner_name: str, zone: str, schluessel: str = "it") -> bool:

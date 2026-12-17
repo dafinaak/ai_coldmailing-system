@@ -1,0 +1,11 @@
+# Build context of Dockerfile.lead-engine: nothing, except what is named.
+#
+# The context is the project folder, which holds .env, laeufe/ (run folders
+# with names and emails, tens of gigabytes) and daten/ (the databases). The
+# first rule shuts all of it out; a file gets into the image only if it is
+# listed here. tests/test_lead_engine_stack_file.py keeps the list short.
+*
+!requirements-lead-engine.txt
+!lead_engine
+**/__pycache__
+**/*.pyc

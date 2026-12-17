@@ -13,7 +13,9 @@ and the reason says which of the two it was. Nothing is guessed - an
 unjudged company is blocked, not assumed to be fine.
 """
 import json
+import os
 import sqlite3
+from datetime import datetime
 
 import pytest
 
@@ -23,6 +25,13 @@ from pipeline.master_db import DB_NAME, bauen
 def _write(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+
+def _set_day(path, day):
+    """The file's time - the moment its judgements were written. A folder
+    judged again keeps its name; only its file gets newer."""
+    moment = datetime(2026, 8, 1).timestamp() + day * 86400
+    os.utime(path, (moment, moment))
 
 
 def _firma(domain, **rest):
@@ -56,6 +65,8 @@ def daten(tmp_path):
          "quelle": "overpass", "profil_passt": False,
          "profil_typ": "Sicherheit", "profil_grund": "Pentest-Anbieter"},
     ])
+    _set_day(tmp_path / "laeufe/leadquellen/sammlung-a/firmen.json", 1)
+    _set_day(tmp_path / "laeufe/leadquellen/sammlung-b/firmen.json", 2)
     return tmp_path
 
 
@@ -101,3 +112,86 @@ def test_a_newer_judgement_replaces_an_older_one(daten):
     neu = _firmen(daten)["neubewertet.de"]
     assert neu["it_profil"] == "no"
     assert neu["campaign_eligible"] == 0
+
+
+# ---- Only IT folders judge the IT profile (16.12.2026) ----------------
+#
+# Until then the build took the judgement of whichever folder it read
+# last - by name, not by time, and of any profile. In zone 30 the
+# consultants' folder comes after the IT folder, and its "no" covered the
+# IT "yes". On Oliver's page 195 of 1,336 companies were "ready" without
+# an IT "yes", and 184 with one were missing.
+
+def _build(tmp_path, folders):
+    """folders: [(folder, day, firms)] - written, timed, built."""
+    for folder, day, firms in folders:
+        path = tmp_path / folder / "firmen.json"
+        _write(path, firms)
+        _set_day(path, day)
+    bauen(str(tmp_path))
+    return _firmen(tmp_path)
+
+
+def test_a_judgement_of_another_profile_does_not_count_for_it(tmp_path):
+    firmen = _build(tmp_path, [
+        ("laeufe/leadquellen/zona30-hannover-2026-08-20", 1,
+         [_firma("alt.de", profil_passt=True,
+                 profil_typ="IT-Dienstleister")]),
+        ("laeufe/leadquellen/zona30-ub-hannover-2026-10-02", 2,
+         [_firma("alt.de", profil_passt=False,
+                 profil_typ="IT-Dienstleister",
+                 profil_grund="Kein Unternehmensberater")]),
+    ])
+
+    assert firmen["alt.de"]["it_profil"] == "yes"
+    assert firmen["alt.de"]["campaign_eligible"] == 1
+
+
+def test_a_firm_judged_only_by_another_profile_is_not_checked_for_it(
+        tmp_path):
+    firmen = _build(tmp_path, [
+        ("laeufe/leadquellen/zona30-prozess-2026-10-15", 1,
+         [_firma("berater.de", profil_passt=True,
+                 profil_typ="Prozessberater")]),
+    ])
+
+    berater = firmen["berater.de"]
+    assert berater["it_profil"] == "not_checked"
+    assert berater["campaign_eligible"] == 0
+    assert berater["ineligibility_reason"] == "it_profile_not_checked"
+
+
+def test_the_newer_it_judgement_wins_by_time_not_by_name(tmp_path):
+    """"overpass" comes after "herford" by name - but the Herford folder
+    was judged again later, and its file is the newer one."""
+    firmen = _build(tmp_path, [
+        ("laeufe/leadquellen/zona32-overpass-2026-08-21", 1,
+         [_firma("neu.de", profil_passt=True,
+                 profil_typ="IT-Dienstleister")]),
+        ("laeufe/leadquellen/zona32-herford-2026-08-21", 2,
+         [_firma("neu.de", profil_passt=False,
+                 profil_typ="Softwarehersteller",
+                 profil_grund="Verkauft eigene Software")]),
+    ])
+
+    assert firmen["neu.de"]["it_profil"] == "no"
+    assert "eigene Software" in firmen["neu.de"]["it_profil_grund"]
+
+
+def test_a_newer_collection_judgement_beats_an_older_campaign_run(tmp_path):
+    """A campaign run's folder names no other profile, so its judgement
+    counts for IT, as test_master_db.py's run does (AP-221). Until
+    16.12.2026 it always won, being read after the collections; now the
+    newer judgement wins, whichever kind of folder holds it."""
+    firmen = _build(tmp_path, [
+        ("laeufe/kampagne-x/20260819-120000", 1,
+         [_firma("lauf.de", profil_passt=True,
+                 profil_typ="IT-Dienstleister")]),
+        ("laeufe/leadquellen/zona30-hannover-2026-08-20", 2,
+         [_firma("lauf.de", profil_passt=False,
+                 profil_typ="Softwarehersteller",
+                 profil_grund="Verkauft eigene Software")]),
+    ])
+
+    assert firmen["lauf.de"]["it_profil"] == "no"
+    assert firmen["lauf.de"]["campaign_eligible"] == 0

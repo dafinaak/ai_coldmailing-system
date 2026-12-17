@@ -270,6 +270,59 @@ def test_a_generic_address_does_not_close_the_domain(tmp_path):
     assert to_ask == [0]
 
 
+# The Lead Engine takes the answers over into its own database (phase 2,
+# 16.12.2026). It needs the real day of every check, also of one older
+# than 90 days: the address is stored with that day, and the 90-day rule
+# is applied when the address is used, not when it is stored.
+
+def test_answer_gives_the_latest_answer_at_any_age(tmp_path):
+    _zone_run(tmp_path, "zona41-dropcontact-2026-06-11",
+              found=[("Ida", "Alt", "alt-ida.de", "ida@alt-ida.de")])
+    register = load_register(tmp_path)
+
+    # Too old for reuse ...
+    assert register.lookup("Ida", "Alt", "alt-ida.de", today=TODAY) is None
+    # ... but the answer and its day are still known.
+    answer = register.answer(" ida ", "ALT", "https://www.alt-ida.de/")
+    assert answer["email"] == "ida@alt-ida.de"
+    assert answer["date"] == "2026-06-11"
+    assert answer["run"] == "zona41-dropcontact-2026-06-11"
+
+
+def test_answer_is_none_for_a_person_never_asked(project):
+    assert load_register(project).answer("Zoe", "Neu", "neu.de") is None
+
+
+def test_changing_an_answer_does_not_change_the_register(project):
+    register = load_register(project)
+
+    register.answer("Anna", "Alt", "alt.de")["email"] = "someone@else.de"
+
+    assert register.answer("Anna", "Alt", "alt.de")["email"] == "anna@alt.de"
+
+
+def test_catch_all_domains_lists_every_finding_at_any_age(tmp_path):
+    _catch_all_run(tmp_path, "zona40-dropcontact-2026-06-01",
+                   "mylsp.de", "hamid.nazari@mylsp.de", "2026-06-01T10:00:00")
+    _catch_all_run(tmp_path, "zona41-dropcontact-2026-09-29",
+                   "https://www.wedoit.gmbh/", "markusj@wedoit.io",
+                   "2026-09-29T10:58:17")
+
+    domains = load_register(tmp_path).catch_all_domains()
+
+    assert domains == {
+        "mylsp.de": {"run": "zona40-dropcontact-2026-06-01",
+                     "date": "2026-06-01"},
+        "wedoit.gmbh": {"run": "zona41-dropcontact-2026-09-29",
+                        "date": "2026-09-29"},
+        "wedoit.io": {"run": "zona41-dropcontact-2026-09-29",
+                      "date": "2026-09-29"},
+    }
+    domains["mylsp.de"]["date"] = "2030-01-01"
+    assert load_register(tmp_path).catch_all_domains()["mylsp.de"]["date"] \
+        == "2026-06-01"
+
+
 def test_people_sent_in_a_second_round_are_known_as_asked(tmp_path):
     run = _zone_run(tmp_path, "zona40-dropcontact-2026-09-29",
                     asked=[("Anna", "Alt", "alt.de")],

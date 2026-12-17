@@ -248,3 +248,54 @@ def test_sources_sheet(project, monkeypatch):
     assert ["overture", 2, 0] in cells
     assert ["Total", 5, 1] in cells
     assert ["B", "Bea Berg", "bea@b.de", "maps+overpass+overture"] in cells
+
+
+# ------------------------------------------ the campaign column per profile
+#
+# 16.12.2026: the database's campaign column is the IT campaign's - only IT
+# folders judge it. The Excel of another profile takes that profile's own
+# judgement for the same gate.
+
+class FakeDBWithPeople(FakeDB):
+    """As FakeDB, with one checked decision-maker for every firm."""
+    def personen(self, firm):
+        return [{"name": "Anna Alt", "rolle": "Inhaberin",
+                 "email": f"anna@{firm['domain']}", "telefon": "",
+                 "quelle": "dropcontact", "status": "mail_geprueft"}]
+
+
+def test_a_consultant_export_judges_the_campaign_by_its_own_profile(
+        project, monkeypatch):
+    put(project / "laeufe" / "leadquellen", "zona977-ub-overpass-2026-10-02",
+        [firm("k.de", "overpass", False)])
+    firms = [row("u1.de", ineligibility_reason="it_profile_not_checked"),
+             row("k.de", ineligibility_reason="it_profile_no"),
+             row("b.de", campaign_eligible=1)]
+    monkeypatch.setattr("pipeline.firmen_lesen.oeffnen",
+                        lambda _p: FakeDBWithPeople(firms))
+    tool = load(project, monkeypatch, f"--zone={ZONE}", f"--zielgruppe={UB}")
+    path, *_ = tool.bauen(True)
+    _, rows = by_domain(path)
+
+    assert rows["u1.de"]["Campaign Eligibility"] == "yes"
+    assert rows["u1.de"]["Ineligibility Reason"] in ("", None)
+    assert rows["k.de"]["Campaign Eligibility"] == "no"
+    assert rows["k.de"]["Ineligibility Reason"] == f"{UB}_profile_no"
+    # Ready for the IT campaign, but never judged as a consultant.
+    assert rows["b.de"]["Campaign Eligibility"] == "no"
+    assert rows["b.de"]["Ineligibility Reason"] == f"{UB}_profile_not_checked"
+
+
+def test_the_it_export_keeps_the_database_campaign_column(project,
+                                                          monkeypatch):
+    firms = [row("b.de", campaign_eligible=1),
+             row("u1.de", ineligibility_reason="it_profile_not_checked")]
+    monkeypatch.setattr("pipeline.firmen_lesen.oeffnen",
+                        lambda _p: FakeDBWithPeople(firms))
+    tool = load(project, monkeypatch, f"--zone={ZONE}", "--zielgruppe=it")
+    path, *_ = tool.bauen(True)
+    _, rows = by_domain(path)
+
+    assert rows["b.de"]["Campaign Eligibility"] == "yes"
+    assert rows["u1.de"]["Campaign Eligibility"] == "no"
+    assert rows["u1.de"]["Ineligibility Reason"] == "it_profile_not_checked"

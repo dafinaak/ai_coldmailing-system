@@ -1,0 +1,207 @@
+# Lead Engine platform: database, job queue, email checker, API and worker.
+# Phase 1 of docs/lead-engine-platform-plan-2026-12-15.md (15.12.2026).
+#
+# Use the wrapper, it passes the right files:
+#
+#     werkzeuge/lead-engine-stack.sh up      build, start, wait until healthy
+#     werkzeuge/lead-engine-stack.sh ps      state of the services
+#     werkzeuge/lead-engine-stack.sh down    stop (the data stays)
+#
+# What reaches what
+# -----------------
+# Published on this machine, and only on 127.0.0.1:
+#
+#     db   5435   needs the password from .env
+#     api  8010   reports its health; nothing else yet
+#
+# (5433 is coldmail-postgres. 5434 is another project's Postgres on the
+# development Mac.)
+#
+# Redis and Reacher are NOT published. Neither asks for a password, so they
+# are reachable only inside the stack's own network, by the API and the
+# worker. Changing a port line to "5435:5432" opens it on every network
+# card: that is a security decision, not a detail. The tests in
+# tests/test_lead_engine_stack_file.py hold this.
+#
+# The password
+# ------------
+# LEAD_ENGINE_DB_PASSWORD stands in .env (not in git). Without it nothing
+# starts, instead of coming up with a guessed password. Only the variables
+# named in this file reach the containers; the rest of .env does not.
+#
+# The old stack is not touched: coldmail-postgres (port 5433) and the team
+# interface keep running next to this one.
+
+name: lead-engine
+
+# API, worker and the migration step run from one image with one set of
+# settings. The migration step builds the image (see there).
+x-app: &app
+  image: lead-engine-app:local
+  restart: unless-stopped
+  environment:
+    LEAD_ENGINE_DB_HOST: db
+    LEAD_ENGINE_DB_PORT: "5432"
+    LEAD_ENGINE_DB_PASSWORD: ${LEAD_ENGINE_DB_PASSWORD:?LEAD_ENGINE_DB_PASSWORD is missing in .env}
+    LEAD_ENGINE_REDIS_URL: redis://redis:6379/0
+    LEAD_ENGINE_REACHER_URL: http://reacher:8080
+    # Real mailboxes are not asked until the server is settled and Dafina
+    # gives her word (15.12.2026; the licence is MIT, checked 16.12.2026).
+    # Until then the code refuses
+    # every address that does not end in ".invalid", an ending that cannot
+    # exist (lead_engine/reacher.py). "1" switches real checks on.
+    LEAD_ENGINE_REACHER_REAL_CHECKS: ${LEAD_ENGINE_REACHER_REAL_CHECKS:-0}
+
+services:
+  db:
+    build:
+      context: .
+      dockerfile: Dockerfile.lead-engine-db
+    image: lead-engine-db:17-postgis3
+    container_name: lead-engine-db
+    restart: unless-stopped
+    # A worker that dies, or a cable that is pulled, must not keep its rows
+    # locked: with these settings the database notices a dead client within
+    # about a minute and frees what it held.
+    command:
+      - postgres
+      - -c
+      - tcp_keepalives_idle=30
+      - -c
+      - tcp_keepalives_interval=10
+      - -c
+      - tcp_keepalives_count=3
+      - -c
+      - client_connection_check_interval=10s
+    environment:
+      POSTGRES_DB: lead_engine
+      POSTGRES_USER: lead_engine
+      POSTGRES_PASSWORD: ${LEAD_ENGINE_DB_PASSWORD:?LEAD_ENGINE_DB_PASSWORD is missing in .env}
+    ports:
+      - "127.0.0.1:${LEAD_ENGINE_DB_PORT:-5435}:5432"
+    volumes:
+      - lead-engine-pgdata:/var/lib/postgresql/data
+    shm_size: 256mb
+    healthcheck:
+      # "-h 127.0.0.1" on purpose. During its very first start Postgres runs
+      # a temporary server that listens on its socket only; asked over the
+      # network, it says "ready" only when the real server is up.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U lead_engine -d lead_engine"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    container_name: lead-engine-redis
+    restart: unless-stopped
+    # Redis only carries "start working" messages. The progress of every
+    # job is in the database, so nothing is lost when Redis forgets: it
+    # keeps nothing on disk.
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  reacher:
+    image: reacherhq/backend:v0.11.11
+    # The image exists for Intel/AMD only (checked 15.12.2026). On the ARM
+    # Mac Docker translates it; on the server it runs as it is.
+    platform: linux/amd64
+    container_name: lead-engine-reacher
+    restart: unless-stopped
+    # These settings arrive: on 15.12.2026 question 61 within one minute was
+    # refused (429), as the limit below says. The answers still show the
+    # name "backend-dev" - a display detail of Reacher, not a sign that the
+    # settings are ignored. Before the first real check RCH__HELLO_NAME and
+    # RCH__FROM_EMAIL have to be added: they need the server's own name.
+    environment:
+      RCH__BACKEND_NAME: lead-engine
+      # Never wait forever for a mail server.
+      RCH__SMTP_TIMEOUT: "45"
+      # A ceiling for the whole service. The limits per mail domain are the
+      # job of our own code.
+      RCH__THROTTLE__MAX_REQUESTS_PER_MINUTE: "60"
+      RCH__THROTTLE__MAX_REQUESTS_PER_DAY: "10000"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/version"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  # Brings the schema to the newest step, then ends. API and worker wait
+  # for it, so they never see a half-built database.
+  migrate:
+    <<: *app
+    # The one service that builds the application image. When API and worker
+    # each built it too, the three builds collided on the image's name
+    # (15.12.2026). They start after this step, so the image is there.
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.lead-engine
+    container_name: lead-engine-migrate
+    restart: "no"
+    command: ["python", "-m", "lead_engine.migrate", "upgrade"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *app
+    # Built by "migrate"; it exists nowhere to be pulled from.
+    pull_policy: never
+    container_name: lead-engine-api
+    command: ["python", "-m", "uvicorn", "lead_engine.api:app", "--host", "0.0.0.0", "--port", "8010"]
+    ports:
+      - "127.0.0.1:${LEAD_ENGINE_API_PORT:-8010}:8010"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      # Started, not healthy: the API must come up and say what is wrong
+      # also when Reacher is down.
+      reacher:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/health/live', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+  # One worker, with the clock (beat) inside it. With a second worker the
+  # clock has to move into a service of its own, or it would tick twice.
+  worker:
+    <<: *app
+    # Built by "migrate"; it exists nowhere to be pulled from.
+    pull_policy: never
+    container_name: lead-engine-worker
+    hostname: worker
+    command: ["celery", "--app", "lead_engine.worker", "worker", "--beat",
+              "--schedule", "/tmp/celerybeat-schedule",
+              "--hostname", "celery@worker",
+              "--concurrency", "${LEAD_ENGINE_WORKER_CONCURRENCY:-2}",
+              "--loglevel", "INFO"]
+    # One item may be in work when the stack stops: let it finish.
+    stop_grace_period: 45s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "celery", "--app", "lead_engine.worker", "inspect", "ping",
+             "--destination", "celery@worker", "--timeout", "5"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  lead-engine-pgdata:
+    name: lead-engine-pgdata

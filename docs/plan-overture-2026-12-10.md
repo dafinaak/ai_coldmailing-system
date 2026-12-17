@@ -330,6 +330,10 @@ internet mbi një zonë të shpikur dhe dosje të përkohshme.
 Si në porosinë e Dafinës: PRIT para filtrit me AI dhe para Dropcontact-it,
 me numrat dhe koston.
 
+**NDALUR (15.12.2026, Dafina):** pas D2 nuk bëhet asgjë më nga ky plan. Nuk
+bëhen D3, D4, pjesa E dhe pyetjet e hapura të pjesës C. Puna vazhdon vetëm
+me Lead Engine (`docs/lead-engine-design-2026-12-10.md`).
+
 - [x] D1: `zonen-overture.py --zone=30` për të tria profilet (10.12.2026,
   falas, 54 s gjithsej, release 2026-11-18.0). Dosjet:
   `zona30-overture-2026-12-10` (IT, 719 firma),

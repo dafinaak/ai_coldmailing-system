@@ -24,9 +24,17 @@ sehen damit das echte Verhalten.
 Wer eine neue Kaskaden-Prüfung schreibt, muss also wissen: hier gilt
 standardmäßig "alle schon geprüft, alle unbedenklich".
 """
-import pytest
+# Before anything else is imported: the old chain's real Postgres is out
+# of reach for every test (16.12.2026, see tests/old_postgres_guard.py).
+import os
 
-import pipeline.automation_klassifikation as _klassifikation
+from tests.old_postgres_guard import close_old_postgres
+
+close_old_postgres(os.environ)
+
+import pytest  # noqa: E402
+
+import pipeline.automation_klassifikation as _klassifikation  # noqa: E402
 
 
 UNBEDENKLICH = {"offers_automation_services": "no",

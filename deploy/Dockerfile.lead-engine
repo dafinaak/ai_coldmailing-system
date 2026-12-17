@@ -1,0 +1,26 @@
+# The Lead Engine application image. The API, the worker and the migration
+# step all run from it (deploy/docker-compose.lead-engine.yml).
+#
+# Only the code and its package list get in: the build context is cut down
+# by Dockerfile.lead-engine.dockerignore next to this file, so .env, the run
+# folders and the databases cannot end up in the image. Settings and secrets
+# come from the environment.
+FROM python:3.14-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+WORKDIR /app
+
+COPY requirements-lead-engine.txt .
+RUN pip install --no-cache-dir -r requirements-lead-engine.txt
+
+COPY lead_engine/ lead_engine/
+
+# Not root: a process that will read pages from the internet should not own
+# its container.
+RUN useradd --create-home --uid 10001 app
+USER app
+
+CMD ["python", "-m", "uvicorn", "lead_engine.api:app", "--host", "0.0.0.0", "--port", "8010"]

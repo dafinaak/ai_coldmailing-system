@@ -1,0 +1,32 @@
+# Lead Engine platform (phase 1, 15.12.2026).
+#
+# This is the complete package list of the Lead Engine image
+# (deploy/Dockerfile.lead-engine). On a development machine it is installed
+# on top of requirements.txt:
+#
+#     .venv/bin/python -m pip install -r requirements-lead-engine.txt
+#
+# Every version is pinned to the one the tests ran against on Python 3.14
+# (15.12.2026). The image is built from this file, so a floating version
+# would change the server without anybody deciding it. A newer version is a
+# deliberate step with the tests.
+
+# The API.
+fastapi==0.139.2
+uvicorn==0.51.0
+
+# The database: Postgres with PostGIS. Alembic changes the schema in small
+# numbered steps (migrations) instead of rebuilding it, because this
+# database keeps its history.
+sqlalchemy==2.1.10
+alembic==1.20.1
+geoalchemy2==0.21.0
+psycopg[binary]==3.3.5
+
+# Background jobs. Redis only carries the "start working" messages; the
+# progress of every job is kept in the database (lead_engine/jobs.py).
+celery==5.7.0
+redis==8.2.1
+
+# Talking to Reacher and, later, to the sources.
+requests==2.34.2

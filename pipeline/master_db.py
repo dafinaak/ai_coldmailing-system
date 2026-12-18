@@ -38,6 +38,8 @@ from pipeline.bundesland import (nachschlagen as bundesland_nachschlagen,
 from pipeline import stamm_db
 from pipeline.decision_maker import rank_role
 from pipeline.firmen_filter import stadt
+from pipeline.lauf_ordner import profile_of_folder
+from pipeline.zielgruppen import STANDARD
 
 DB_NAME = "daten/master.db"
 
@@ -191,14 +193,8 @@ def _firma_uebernehmen(bekannt: dict, neu: dict) -> None:
     # aeltere ueberschreiben.
     if not bekannt.get("entscheider_primaer") and neu.get("entscheider_primaer"):
         bekannt["entscheider_primaer"] = neu["entscheider_primaer"]
-    # Das IT-Profil-Urteil: der NEUERE Lauf gewinnt, eine Neubewertung
-    # nach der Regel vom 31.08.2026 ist der aktuellere Stand. Ausdruecklich
-    # auf "kein Urteil" geprueft, denn das wichtige Urteil ist "nein" -
-    # und False sieht in Python aus wie ein leeres Feld.
-    if neu.get("profil_passt") is not None:
-        bekannt["profil_passt"] = neu["profil_passt"]
-        bekannt["profil_typ"] = neu.get("profil_typ", "")
-        bekannt["profil_grund"] = neu.get("profil_grund", "")
+    # Das IT-Profil-Urteil kommt NICHT hier herein, sondern ueber
+    # _it_urteil_uebernehmen() - nur aus IT-Ordnern (16.12.2026).
     # Urteile (Automatisierung, Ausgang): hier gewinnt der NEUERE Lauf -
     # er ist der aktuellere Wissensstand. Nur GEFUELLTE Werte gewinnen;
     # ein Lauf ohne Befund loescht keinen alten.
@@ -207,6 +203,32 @@ def _firma_uebernehmen(bekannt: dict, neu: dict) -> None:
                  "ausgang"):
         if neu.get(feld):
             bekannt[feld] = neu[feld]
+
+
+def _it_urteil_uebernehmen(bekannt: dict, neu: dict, stand: tuple) -> None:
+    """The IT profile judgement of one IT folder (16.12.2026).
+
+    Only IT folders judge the IT profile; bauen() asks the folder's name
+    (lauf_ordner.profile_of_folder). Until 16.12.2026 every folder did,
+    the one read last winning: in zone 30 the consultants' folder comes
+    after the IT folder, and its "no" covered the IT "yes".
+
+    Of two IT judgements the newer wins - a judgement again by the rule
+    of 31.08.2026 is the newer knowledge. stand is (time of the folder's
+    file, folder name): a folder judged again keeps its old name, only
+    its file gets newer, so the name only decides within one second.
+
+    Checked explicitly for "no judgement", because the important answer
+    is "no" - and False looks like an empty field in Python.
+    """
+    if neu.get("profil_passt") is None:
+        return
+    if stand < bekannt.get("_it_urteil_stand", ("", "")):
+        return
+    bekannt["profil_passt"] = neu["profil_passt"]
+    bekannt["profil_typ"] = neu.get("profil_typ", "")
+    bekannt["profil_grund"] = neu.get("profil_grund", "")
+    bekannt["_it_urteil_stand"] = stand
 
 
 def _zonen_dropcontact_leads(daten_dir: Path) -> dict:
@@ -405,8 +427,15 @@ def _it_profil(firma: dict) -> tuple:
     return ("yes" if passt else "no"), grund
 
 
-def _eligibility(firma: dict, personen: list) -> tuple:
-    """(campaign_eligible, grund) - streng nach Olivers Auftrag Punkt 16."""
+def _eligibility(firma: dict, personen: list, profil=None,
+                 schluessel: str = STANDARD) -> tuple:
+    """(campaign_eligible, grund) - streng nach Olivers Auftrag Punkt 16.
+
+    profil: the judgement (yes / no / not_checked) of the profile the
+    campaign is for, schluessel its key. Left out, it is the IT one - the
+    database's campaign column is the IT campaign's (16.12.2026). The zone
+    export of another profile passes that profile's own judgement.
+    """
     automation = firma.get("offers_automation_services") or "not_checked"
     if automation == "yes":
         return 0, "automation_provider"
@@ -416,17 +445,25 @@ def _eligibility(firma: dict, personen: list) -> tuple:
         return 0, "automation_not_checked"
     # Das IT-Profil zaehlt hier genauso streng (Jira AP-221, 23.09.2026):
     # die Zonen-Listen filtern es laengst, die Datenbank tat es nicht.
-    profil, _ = _it_profil(firma)
+    if profil is None:
+        profil, _ = _it_profil(firma)
     if profil == "no":
-        return 0, "it_profile_no"
+        return 0, f"{schluessel}_profile_no"
     if profil == "not_checked":
-        return 0, "it_profile_not_checked"
+        return 0, f"{schluessel}_profile_not_checked"
     if not personen:
         return 0, "no_decision_maker"
     if not any(p.get("email") and p.get("status") == "mail_geprueft"
                for p in personen):
         return 0, "personal_decision_maker_email_missing"
     return 1, ""
+
+
+def campaign_eligibility(firma: dict, personen: list, profil: str,
+                         schluessel: str) -> tuple:
+    """The campaign gate for one profile's campaign, with that profile's
+    judgement - for the zone export of a profile other than IT."""
+    return _eligibility(firma, personen, profil, schluessel)
 
 
 def _completeness(firma: dict, personen: list) -> int:
@@ -455,12 +492,15 @@ def bauen(daten_dir=".") -> dict:
 
     for ordner, pfad in _sammlungen(daten_dir):
         zeit = _zeit(pfad)
+        it_ordner = profile_of_folder(ordner) == STANDARD
         for firma in _json_liste(pfad):
             kennung = _kennung(firma)
             if not kennung:
                 continue
             satz = firmen.setdefault(kennung, {"categories": []})
             _firma_uebernehmen(satz, firma)
+            if it_ordner:
+                _it_urteil_uebernehmen(satz, firma, (zeit, ordner))
             quellen = firma.get("quellen") or (
                 [firma["quelle"]] if firma.get("quelle") else ["?"])
             for quelle in quellen:
@@ -471,6 +511,7 @@ def bauen(daten_dir=".") -> dict:
     for lauf, pfad in _lauf_ordner(daten_dir):
         zeit = _zeit(pfad)
         leads = _leads_je_firma(pfad)
+        it_ordner = profile_of_folder(lauf) == STANDARD
         for firma in _json_liste(pfad):
             kennung = _kennung(firma)
             if not kennung:
@@ -478,6 +519,8 @@ def bauen(daten_dir=".") -> dict:
             satz = firmen.setdefault(kennung, {"categories": []})
             firmen_leads = leads.get(str(firma.get("domain") or "").lower(), [])
             _firma_uebernehmen(satz, {**firma, "leads": firmen_leads})
+            if it_ordner:
+                _it_urteil_uebernehmen(satz, firma, (zeit, lauf))
             herkuenfte.setdefault(kennung, []).append(
                 ("lauf", f"lauf:{lauf}", zeit, firma))
 

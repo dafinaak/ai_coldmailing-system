@@ -36,6 +36,8 @@ import threading
 import html as html_modul
 from urllib.parse import urljoin, urlparse
 
+from pipeline import host_limiter
+
 STANDARD_PFADE = ("/impressum", "/impressum/", "/impressum.html",
                   "/de/impressum", "/imprint", "/legal")
 # Wartezeit je Seitenabruf. Bis 14.08.2026 standen hier 20 Sekunden - bei bis
@@ -167,9 +169,14 @@ class ImpressumQuelle:
         (er antwortet, aber mit einem Fehler). Der Unterschied entscheidet,
         ob es sich lohnt, die naechste Adresse desselben Hosts zu probieren."""
         try:
-            antwort = self.session.get(
+            # Through the one limiter of the process (10.12.2026): up to
+            # seven addresses of the same firm used to go out within a
+            # second. Now one request at a time per web server, with a
+            # pause, and two more tries after a refusal, a timeout, 429 or
+            # 503. "unerreichbar" is said only after the last try.
+            antwort = host_limiter.shared().request(url, lambda: self.session.get(
                 url, headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"},
-                timeout=SEITEN_TIMEOUT)
+                timeout=SEITEN_TIMEOUT))
         except Exception:
             return "", "unerreichbar"
         if antwort.status_code >= 400:
@@ -221,7 +228,10 @@ class ImpressumQuelle:
         # JavaScript-Huellen: dieselben Adressen noch einmal im Browser rendern.
         if self.renderer:
             for url in zu_kurze[:3]:
-                gerendert = self.renderer(url)
+                # The browser is one more visit to the same server: it
+                # waits for its turn like every request (no second try).
+                with host_limiter.shared().turn(url):
+                    gerendert = self.renderer(url)
                 if gerendert and len(gerendert) >= MIN_TEXTLAENGE \
                         and "impressum" in gerendert.lower():
                     return gerendert

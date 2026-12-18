@@ -30,18 +30,36 @@ Collections outside the zones count as "before". That is true for all of
 them today (plr-30-31 from July, the Germany sample from 19.08.2026). A
 collection made after a zone would make its overlap count as known too -
 which still means "we had it from elsewhere", not "this source found it".
+
+Per profile, with Overture (Overture plan, C4, 10.12.2026). Every count is
+for one profile: its own folders of the zone, and as "before" the same
+profile's folders of a lower zone (lauf_ordner.gehoert_zu). Until then
+every "zona<N>-*" folder counted, so zone 30's IT numbers held the
+consultants' firms too. Next to what each source found, the report says
+whom it shares its firms with ("shared_with"), how many it shares with two
+or more other sources, how many firms each combination of sources found,
+and - from the zone's newest final list - which combination found the firm
+of each final contact. No source is named in the code: Overture is one more
+tag next to "maps" and "overpass", for every zone.
 """
 from __future__ import annotations
 
 import json
 import re
+from collections import Counter
 from pathlib import Path
 
 from pipeline.dropcontact_register import person_key
 from pipeline.guthaben import verbrauch
+from pipeline.lauf_ordner import gehoert_zu
+from pipeline.zielgruppen import zielgruppe
 from pipeline.zonen import PLZ_ORDNER, PROJEKT
 
 _ZONE_FOLDER = re.compile(r"^zona(\d+)-")
+
+
+class NoFolders(ValueError):
+    """The zone has no collection folder of this profile."""
 
 
 def _kennung(company: dict) -> str:
@@ -65,23 +83,44 @@ def _collection_folders(leadquellen_dir) -> list:
                   if "gelbeseiten" not in pfad.parent.name)
 
 
-def _zone_folders(zone: str, leadquellen_dir) -> tuple:
-    """(the zone's own collection folders, the earlier ones)."""
+def _zone_folders(zone: str, leadquellen_dir, profile: str = "it") -> tuple:
+    """(the zone's own collection folders of this profile, the earlier ones:
+    the collections outside the zones and the same profile's folders of a
+    lower zone)."""
     own, earlier = [], []
     for folder in _collection_folders(leadquellen_dir):
         match = _ZONE_FOLDER.match(folder.name)
         if match is None:
             earlier.append(folder)
+        elif not gehoert_zu(folder.name, match.group(1), profile):
+            continue
         elif match.group(1) == zone:
             own.append(folder)
         elif int(match.group(1)) < int(zone):
             earlier.append(folder)
     if not own:
         # A silent zero would read like "the sources found nothing".
-        raise ValueError(
-            f"Zone {zone}: no collection folder zona{zone}-* with a "
-            f"firmen.json in {leadquellen_dir}")
+        raise NoFolders(
+            f"Zone {zone}, profile {profile}: no collection folder of this "
+            f"profile with a firmen.json in {leadquellen_dir}")
     return own, earlier
+
+
+def _sources_of(folders) -> dict:
+    """kennung -> the source tags its records in these folders carry."""
+    sources: dict = {}
+    for folder in folders:
+        for company in _companies(folder):
+            key = _kennung(company)
+            if key:
+                tags = company.get("quellen") or [company.get("quelle") or "?"]
+                sources.setdefault(key, set()).update(tags)
+    return sources
+
+
+def _combination(tags) -> str:
+    """{"overture", "maps"} -> "maps+overture"."""
+    return "+".join(sorted(tags))
 
 
 def _confirmed(own: list) -> dict:
@@ -99,29 +138,26 @@ def _confirmed(own: list) -> dict:
     return confirmed
 
 
-def zone_source_report(zone, leadquellen_dir=PLZ_ORDNER) -> dict:
-    """Count the companies of one zone per source, known and new apart."""
+def zone_source_report(zone, leadquellen_dir=PLZ_ORDNER,
+                       profile: str = "it") -> dict:
+    """Count the companies of one zone and profile per source, known and new
+    apart, with what the sources share and each combination of them."""
     zone = str(zone).strip()
-    own, earlier = _zone_folders(zone, leadquellen_dir)
+    own, earlier = _zone_folders(zone, leadquellen_dir, profile)
 
     known = set()
     for folder in earlier:
         known.update(key for key in map(_kennung, _companies(folder)) if key)
 
-    sources_of: dict = {}
-    for folder in own:
-        for company in _companies(folder):
-            key = _kennung(company)
-            if not key:
-                continue
-            tags = company.get("quellen") or [company.get("quelle") or "?"]
-            sources_of.setdefault(key, set()).update(tags)
+    sources_of = _sources_of(own)
     confirmed = _confirmed(own)
     left_out = sum(1 for key in sources_of if not confirmed[key])
     sources_of = {key: tags for key, tags in sources_of.items()
                   if confirmed[key]}
 
     per_source: dict = {}
+    shared_with: dict = {}
+    several_others: dict = {}
     known_before = new_from_several = 0
     for key, tags in sources_of.items():
         is_new = key not in known
@@ -133,18 +169,122 @@ def zone_source_report(zone, leadquellen_dir=PLZ_ORDNER) -> dict:
             if len(tags) == 1:
                 counts["only_this_source"] += 1
                 counts["new_only_this_source"] += is_new
+            shared = shared_with.setdefault(tag, {})
+            for other in tags - {tag}:
+                shared[other] = shared.get(other, 0) + 1
+            several_others[tag] = several_others.get(tag, 0) + (len(tags) > 2)
         new_from_several += is_new and len(tags) > 1
 
     return {
         "zone": zone,
+        "profile": profile,
         "folders": [folder.name for folder in own],
         "companies": len(sources_of),
         "known_before": known_before,
         "new": len(sources_of) - known_before,
         "left_out_no_postal_code": left_out,
         "sources": dict(sorted(per_source.items())),
+        # Which other sources found the same firms, per source.
+        "shared_with": {tag: dict(sorted(shared.items()))
+                        for tag, shared in sorted(shared_with.items())},
+        # Firms of a source that two or more other sources found too.
+        "with_two_or_more_others": dict(sorted(several_others.items())),
+        "combinations": dict(sorted(Counter(
+            _combination(tags) for tags in sources_of.values()).items())),
         "new_from_several_sources": new_from_several,
     }
+
+
+def firm_sources(zone, leadquellen_dir=PLZ_ORDNER,
+                 profile: str = "it") -> dict:
+    """kennung -> the sources that found it in the zone ("maps+overture"),
+    for every firm in the zone's folders of this profile. A firm without a
+    postal code is in it too: the export shows it, so it says who found it."""
+    own, _ = _zone_folders(str(zone).strip(), leadquellen_dir, profile)
+    return {key: _combination(tags)
+            for key, tags in _sources_of(own).items()}
+
+
+def _host(value) -> str:
+    """"https://www.Firma.de/kontakt" -> "firma.de". Only to find the firm of
+    a list row; a firm's identity stays its kennung."""
+    text = re.sub(r"^https?://", "", str(value or "").strip().lower())
+    return re.sub(r"^www\.", "", text).split("/")[0].split("?")[0]
+
+
+def _newest_list(zone: str, profile: str, lists_dir):
+    """The newest final list "<prefix>Zona<zone>-FERTIG-<time>.xlsx" of this
+    profile - never another zone's, never a merged range list."""
+    from pipeline.zone_lists import zone_list_muster
+    prefix = zielgruppe(profile).listen_prefix
+    pattern = zone_list_muster(prefix)
+    found = []
+    for path in Path(lists_dir).glob(f"{prefix}Zona{zone}-FERTIG-*.xlsx"):
+        match = pattern.match(path.name)
+        if match and match.group(1) == zone:
+            found.append((match.group(2), path.name, path))
+    return max(found)[2] if found else None
+
+
+def final_contacts(zone, leadquellen_dir=PLZ_ORDNER, profile: str = "it",
+                   lists_dir=PROJEKT) -> dict:
+    """The contacts on the zone's newest final list of this profile, each
+    with the sources that found its firm in the zone.
+
+    Read-only. A row finds its firm by the website, else by the company
+    name; a row that finds none is named in "unmatched", never dropped."""
+    zone = str(zone).strip()
+    result = {"list": None, "contacts": [], "by_combination": {},
+              "unmatched": []}
+    path = _newest_list(zone, profile, lists_dir)
+    if path is None:
+        return result
+    own, _ = _zone_folders(zone, leadquellen_dir, profile)
+    sources = _sources_of(own)
+    by_host: dict = {}
+    by_name: dict = {}
+    for folder in own:
+        for company in _companies(folder):
+            key = _kennung(company)
+            if not key:
+                continue
+            for host in {_host(company.get("website")),
+                         _host(company.get("domain"))} - {""}:
+                by_host.setdefault(host, set()).add(key)
+            name = str(company.get("name") or "").strip().lower()
+            if name:
+                by_name.setdefault(name, set()).add(key)
+
+    import openpyxl
+    from pipeline.zone_lists import CONTACTS
+    book = openpyxl.load_workbook(path, read_only=True)
+    try:
+        rows = book[CONTACTS].iter_rows(values_only=True)
+        header = [str(cell or "") for cell in next(rows, ())]
+        column = {name: header.index(name)
+                  for name in ("Firma", "Person", "E-Mail", "Webseite")}
+        counts: Counter = Counter()
+        for row in rows:
+            if not any(cell not in (None, "") for cell in row):
+                continue
+            firma = str(row[column["Firma"]] or "")
+            keys = (by_host.get(_host(row[column["Webseite"]]))
+                    or by_name.get(firma.strip().lower()) or set())
+            tags = set().union(*(sources[key] for key in keys))
+            found_by = _combination(tags)
+            result["contacts"].append({
+                "firma": firma, "person": str(row[column["Person"]] or ""),
+                "email": str(row[column["E-Mail"]] or ""),
+                "found_by": found_by})
+            if found_by:
+                counts[found_by] += 1
+            else:
+                result["unmatched"].append(firma)
+    finally:
+        book.close()
+    result["list"] = path.name
+    result["by_combination"] = dict(sorted(counts.items()))
+    return result
 
 
 def _read_json(path: Path):
@@ -197,7 +337,7 @@ def wiederverwendbar(ordner) -> bool:
 
 
 def zone_enrichment_report(zone, leadquellen_dir=PLZ_ORDNER,
-                           daten_dir=None) -> dict:
+                           daten_dir=None, profile: str = "it") -> dict:
     """From the companies of one zone down to the e-mails, with the cost.
 
     Jira AP-216. Until 10.09.2026 these numbers were counted by hand.
@@ -219,7 +359,7 @@ def zone_enrichment_report(zone, leadquellen_dir=PLZ_ORDNER,
                              from before 10.09.2026, when no balance was kept
     """
     zone = str(zone).strip()
-    own, _ = _zone_folders(zone, leadquellen_dir)
+    own, _ = _zone_folders(zone, leadquellen_dir, profile)
     confirmed = _confirmed(own)
 
     # The same merge as werkzeuge/zona32-dropcontact.py: an empty field is
@@ -248,7 +388,8 @@ def zone_enrichment_report(zone, leadquellen_dir=PLZ_ORDNER,
                         .get("kosten_usd") or 0) for folder in own)
 
     asked, paid, reused, known_cost, unknown = 0, set(), set(), [], 0
-    for run in sorted(Path(leadquellen_dir).glob(f"zona{zone}-dropcontact-*")):
+    for run in sorted(Path(leadquellen_dir).glob(
+            zielgruppe(profile).lauf_glob(zone, "dropcontact"))):
         request = _read_json(run / "request-id.json")
         if isinstance(request, dict):
             asked += len(request.get("gesendet_nr") or [])
@@ -312,15 +453,44 @@ def format_enrichment(report: dict) -> str:
 
 def format_report(report: dict) -> str:
     """The report as a few plain lines for the terminal."""
-    lines = [f"Zone {report['zone']}: {report['companies']} companies - "
-             f"{report['new']} new, {report['known_before']} known before"]
+    name = zielgruppe(report.get("profile", "it")).name
+    lines = [f"Zone {report['zone']} ({name}): {report['companies']} "
+             f"companies - {report['new']} new, {report['known_before']} "
+             f"known before"]
     for source, counts in report["sources"].items():
         lines.append(
             f"  {source:<10} found {counts['found']:>4}   "
             f"only this source {counts['only_this_source']:>4}   "
             f"of those new {counts['new_only_this_source']:>4}")
+        shared = ", ".join(
+            f"{other} {count}"
+            for other, count in report["shared_with"].get(source, {}).items())
+        lines.append(
+            f"  {'':<10} also found by: {shared or 'no other source'}   "
+            f"by 2+ other sources: "
+            f"{report['with_two_or_more_others'].get(source, 0)}")
     lines.append(f"  new, found by several sources: "
                  f"{report['new_from_several_sources']}")
     lines.append(f"  left out - no postal code, so not proven in the zone: "
                  f"{report['left_out_no_postal_code']}")
+    lines.append("  by source combination: " + (" | ".join(
+        f"{combination} {count}"
+        for combination, count in report["combinations"].items()) or "-"))
+    return "\n".join(lines)
+
+
+def format_final_contacts(result: dict) -> str:
+    """Where the final contacts come from, for the terminal."""
+    if result["list"] is None:
+        return "  final contacts: no final list of this zone and profile yet"
+    combinations = " | ".join(
+        f"{combination} {count}"
+        for combination, count in result["by_combination"].items()) or "-"
+    lines = [f"  final contacts ({result['list']}): "
+             f"{len(result['contacts'])} contacts - by sources: "
+             f"{combinations}"]
+    if result["unmatched"]:
+        lines.append(f"  not matched to a firm of the zone: "
+                     f"{len(result['unmatched'])} "
+                     f"({', '.join(result['unmatched'])})")
     return "\n".join(lines)

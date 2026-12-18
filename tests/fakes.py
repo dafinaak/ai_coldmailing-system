@@ -29,3 +29,39 @@ class FakeSession:
         self.aufrufe.append(params)
         self.urls.append(url)
         return self.antworten.pop(0)
+
+
+# ---------------------------------------------------------------------------
+# For the tests of page visits (10.12.2026, pipeline.host_limiter). These two
+# are not fakes: the error and the answer are the library's own objects, so a
+# test cannot pass on a shape the library never produces.
+
+def refused_connection():
+    """A refused connection exactly as `requests` reports it: nobody listens
+    on that port of this computer (127.0.0.1, no internet involved)."""
+    import socket
+
+    import requests
+
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    session = requests.Session()
+    session.trust_env = False       # no proxy from the environment in between
+    try:
+        session.get(f"http://127.0.0.1:{port}/", timeout=5)
+    except requests.ConnectionError as error:
+        return error
+    raise AssertionError(f"port {port} answered although nobody listens there")
+
+
+def web_page(status=200, body="", headers=None):
+    """An answer of `requests` itself, as a web server would have sent it."""
+    import requests
+
+    answer = requests.Response()
+    answer.status_code = status
+    answer._content = body.encode("utf-8")
+    answer.encoding = "utf-8"
+    answer.headers.update(headers or {})
+    return answer

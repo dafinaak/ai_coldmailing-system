@@ -958,6 +958,24 @@ server nuk duhet prekur, vetem kto lokalisht shtohen atje"*.
 .venv/bin/python werkzeuge/ne-server.py               # schickt
 ```
 
+**One exception, once (Dafina, 17.12.2026):** `--fix-judgements` also
+gives the firms the server already has the corrected IT judgement, "gati"
+and the automation judgement (eight columns only), fills only the empty
+fields of people the server has, and adds the people those firms are
+missing. A source is added only when the server lacks that run of that
+provider for the firm - a source it has is never added a second time.
+Nothing is deleted. With `--nur-shiko` it only reads the server and
+counts; without it, it first copies the whole server database to
+`laeufe/backups-server/` and checks it. The server must be on schema
+version 19 first (step 1 of "Auf den Server bringen" above) - the tool
+stops while the versions differ. Plan, rules and proof:
+`docs/plan-server-judgement-fix-2026-12-17.md`.
+
+```
+.venv/bin/python werkzeuge/ne-server.py --fix-judgements --nur-shiko
+.venv/bin/python werkzeuge/ne-server.py --fix-judgements
+```
+
 Drei Gruppen, und die mittlere kam am 10.11.2026 dazu:
 
 | Gruppe | Tabellen |

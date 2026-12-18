@@ -404,12 +404,70 @@ def impressum_lesen(kandidaten, ki):
     return ergebnisse
 
 
+# ------------------------------------- 1b. a judgement made elsewhere
+
+# What a judgement is: the fields firmen_json_bauen writes, plus the marks
+# the re-judgement tools add later (listen-nachpruefung.py: profil_alt,
+# profil_quelle; impressum-rilexo.py rewrites the person fields). Nothing
+# else is taken over - name, address, phone and source stay this folder's.
+JUDGEMENT_FIELDS = (
+    "profil_passt", "profil_typ", "profil_grund", "profil_alt",
+    "profil_quelle", "offers_automation_services", "automation_check_reason",
+    "automation_checked_at", "automation_quelle", "entscheider",
+    "entscheider_primaer", "impressum_grund", "campaign_ineligibility_reason",
+)
+
+
+def kennung_von(firma):
+    # The identity rule of master.db: (domain or name), lowercase.
+    return (firma.get("domain") or firma.get("name") or "").lower()
+
+
+def judgements_from(folder_names):
+    """kennung -> (folder where the judgement was made, judged record).
+
+    Part C2 (10.12.2026): a firm another folder of the zone has judged
+    keeps that judgement - one firm, one judgement, and no second AI bill
+    for it. When several folders have the firm, the last one named wins;
+    the zone chain names them in folder-name order, the order master.db
+    reads them in, so the database keeps the judgement it had. A record
+    without profil_passt is a raw firm, not a judgement. A folder that
+    cannot be read stops the run: a wrong name must not make it judge
+    every firm again and pay for it."""
+    known = {}
+    for name in folder_names:
+        path = PROJEKT / "laeufe/leadquellen" / name / "firmen.json"
+        try:
+            records = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            sys.exit(f"--judged-in: {name} has no readable firmen.json "
+                     f"({error}). Nothing was judged and nothing was paid.")
+        for record in records:
+            key = kennung_von(record)
+            if key and "profil_passt" in record:
+                known[key] = (record.get("judgement_from") or name, record)
+    return known
+
+
+def take_judgement(firma, made_in, record):
+    satz = dict(firma)
+    for field in JUDGEMENT_FIELDS:
+        if field in record:
+            satz[field] = record[field]
+    satz["judgement_from"] = made_in
+    return satz
+
+
 # ------------------------------------------------------- 6. firmen.json
 
-def firmen_json_bauen(firmen, profil, automation, impressum):
+def firmen_json_bauen(firmen, profil, automation, impressum, taken=None):
     jetzt = datetime.now().isoformat(timespec="seconds")
+    taken = taken or {}
     fertig = []
     for firma in firmen:
+        if kennung_von(firma) in taken:
+            fertig.append(take_judgement(firma, *taken[kennung_von(firma)]))
+            continue
         schluessel = firma["domain"] or firma["name"].lower()
         p = profil.get(schluessel) or {}
         a = automation.get(schluessel) or {}
@@ -478,9 +536,15 @@ def main():
     start = time.time()
     limit = None
     quelle_datei = None
+    judged_in = []
     for arg in sys.argv[1:]:
         if arg.startswith("--limit="):
             limit = int(arg.split("=", 1)[1])
+        elif arg.startswith("--judged-in="):
+            # Folders of the same zone and profile whose judgements this
+            # run takes over (Part C2) - see judgements_from().
+            judged_in = [name.strip() for name in
+                         arg.split("=", 1)[1].split(",") if name.strip()]
         elif arg.startswith("--lauf="):
             LAUF = PROJEKT / "laeufe/leadquellen" / arg.split("=", 1)[1]
         elif arg.startswith("--firmen="):
@@ -510,16 +574,24 @@ def main():
     if limit:
         firmen = firmen[:limit]
         log(f"    PROVE E VOGEL: vetem {len(firmen)} firmat e para")
-    webtexte = webtexte_laden(firmen)
+    known = judgements_from(judged_in) if judged_in else {}
+    taken = {kennung_von(f): known[kennung_von(f)] for f in firmen
+             if kennung_von(f) in known}
+    offen = [f for f in firmen if kennung_von(f) not in taken]
+    if judged_in:
+        log(f"    {len(taken)} firms keep the judgement made in "
+            f"{', '.join(judged_in)} (no page visit, no AI); "
+            f"{len(offen)} go through the filter")
+    webtexte = webtexte_laden(offen)
 
     ki = KI()
     log(f"    modeli i KI-se: {ki.model} ({ki.anbieter})")
 
-    profil = profil_pruefen(firmen, webtexte, ki)
-    automation = automation_pruefen(firmen, webtexte, ki)
+    profil = profil_pruefen(offen, webtexte, ki)
+    automation = automation_pruefen(offen, webtexte, ki)
 
     kandidaten = []
-    for firma in firmen:
+    for firma in offen:
         schluessel = firma["domain"] or firma["name"].lower()
         p = profil.get(schluessel) or {}
         a = automation.get(schluessel) or {}
@@ -529,7 +601,7 @@ def main():
     log(f"    firma qe kualifikohen per impressum: {len(kandidaten)}")
 
     impressum = impressum_lesen(kandidaten, ki)
-    firmen_json_bauen(firmen, profil, automation, impressum)
+    firmen_json_bauen(firmen, profil, automation, impressum, taken)
 
     kosten = cost_report(ki, start)
     schreiben("kosten.json", kosten)

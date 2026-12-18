@@ -24,9 +24,17 @@ sehen damit das echte Verhalten.
 Wer eine neue Kaskaden-Prüfung schreibt, muss also wissen: hier gilt
 standardmäßig "alle schon geprüft, alle unbedenklich".
 """
-import pytest
+# Before anything else is imported: the old chain's real Postgres is out
+# of reach for every test (16.12.2026, see tests/old_postgres_guard.py).
+import os
 
-import pipeline.automation_klassifikation as _klassifikation
+from tests.old_postgres_guard import close_old_postgres
+
+close_old_postgres(os.environ)
+
+import pytest  # noqa: E402
+
+import pipeline.automation_klassifikation as _klassifikation  # noqa: E402
 
 
 UNBEDENKLICH = {"offers_automation_services": "no",
@@ -190,3 +198,25 @@ def _betrieb_liegt_in_dateien(monkeypatch):
 
     for name in _BETRIEB_ABLAGEN:
         monkeypatch.setattr(importlib.import_module(name), "ABLAGE", "datei")
+
+
+# --------------------------------------------------------------------------
+# How firm websites are visited in tests (10.12.2026, pipeline.host_limiter)
+#
+# In production every page visit queues per web server, pauses 1.5 seconds
+# after each request to the same server and looks the server's address up
+# by name. A test must do neither: it would wait for seconds on made-up
+# hosts and ask a real name server about "firma.de". So every test gets a
+# limiter that keeps the queues and the three tries, but never waits and
+# never looks a name up (each name is its own server).
+#
+# tests/test_host_limiter.py builds its own limiters with a made-up clock
+# and so sees the real waiting; tests/test_page_visits_limited.py puts a
+# recording limiter in this place to prove who goes through it.
+
+@pytest.fixture(autouse=True)
+def _page_visits_neither_wait_nor_look_up_names(monkeypatch):
+    from pipeline import host_limiter
+
+    monkeypatch.setattr(host_limiter, "_shared", host_limiter.HostLimiter(
+        min_gap=0, waits=(0, 0), resolve=lambda host: []))

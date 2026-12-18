@@ -18,7 +18,7 @@ from pathlib import Path
 PROJEKT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJEKT))
 
-from pipeline import zonen  # noqa: E402
+from pipeline import zone_chain, zonen  # noqa: E402
 from pipeline.lauf_ordner import aufloesen  # noqa: E402
 from pipeline.zone_sources import fehlende_quellen  # noqa: E402
 from pipeline.anrede_spalte import baue_anrede  # noqa: E402
@@ -1377,6 +1377,16 @@ if _fehlt:
     sys.exit(f"Zona {ZONE}: mungojne dosjet e burimit {_fehlt}. Lista do "
              f"te dilte pa ato dhe do te dukej e plote. Ndreqe emrin te "
              f"ZONEN ose rinis mbledhjen.")
+# Overture (Dafina, 10.12.2026): the newest judged Overture folder of the
+# zone - and of its corners, whose contacts this list holds - comes after
+# the folders above, found by itself. It brings only firms they do not
+# know (firmen_index): their judgement, people and source stay as they are.
+_CORNERS = [corner for corner, main_zone
+            in CORNER_OF.get(ZIELGRUPPE.schluessel, {}).items()
+            if main_zone == ZONE]
+QUELLEN, OVERTURE_ORDNER, OVERTURE_NOTES = zone_chain.with_overture(
+    QUELLEN, PROJEKT / "laeufe/leadquellen", [ZONE, *_CORNERS],
+    ZIELGRUPPE.schluessel)
 LAUF = PROJEKT / "laeufe/leadquellen" / ZONEN[ZONE]["lauf"]
 
 # Kolonat 1-17 jane saktesisht ato te IT-Liste-Emails-Zona32-FERTIG, qe
@@ -1591,6 +1601,10 @@ def firmen_index():
             continue
         for firma in json.loads(pfad.read_text(encoding="utf-8")):
             kennung = (firma.get("domain") or firma.get("name") or "").lower()
+            # Overture adds firms; one the other folders know stays as
+            # they have it (judgement, people, source).
+            if ordner in OVERTURE_ORDNER and kennung in index:
+                continue
             # Fushat bosh mbushen nga burimi tjeter, te plotat nuk prishen:
             # OSM shpesh s'e ka kodin postar, kurse Maps po - dhe anasjelltas
             # per telefonin. Mbishkrimi i thjeshte i humbte te dyja radhazi.
@@ -1642,6 +1656,8 @@ def bauen():
     if len(dosjet) > 1:
         print(f"U bashkuan {len(dosjet)} vrapime Dropcontact-i: "
               f"{', '.join(p.parent.name for p in dosjet)}")
+    for note in OVERTURE_NOTES:
+        print(f"Overture: {note}")
     index = firmen_index()
 
     wb = openpyxl.Workbook()

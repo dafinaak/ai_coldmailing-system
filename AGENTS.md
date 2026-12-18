@@ -80,6 +80,21 @@ Pse: deri më 23.09 gjykimi rrinte vetëm te dosjet e vrapimeve dhe te
 listat e zonave; baza i mbante 110 firma si gati për fushatë, edhe pse
 rregulli ynë i refuzonte, dhe 56 të tjera pa gjykim fare.
 
+**Saktësim (Dafina, 16.12.2026): te `it_profil` hyn vetëm gjykimi IT.**
+Kolona e merr gjykimin vetëm nga dosjet e IT-së. Dosjet e Prozess-it dhe
+të UB-së (`zona8-prozess-...`, `zona8-ub-...`) kanë gjykimin e profilit
+të vet dhe s'e prekin. "I fundit" do të thotë më i riu sipas kohës së
+skedarit, jo dosja që lexohet e fundit sipas alfabetit. "Kampagnenfähig"
+i bazës është ai i fushatës IT. Eksporti i zonës për Prozess/UB e gjykon
+me profilin e vet. Ku zbatohet: `_it_urteil_uebernehmen()` te
+`pipeline/master_db.py`, `profile_of_folder()` te
+`pipeline/lauf_ordner.py` dhe `werkzeuge/zona32-export.py`. E ruajnë
+`tests/test_master_db_it_profile.py`, `tests/test_folder_profile.py` dhe
+`tests/test_export_profiles_overture.py`. Pse: më 16.12.2026 doli se
+kolona thoshte "po" për 5.570 firma, kurse gjykim IT "po" kishin vetëm
+3.367. Te faqja e Oliverit, 195 nga 1.336 firmat "gati" s'kishin IT "po",
+kurse 184 me IT "po" mungonin.
+
 **Saktësim (Dafina, 03.09.2026): faqja vendos, jo kategoria e hartës.**
 Kategoria e Google Maps "Softwareentwickler/-hersteller" nuk e nxjerr
 një firmë jashtë vetvetiu — Google u jep firmave 4–5 kategori dhe firma
@@ -122,6 +137,12 @@ gjente askënd te 13 nga 96 firma me një person, ku gpt-4.1-mini e
 hamendësonte pronarin drejt. Me udhëzimin e ri mbetën 3 (matja e dytë e
 26.11); dy prej tyre i shkaktonte përjashtimi i "verantwortlich", që u
 ndreq menjëherë.
+
+**Plotësim (Dafina, 15.12.2026): vlen edhe për Lead Engine.** Plani i
+përditësuar (`docs/lead-engine-platform-plan-2026-12-15.md`, pjesët 4.4
+dhe 4.6) e ka Prokuristin te rolet. Dafina vendosi që ky rregull mbetet:
+Prokuristët nuk merren as te Lead Engine. Faqet e Impressum-it ruhen
+atje, prandaj po u deshën ndonjëherë, nxirren pa i lexuar faqet prapë.
 
 ## Një person në dy profile: e mban lista Prozess (nga 01.12.2026)
 
@@ -168,11 +189,25 @@ nis edhe hapi 3 i formularit — e pyeste ende dhe e paguante te Apify.
 Tash as ajo nuk e pyet më, dhe formulari shkruan "Google Maps und
 OpenStreetMap". E ruan testi `tests/test_collect_without_gelbe_seiten.py`.
 
+**Plotësim (Dafina, 15.12.2026): burimet e Lead Engine-it.** Lead Engine
+i mbledh firmat nga Common Crawl, OSM, Overture dhe të dhënat tona të
+vjetra (`stamm.db`, MailCom, vrapimet e mëparshme). Google Places API
+përdoret vetëm për boshllëqe të provuara, me numrat dhe koston para dhe
+me fjalën e Dafinës. Apify nuk hyn në Lead Engine, as Gelbe Seiten-i. Nga
+CompanyScout (`~/Downloads/companyscout-main.zip`) ripërdoren, aty ku
+vlejnë, edhe `discovery.py`, `crawler.py` dhe `email_suggestions.py`.
+Burimet e zinxhirit të vjetër ndryshojnë vetëm kur Lead Engine ta
+zëvendësojë atë; deri atëherë zinxhiri i vjetër punon si sot.
+Pse: plani i përditësuar i 15.12.2026
+(`docs/lead-engine-platform-plan-2026-12-15.md`): një indeks për tërë
+Gjermaninë nga burime falas, ku zona e re është kërkim në bazë, jo vrapim
+i ri me pagesë.
+
 ## Në zonë hyn vetëm firma me kod postar nga lista (nga 10.09.2026)
 
 Një firmë i takon një zone vetëm nëse një nga burimet e zonës (Maps, OSM,
-MailCom) ia jep kodin postar, dhe ai kod është në listën e Oliverit për
-atë zonë. Firma pa kod postar nuk hyn — as në listë, as në raportin e
+MailCom, Overture) ia jep kodin postar, dhe ai kod është në listën e
+Oliverit për atë zonë. Firma pa kod postar nuk hyn — as në listë, as në raportin e
 burimeve. Kodi i Handelsregister-it (Dropcontact) nuk vlen si provë:
 ai është selia zyrtare, jo zyra që kërkuam.
 
@@ -200,6 +235,44 @@ jashtë pa u vënë re. Prandaj zonat 40–69 marrin kodet nga
 qytete). Origjinali mbetet i paprekur. Ndreqja bëhet me
 `werkzeuge/plz-list-correction.py`, dhe shënimi për Oliverin është te
 `docs/postal-code-list-40-69-correction.md`.
+
+**Plotësim (Vendim i Dafinës, 10.12.2026): Overture Maps.** Overture Maps
+Places është burim i përhershëm dhe falas për çdo zonë, krahas Maps-it dhe
+OSM-së. Edhe për të vlen rregulli i mësipërm: vendi hyn vetëm me një kod
+postar nga lista e zonës. Katrori i kërkimit (rrethi i zonës, i zgjeruar 5
+km) nuk vendos asgjë; vendos kodi. Jashtë mbeten edhe vendet e mbyllura
+(përgjithmonë ose përkohësisht) dhe vendet nga një shtet tjetër. Facebook-u,
+Instagram-i, Gelbe Seiten-i e të ngjashme nuk vlejnë si faqe e firmës. Email-at
+e Overture-s nuk merren — email-in e jep vetëm Dropcontact-i (te Lead
+Engine e jep motori ynë: shih "Zuverlässigkeit zuerst"). Firmat e
+Overture-s ndjekin rrugën e Maps-it: pa `fusionieren`, pa bashkim me emër
+apo me emër + kod postar, dhe kalojnë nëpër të njëjtat kontrolle (profili,
+automatizimi, Impressum-i, Dropcontact-i).
+
+Shteti dhe formati i kodit vijnë nga zona (`land`, `plz_format` te
+`pipeline/zonen.py`; kur mungojnë: Gjermani, 5 shifra), kategoritë nga
+profili (`overture_categories`, `overture_exclude` te
+`pipeline/zielgruppen.py`). Ku zbatohet: `pipeline/sources/overture.py`. E
+ruajnë `tests/test_overture.py`, `tests/test_overture_categories.py` dhe
+`tests/test_overture_chain.py`.
+
+Pse: Dafina, 10.12.2026, pas takimit për CompanyScout — një sistem i
+vetëm, dhe nga CompanyScout merret vetëm burimi Overture (te Lead Engine
+kjo u zgjerua më 15.12.2026: shih plotësimin te "Gelbe Seiten nuk
+përdoret më"). Leximi i parë i zonës 30 (Hannover) dha falas 719 firma IT
+dhe 422 UB, dhe pothuajse çdo vend kishte kod postar (1.023 nga 1.027).
+
+**Plotësim (Dafina, 15.12.2026): te Lead Engine vlen edhe kodi postar i
+Impressum-it.** Kodi postar nga Impressum-i i firmës (nga arkivi ose nga
+faqja live) pranohet si burim i ri, i shënuar "Impressum". Lista e kodeve
+të zonës mbetet porta: firma hyn vetëm me një kod nga lista. Firmat që
+hyjnë në zonë **vetëm** me kodin e Impressum-it dalin veç në raportin e
+burimeve, që Dafina t'i shohë para dërgimit. Kodi i Handelsregister-it nga
+Dropcontact-i mbetet jashtë si më parë. Zinxhiri i vjetër s'ndryshon.
+Pse: pa këtë, firmat që i gjen vetëm Common Crawl (pa vend në hartë) s'hyjnë
+kurrë në asnjë zonë. Adresa e Impressum-it zakonisht është selia. Te firmat
+e vogla selia është zyra, kurse te firmat me degë mund të jetë në qytet
+tjetër, prandaj ato dalin veç.
 
 ## Te Jira shkruhet me llogarinë e Dafinës (nga 23.09.2026)
 
@@ -328,6 +401,34 @@ të 10.183 `companies.id` ndryshuan dhe **0** `firma_uid` ndryshuan;
 10.184 kennung të ndryshme dhanë 10.184 uid të ndryshme — pra zero
 bashkime automatike.
 
+**Plotësim (Dafina, 15.12.2026): bashkimi te Lead Engine.** Baza e Lead
+Engine-it i bashkon burimet për tërë Gjermaninë, dhe aty bashkimi vetëm me
+dorë s'përballohet. Prandaj te Lead Engine:
+
+- **Bashkim automatik vetëm me provë të fortë:** i njëjti numër regjistri
+  te e njëjta gjykatë regjistri (p.sh. HRB 12345, Amtsgericht Hannover),
+  ose i njëjti domain. "I njëjti domain" do të thotë domain-i pas
+  pastrimit (shkronja të vogla, pa hapësira, pa `www.`). Kjo s'bie ndesh
+  me rregullin e `stamm_db` më sipër, sepse çdo bashkim ruhet me arsyen dhe
+  s'është përplasje e heshtur.
+- **Çdo bashkim ruhet me arsyen** (cila provë, nga cili burim, kur) **dhe
+  mund të zhbëhet.**
+- **Asnjë `firma_uid` s'humbet.** Firma që e ka një uid s'merr uid të ri.
+  Kur bashkohen dy firma me uid, i vjetri mbetet kryesor dhe tjetri bëhet
+  alias, si te `set_alias()`.
+- **Emri + kodi postar dhe Splink japin vetëm propozime**, që i konfirmon
+  njeriu. Asgjë s'bashkohet vetëm me emër të ngjashëm.
+
+Pjesa tjetër e rregullit vlen edhe atje: `stamm.db` s'fshihet dhe ka kopje
+ruajtjeje, dhe dedupe i email-eve s'preket. Zinxhiri i vjetër (`master.db`,
+`stamm_db`) s'ndryshon: aty bashkimi mbetet vetëm me dorë.
+
+Pse: plani i përditësuar i 15.12.2026 kërkon bashkim automatik sipas
+regjistrit, domain-it, emrit + kodit postar dhe Splink-ut. Dafina e pranoi
+vetëm për provat e forta, për arsyen e shkruar më sipër: një bashkim i
+gabuar e çon ofertën te firma e gabuar, kurse një firmë e dyfishtë kushton
+pak, sepse i njëjti email s'dërgohet dy herë.
+
 ## Zuverlässigkeit zuerst
 
 Zuverlässigkeit hat in diesem Projekt höchste Priorität — vor
@@ -346,6 +447,30 @@ Das heißt konkret:
 - Jede gefundene E-Mail wird vor dem Versand geprüft, damit keine
   Rückläufer den Ruf der Absender-Postfächer beschädigen. Die Prüfung
   ist Teil der Zuverlässigkeit, nicht optional.
+
+**Plotësim (Dafina, 15.12.2026): te Lead Engine themeli i email-it është
+motori ynë.** Plani i përditësuar
+(`docs/lead-engine-platform-plan-2026-12-15.md`) e vë koston para
+cilësisë. Email-in e gjen motori ynë: formati i domain-it dhe kontrolli i
+kutisë (Reacher-i, nëse licenca e lejon). Dropcontact-i mbetet vetëm
+rezervë për ata që motori s'i zgjidh, gjithmonë përmes regjistrit. Edhe
+Impressum-i (nga arkivi ose nga faqja live) bëhet burimi kryesor për
+firmën dhe drejtuesit. Dafina e pranoi me këto kushte:
+
+- Çdo email kontrollohet para dërgimit, si më sipër. Kontrolli më i
+  vjetër se 90 ditë përsëritet, dhe adresa catch-all s'merret kurrë si e
+  konfirmuar.
+- Para dërgimit të parë të vërtetë me email-a nga motori ynë, Dafina e
+  cakton kufirin e email-ave të kthyer (dokumenti i 10.12 propozonte 2 %).
+- Ai dërgim i parë është i vogël, që kufiri të provohet para se dërgimet
+  të rriten.
+
+Deri sa Lead Engine ta zëvendësojë zinxhirin e vjetër, zinxhiri i vjetër
+punon me Dropcontact-in si sot. Pse: testi 0.3 i 15.12.2026 tregoi se
+formati vetëm e qëllon adresën rreth një herë në tri
+(`docs/lead-engine-faza0-raport.md`). Prandaj kontrolli i kutisë dhe
+kufiri i email-ave të kthyer janë ato që e mbrojnë emrin e kutive
+dërguese.
 
 ## Interface = Wholix-Nachbau
 

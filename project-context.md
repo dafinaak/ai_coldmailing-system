@@ -22,6 +22,384 @@ vërtetë.
 
 ## Gjendja tash
 
+- **15.12.2026 — VAZHDOHET VETËM ME LEAD ENGINE (Dafina).**
+  - **Plani që vlen tash: `docs/lead-engine-platform-plan-2026-12-15.md`.**
+    Dafina e dërgoi më 15.12.2026 pasdite ("ky eshte plani i ri i
+    perditesuar"). Ruhet fjalë për fjalë. Ai e zëvendëson dokumentin e
+    dizajnit të 10.12 (`docs/lead-engine-design-2026-12-10.md`) dhe planin
+    e mëngjesit (`docs/plan-lead-engine-2026-12-15.md`). Çka ndryshon:
+    - Faza 0 s'është më portë. Ndërtimi nis drejt, në 9 faza, dhe testet
+      bëhen brenda çdo faze. Hapat e hapur 0.2, 0.4 dhe 0.5 nuk nisen.
+      Rezultatet e fazës 0 mbeten si njohuri.
+    - Të gjitha mjetet e dokumentit hyjnë, secili në fazën e vet: PostGIS,
+      Splink, spaCy, libpostal, sentence-transformers, Scrapy, Playwright,
+      Celery + Redis dhe Reacher.
+    - Kodi i CompanyScout-it ripërdoret (`discovery.py`, `crawler.py`,
+      `email_suggestions.py`). Është te `~/Downloads/companyscout-main.zip`
+      dhe ende s'është hapur.
+    - Instantly lidhet në fazën 8, me fushata të fjetura dhe me leximin e
+      rezultateve. Para çdo nisjeje duhet fjala e Dafinës.
+    Plani u përgjigjet vetë tri pyetjeve të mëngjesit:
+    - V5: adresat catch-all mbahen veç dhe dërgohen vetëm me fjalën e
+      Dafinës.
+    - V6: baza i mban të gjithë drejtuesit, dhe kërkimi zgjedh "i pari" ose
+      "të gjithë".
+    - V7: Instantly lidhet si më lart.
+  - **Vendosur nga Dafina më 15.12.2026 ("po"), të gjashtat si i
+    propozova.** Teksti i plotë është te `AGENTS.md` (plotësimet e 15.12)
+    dhe sipër planit të ri:
+    1. Motori ynë bëhet themeli i email-it, dhe Dropcontact-i mbetet
+       rezervë. Kufiri i email-ave të kthyer caktohet para dërgimit të parë
+       të vërtetë, dhe ai dërgim është i vogël.
+    2. Bashkim automatik vetëm me të njëjtin numër regjistri te e njëjta
+       gjykatë, ose me të njëjtin domain. Çdo bashkim ruhet me arsyen dhe
+       mund të zhbëhet, pa humbur asnjë `firma_uid`. Emri + kodi postar dhe
+       Splink japin vetëm propozime.
+    3. Prokuristët nuk merren as te Lead Engine.
+    4. Kodi postar i Impressum-it pranohet si burim "Impressum". Firmat që
+       hyjnë në zonë vetëm me të dalin veç.
+    5. Burimet si i thotë plani: pa Apify, dhe CompanyScout ripërdoret më
+       gjerë. Zinxhiri i vjetër punon si sot derisa të zëvendësohet.
+    6. Faza 1 nis lokalisht me Docker. Serveri me qira (porta 25, reverse
+       DNS) zgjidhet gjatë fazës 1, me çmimin para.
+  - **Reacher-i s'kushton licencë** (verifikuar më 16.12 te GitHub-i dhe
+    te dokumentet e Reacher-it). Kodi është nën licencën MIT, edhe versioni
+    ynë v0.11.11. Shënimi i 15.12 për "licencë të dyfishtë me pagesë"
+    vinte nga faqe të vjetra dhe s'vlen më. Burimet janë te
+    `docs/lead-engine-server-krahasim-2026-12-16.md`.
+  - **Faza 0, kryer më 15.12: hapat 0.1a, 0.1b, 0.1c, 0.1d dhe 0.3.**
+    Rezultatet rrinë te `docs/lead-engine-faza0-raport.md`.
+    - 0.1a/0.1b: të 14 skedarët e indeksit `.de` (8,6 GB, 102.488.500
+      rreshta) janë në disk, të shkarkuar për rreth 7 minuta, pa asnjë "503".
+      Për indeksin s'na duhet AWS.
+    - 0.1c: arkivi i nëntorit ka ndonjë faqe për 61,6 % të 1.572 firmave
+      të zonës 30, po faqen Impressum vetëm për 23,7 %. Me fjalën e
+      Dafinës u provuan edhe tetori (`CC-MAIN-2026-43`) dhe shtatori
+      (`CC-MAIN-2026-39`), vetëm `.de`. Me të tre muajt bashkë, mbulimi i
+      Impressum-it rritet në 44 %, kurse te listat FERTIG në 68 % (IT) dhe
+      77 % (UB). Indekset `.de` të të tre muajve janë në disk, rreth 26 GB.
+    - Tre muaj bashkë kanë 1,18 milionë domain-e `.de` me faqe Impressum.
+      Me një faqe në sekondë (pak nën ritmin që kaloi pa refuzim), leximi i
+      tyre zgjat rreth 14 ditë; mostra 5 % e 0.2, rreth 16 orë.
+    - 0.1d: arkivi i shpëton pak nga firmat që faqja live s'na i hap. Te
+      21 firma të humbura del 2, te 263 firma pa tekst live del 21.
+    - 0.3: formati vetëm s'mjafton. Mbi domain-in e faqes, hamendja e parë
+      qëllon 33,4 % dhe brenda 5 hamendjeve 78,8 %. Pra kontrolli i kutisë
+      (0.4) është testi kryesor, dhe ai pret vendimin V8 (serveri).
+  - **Common Crawl bllokon kur pyetet shpejt.** Më 15.12, 179 kërkime për
+    rreth 4 minuta (0,5 sekonda mes tyre) sollën "403" për rreth 4–6
+    minuta. Tash veglat presin 5 sekonda mes kërkimeve (2 sekonda për
+    faqet e arkivit) dhe 60 sekonda pas një refuzimi. Pas 3 refuzimeve
+    radhazi ndalen vetë (`cc_index.Brake`). Kokat e 300 skedarëve të një
+    arkivi lexohen 10 njëherësh, me 10 sekonda pushim
+    (`cc_index.file_ranges_slowly`), rreth 7 minuta. Skedarët `.de` mund
+    të jenë kudo mes tyre, sepse numrat e skedarëve s'ndjekin renditjen.
+    Mos e shkurto këtë ritëm pa e matur.
+  - Kodi i ri:
+    - paketa `lead_engine/` (`cc_index.py`, `coverage.py`, `warc.py`,
+      `email_format.py`, `mail_provider.py`; nga faza 1: `settings.py`,
+      `db.py`, `models.py`, `migrate.py`, `migrations/`, `jobs.py`,
+      `selftest.py`, `worker.py`, `reacher.py`, `api.py`, `backup.py`);
+    - stack-u: `deploy/docker-compose.lead-engine.yml`,
+      `deploy/Dockerfile.lead-engine`, `deploy/Dockerfile.lead-engine-db`,
+      `requirements-lead-engine.txt` dhe `werkzeuge/lead-engine-stack.sh`;
+    - veglat `werkzeuge/lead-engine-cc-index.py` (me `--crawl`),
+      `werkzeuge/lead-engine-coverage.py`,
+      `werkzeuge/lead-engine-coverage-crawls.py` (disa muaj bashkë),
+      `werkzeuge/lead-engine-archive-impressum.py`,
+      `werkzeuge/lead-engine-format-test.py`, dhe nga faza 1
+      `werkzeuge/lead-engine-kill-test.py` e
+      `werkzeuge/lead-engine-backup.py`;
+    - testet `tests/test_lead_engine_*.py`.
+    Të dhënat rrinë te `laeufe/lead-engine/`, jashtë git-it.
+  - Te `laeufe/lead-engine/cc-index/CC-MAIN-2026-47/` vlejnë vetëm
+    `other-tlds-by-domain.duckdb` dhe `other-tlds.parquet`. Skedarët
+    `other-tlds.duckdb` (+ `.wal`) dhe `other-tlds-done.json` janë nga
+    mënyra e vjetër e ngadaltë. U krahasuan me të renë dhe dhanë të
+    njëjtat rreshta (36 nga 36), prandaj mund të fshihen.
+  - **Jira:** taski s'u hap. Çelësi i Dafinës nuk pranohet më (gabim 401),
+    as ai i terminalit, as ai te `.env`. Duhet një çelës i ri.
+  - Dega `feature/lead-engine` hapet pasi Dafina t'i bëjë commit
+    ndryshimet.
+  - **Faza 1, ndërtuar dhe provuar lokalisht më 15.12.2026** (me fjalën e
+    Dafinës, "po vazhdo"). Plani dhe çka ndryshoi gjatë ndërtimit:
+    `docs/lead-engine-faza1-plan-2026-12-15.md`.
+    - Stack-u `lead-engine` punon në Docker me gjashtë shërbime: `db`
+      (Postgres 17 me PostGIS 3.7, te 127.0.0.1:5435), `redis`, `reacher`,
+      `migrate` (e sjell skemën te hapi i fundit, pastaj mbyllet), `api`
+      (te 127.0.0.1:8010) dhe `worker`. Redis-i dhe Reacher-i s'kanë
+      fjalëkalim, prandaj s'hapen fare jashtë Docker-it.
+    - Niset, shikohet dhe ndalet vetëm me `werkzeuge/lead-engine-stack.sh`
+      (`up`, `ps`, `down`). `down -v` refuzohet, sepse e fshin bazën. Një
+      `up` pa ndryshime s'rinis asgjë (provuar).
+    - Skema e parë: 13 tabela, dhe rregullat e vendimeve rrinë te vetë baza
+      (`firma_uid`, bashkimi vetëm me provë të fortë, pa Prokurist, një
+      adresë = një rresht). Ndryshon vetëm me hapa
+      (`python -m lead_engine.migrate`), kurrë me rindërtim.
+    - Punët në sfond (`lead_engine/jobs.py`): progresi rri te baza, jo te
+      Redis-i. Prova (`werkzeuge/lead-engine-kill-test.py`): punëtori i
+      vërtetë u vra me forcë në mes të një pune prej 200 hapash, me 41 të
+      kryer. Pas rinisjes të 200 u kryen, secili saktësisht një herë. Hapi
+      që po punohej kur u vra pret deri 60 sekonda para se ta marrë dikush
+      tjetër; kjo është me qëllim.
+    - `http://127.0.0.1:8010/health` tregon bazën, skemën, Redis-in,
+      Reacher-in dhe punëtorin, secilin veç.
+    - Reacher-i pyetet vetëm për adresa që mbarojnë me `.invalid` (s'mund
+      të ekzistojnë). Çdo adresë tjetër refuzohet para se të dërgohet gjë,
+      derisa të ndizet `LEAD_ENGINE_REACHER_REAL_CHECKS` (vetëm me fjalën e
+      Dafinës). Kufiri prej 60 pyetjesh në minutë punon: pyetja e 61-të u
+      refuzua.
+    - Kopja ruajtëse: `werkzeuge/lead-engine-backup.py` e bën kopjen dhe e
+      rikthen në një bazë prove për ta numëruar. Kopjet rrinë te
+      `laeufe/lead-engine/backups/`, jashtë git-it, dhe vetëm pronari i
+      lexon. Kopja e parë e bazës së vërtetë (ende bosh) u bë dhe u
+      rikthye më 15.12.
+    - Testet: 185 të reja. Suita e plotë: 2.192 kaluan, 434 u kapërcyen, 0
+      dështuan. Testet e vjetra të Postgres-it u drejtuan te një portë e
+      mbyllur (`POSTGRES_URL` etj.), që `coldmail-postgres` të mos preket.
+    - **Testet s'e prekin bazën e vjetër, vetvetiu (nga 16.12.2026,
+      Dafina: "po bone").** `tests/conftest.py` i drejton
+      `POSTGRES_URL`, `POSTGRES_SYNC_URL` dhe `POSTGRES_READ_URL` te një
+      portë e mbyllur para çdo testi (`tests/old_postgres_guard.py`).
+      Testet e vjetra të Postgres-it (434) kapërcehen vetë. Pa këtë ato
+      lidhen me `coldmail-postgres` sa herë punon Docker-i, dhe fikstura
+      `testfirma` fut e fshin firma prove te tabelat e vërteta. Suita
+      niset thjesht:
+
+      ```
+      .venv/bin/python -m pytest -q -p no:cacheprovider --ignore=laeufe
+      ```
+
+      Kush i do testet e vjetra me qëllim, vendos
+      `COLDMAIL_TESTS_MAY_USE_OLD_POSTGRES=1`. Atëherë ato punojnë mbi
+      bazën që e emërtojnë adresat; te ky Mac kjo është baza e vërtetë e
+      vjetër, prandaj vetëm me fjalën e Dafinës. Provuar më 16.12: suita
+      pa komandën e vjetër dha 2.409 kaluan, 434 u kapërcyen, 0 dështuan.
+      Baza e vjetër, e fotografuar para dhe pas vetëm me lexim, mbeti
+      krejt njësoj.
+
+      Më 16.12.2026 suita u nis një herë pa asnjë mbrojtje (gabimi im). Kontrolli
+      pas saj, vetëm me lexim: 15 tabelat e vjetra kishin numrat e
+      mëngjesit, s'mbeti asnjë firmë, skemë apo bazë prove, s'u ndryshua
+      asnjë rresht i vërtetë, dhe sinkronizimi me serverin s'u nis
+      (niset vetëm nga `zonen-komplett.sh` ose me dorë). Me shumë gjasë
+      ecën përpara vetëm numëruesit e id-ve të disa tabelave; me rolin e
+      leximit ata s'shihen. Suita e dytë, me portën e mbyllur, s'e preku
+      bazën e vjetër: 7 tabelat e importit kishin pas saj të njëjtin
+      checksum si gjatë importit.
+    - Kujdes: kur ndizet Docker Desktop, nisen edhe kontejnerët e
+      projekteve të tjera (Activepieces, `infra-postgres-1` ...) dhe stack-u
+      i vjetër, sepse kanë "restart". S'janë tanët dhe s'ndalen pa fjalën e
+      Dafinës.
+  - **Faza 2 e kryer dhe e provuar (16.12.2026, "po nise").** Të dhënat e
+    vjetra janë te baza lokale e Lead Engine-it. Raporti me numra:
+    `docs/lead-engine-faza2-raport.md`.
+    - Burimi doli Postgres-i i Mac-ut (`coldmail-postgres`), jo `master.db`
+      dhe `stamm.db`: këto janë të ngrira që nga 05.11 dhe 06.11. U lexua
+      vetëm me rolin `coldmail_read`.
+    - Hynë 45.304 firma (uid-at saktësisht ata të `stamm`-it), 104.351
+      burime, 4.644 drejtues, 3.591 email-a (1.705 me datën e vërtetë të
+      kontrollit), 343 domain-e catch-all, 94.142 gjykime, 15 bllokime.
+    - Importi i dytë s'ndryshoi asnjë rresht. Të dhënat e vjetra dhe 1.113
+      skedarët e lexuar mbetën bajt për bajt njësoj. Kopjet para të dy
+      importeve u rikthyen dhe u numëruan.
+    - Testet: 204 të reja. Suita e plotë, me portën e mbyllur: 2.396
+      kaluan, 434 u kapërcyen, 0 dështuan.
+    - Komanda: `werkzeuge/lead-engine-import-history.py` (`--dry-run` vetëm
+      lexon). Mund të përsëritet sa kohë punon zinxhiri i vjetër.
+    - Gabimi `it_profil` i zinxhirit të vjetër u gjet dhe u ndreq te kodi
+      më 16.12 (rruga A, Dafina: "po bone IT njehere").
+      - Gabimi: kolona i përziente gjykimet IT, Prozess dhe UB. Thoshte
+        "po" për 5.570 firma, kurse gjykim IT "po" kishin vetëm 3.367. Te
+        faqja e Oliverit (serveri), 195 nga 1.336 firmat "kampagnenfähig"
+        s'kanë IT "po", dhe 184 me IT "po" mungojnë.
+      - Shkaku: `_firma_uebernehmen` merrte `profil_passt` nga dosja që
+        lexohej e fundit sipas alfabetit, nga cilido profil.
+      - Ndreqja: kolona merr vetëm gjykimet e dosjeve IT
+        (`_it_urteil_uebernehmen` te `pipeline/master_db.py`,
+        `profile_of_folder` te `pipeline/lauf_ordner.py`). Fiton gjykimi
+        më i ri sipas kohës së skedarit. Eksporti i zonës për Prozess/UB
+        e gjykon "gati"-n me profilin e vet (`werkzeuge/zona32-export.py`).
+      - Prova mbi të dhënat e vërteta, pa shkruar asgjë:
+        - Rregulli i vjetër, i rillogaritur, jep saktësisht bazën: 0
+          dallime dhe 1.356 gati.
+        - Me ndreqjen, mbi të njëjtat dosje: 1.246 gati. Hyjnë 106, dalin
+          207 pa gjykim IT dhe 9 me IT "jo".
+        - Gjykimet IT të reja përputhen me Lead Engine-in te 45.207 nga
+          45.304 firma. Të 97 dallimet vijnë nga dosja
+          `zona30-overture-2026-12-10`, e shkruar pas ndërtimit të fundit
+          të bazës (27.11).
+        - Testet: 23 të reja. Suita e plotë: 2.432 kaluan, 434 u
+          kapërcyen, 0 dështuan. Baza e vjetër ishte e njëjtë para dhe pas
+          suitës.
+      - **Baza e vjetër te Mac-u u rindërtua më 17.12.2026** (Dafina: "a
+        mundesh me vazhdu"), me `python -m pipeline master-db`.
+        - Para saj u bënë kopjet: tërë baza
+          (`laeufe/backups-old-base/coldmail-20261217-1154.dump`, 16 MB,
+          19 tabela; u kthye në një kontejner të përkohshëm dhe numrat
+          dolën të njëjtë), `stamm.db` dhe `historie.db` (te
+          `daten/backup/`), dhe `master.db` (e njëjtë bajt për bajt).
+        - Pas saj: 46.018 firma (+714 nga leximi Overture i zonës 30, pa
+          email). Të 45.304 firmat e vjetra e mbajtën të njëjtin
+          `firma_uid`. Asnjë uid s'përdoret dy herë. Ndryshuan vetëm 4
+          tabelat e ndërtimit; 15 nga 19 mbetën bajt për bajt njësoj.
+          Gjykimi IT i bazës përputhet me dosjet: 0 dallime nga 46.018.
+        - Gati: 1.356 → **1.294**, jo 1.248 si te parashikimi. Hyjnë 108
+          nga ndreqja dhe 46 me email të kontrolluar nga Dropcontact-i i
+          IT-së i 01.12. Ato email-a ishin paguar, po s'kishin hyrë në
+          bazë, sepse baza s'ishte rindërtuar pas 27.11. Dalin 216 nga
+          ndreqja. Çdo ndryshim u shpjegua firmë për firmë.
+      - **Serveri (faqja e Oliverit) s'u prek.** `werkzeuge/ne-server.py`
+        shton vetëm firmat që serveri s'i ka, me personat dhe burimet e
+        tyre (`ON CONFLICT DO NOTHING`, vendimi i 06.11: "te dhenat ne
+        server nuk duhet prekur"). Pra s'i ndreq gjykimet e 44.825 firmave
+        që janë atje.
+      - **Ndreqja e serverit, rruga B (Dafina, 17.12: "bone B pra").** U
+        ndërtua dhe u provua te Mac-u. Serveri i vërtetë **ende s'është
+        prekur**.
+        - Vegla: `werkzeuge/ne-server.py --fix-judgements` (me
+          `--nur-shiko` vetëm lexon).
+        - Firmat që serveri i ka marrin vetëm 8 kolonat e gjykimit: gjykimi
+          IT (`it_profil`, `it_profil_grund`), "gati"
+          (`campaign_eligible`, `ineligibility_reason`) dhe gjykimi i
+          automatizimit (`offers_automation_services`,
+          `automation_check_reason`, `automation_checked_at`,
+          `last_enriched_at`, Dafina 17.12: "Po, edhe automatizimin").
+        - Personave që serveri i ka u mbushen vetëm fushat bosh.
+        - Personat që mungojnë shtohen. Burimi shtohet vetëm kur serveri
+          s'e ka atë vrapim nga ai shërbim për firmën (`herkunft`); burimi
+          që serveri e ka s'shtohet kurrë si kopje e dytë (Dafina 17.12:
+          "po vazhdo", "Shtoji edhe 443"). S'fshihet asgjë.
+        - Para shkrimit, kopja e tërë serverit shkon te
+          `laeufe/backups-server/` dhe kontrollohet.
+        - Plani, provat dhe numrat:
+          `docs/plan-server-judgement-fix-2026-12-17.md`. Te prova me
+          kopjet: "gati" 1.356 → 1.294, 648 email-a, 13 persona, 605
+          burime, dhe asnjë "gati" pa email te pamja e Oliverit.
+        - **Hapi 4 u bë më 17.12, 14:56–15:03 (fjala e Dafinës: "po").
+          Vetëm me lexim.** "Fotografia" e serverit doli e njëjtë para dhe
+          pas.
+          - Vegla u ndal vetë: **skema te Mac-u 19, te serveri 18.**
+            Versioni 19 (10.11) s'është zbatuar kurrë atje. Te serveri
+            mungojnë roli i përdoruesit dhe pamja e Oliverit.
+          - Firmat e serverit vijnë nga ndërtimi i 05.11. Prej asaj dite
+            atje s'ka shkuar asnjë firmë e re.
+          - Numrat e vërtetë: 19.890 firma me gjykim tjetër; "gati" 1.336 →
+            1.294 (dalin 196, hyjnë 154); 199 persona me fusha të
+            mbushura (197 email); 829 persona që shtohen (828 te firma pa
+            asnjë person atje).
+          - **Gabim në rregullin e burimeve.** Do të shtoheshin 31.729
+            burime. Vërtet mungonin vetëm 609 (shërbim që firma s'e ka
+            atje) dhe 443 (vrapim tjetër i të njëjtit shërbim). 30.677 ishin
+            burime që serveri i ka, me datë më të re te Mac-u, dhe do të
+            dilnin kopje të dyta.
+        - **Hapi 5 u bë më 17.12, 15:20–16:30: provë e plotë mbi kopjen e
+          serverit të vërtetë.** Serveri s'u ndryshua.
+          - Kopja: `laeufe/backups-server/coldmail-server-20261217-153237.dump`
+            (15,1 MB, 19/19 tabela). E hapur, del e njëjtë me serverin.
+          - Mbi kopjen: versioni 19, "vetëm shiko", shkrimi, vrapimi i
+            dytë. Numrat: 20.010 firma me gjykim tjetër (automatizimi
+            2.254), "gati" 1.336 → 1.294, 199 persona me fusha të mbushura,
+            829 persona dhe 1.052 burime të shtuara, 1.193 firma të reja,
+            lista e bllokimeve 12 → 14.
+          - Pas shkrimit: vegla thotë 0. Kontrolli i pavarur s'gjen asnjë
+            rresht të humbur, asnjë kolonë tjetër të ndryshuar dhe asnjë
+            kopje të dytë burimi. Pamja e Oliverit ka 1.294 "gati", asnjë pa
+            email.
+          - Testet: 244 të Postgres-it te baza e provës; suita e plotë
+            2.450 kaluan, 456 u kapërcyen, 0 dështuan.
+          - Pas ndreqjes mbeten më të vjetra te serveri disa të dhëna që
+            s'janë gjykime: `ceo_owner` 664 firma, plotësia 856, fjalët
+            kyçe dhe sektori rreth 480.
+        - **Pret fjalën e Dafinës, veç e veç:**
+          1. versioni 19 te serveri i vërtetë (vetëm skema, hapi 1 te
+             `deploy/DEPLOY.md`), pastaj "vetëm shiko" me veglën;
+          2. shkrimi i vërtetë.
+    - Serveri i ekipit u lexua më 16.12 (fjala e Dafinës, "po bone"),
+      vetëm me lexim: s'ka asgjë që s'e ka Mac-u. `crm.kontakt` dhe
+      `historie.opt_out` janë bosh, 12 bllokimet janë edhe te Mac-u, 5
+      gjendjet e vrapimeve janë të 06.11. Serveri ka ende 44.825 firma
+      (sinkronizimi i 05–06.11). Numrat: raporti i fazës 2.
+    - Hyrja te serveri pa e ngarkuar çelësin te agjenti: `ssh -i
+      ~/Desktop/ViralLab/server/id_ed25519 -o UseKeychain=yes -o
+      BatchMode=yes admin@178.104.175.42`. Leximi i bazës bëhet me
+      `PGOPTIONS='-c default_transaction_read_only=on'`, që sesioni të
+      mos shkruajë dot.
+  - **Hapi tjetër (16.12.2026), vendimi i Dafinës:**
+    - **Serveri:** krahasimi me çmime është te
+      `docs/lead-engine-server-krahasim-2026-12-16.md`. Rekomandimi:
+      netcup RS 4000 (12 bërthama të veta, 32 GB, 512 GB), rreth 75 € në
+      muaj pa TVSH, me afat 1-mujor. Arsyet:
+      - porta 25 hapet vetë nga ne;
+      - disponueshmëria 99,9 % është e garantuar;
+      - Hetzner Cloud kushton tash rreth dyfish për të njëjtën punë.
+
+      Pastaj vjen një matje e vogël e vërtetë, me fjalën e saj. Proxy-ja e
+      Reacher-it (nga 49 $) shtohet vetëm nëse Microsoft-i bllokon.
+    - Mbetet e hapur: ku shkojnë kopjet ruajtëse jashtë këtij disku.
+    Vegla e 0.2 s'u ndërtua dhe nuk ndërtohet.
+  - Çdo pagesë (serveri me qira, licenca e Reacher-it, Google Places API,
+    Dropcontact, AI) pret fjalën e Dafinës.
+  - Pikat V1–V4 dhe V8 të planit të mëngjesit u vendosën si pikat 1–6 më
+    lart.
+  - E matur më 15.12: Dropcontact-i ka gjetur 2.515 adresa te 2.508
+    domain-e, pra pothuajse një për firmë. Common Crawl e ngadalëson
+    leximin paralel ("503 SlowDown"), prandaj shkarkohet një nga një, dhe
+    bllokon me "403" kur kërkesat e vogla vijnë shumë shpejt.
+- **10.12.2026 — OVERTURE MAPS SI BURIM I TRETË, FALAS: PJESËT A, B DHE C
+  GATI.** Pjesa D (piloti mbi zonën 30):
+  - D1 u krye falas: IT 719, Prozess 478 dhe UB 478 firma Overture. Prozess
+    dhe UB kanë të njëjtat vende.
+  - D2 u krye me fjalën e Dafinës: 1.286 firma të reja, 2.029 thirrje AI,
+    0,70 $, 18 minuta. Profilin e kaluan IT 13, Prozess 4 dhe UB 120. Me
+    drejtues dhe pa automatizim mbetën 10, 2 dhe 55.
+  - D3, D4, pjesa E dhe pyetjet e hapura të pjesës C nuk bëhen. Dafina e
+    ndali punën e hapur më 15.12.2026. Dropcontact-i për zonën 30 nuk u
+    thirr.
+  - Filtri kërkon Docker-in e ndezur (Postgres-i me klasifikimin e vjetër
+    të automatizimit). Më 10.12 u desh ndezur para filtrit.
+
+  Plani, vendimet dhe progresi: `docs/plan-overture-2026-12-10.md` (pjesët
+  A–E, çdo PRIT me fjalën e Dafinës).
+  - Gati dhe provuar: moduli `pipeline/sources/overture.py` (lexon Overture-n
+    falas me DuckDB, vetëm pjesën që i duhet zonës); zonat marrin fushat
+    opsionale `land` / `plz_format` (pa to: Gjermani, 5 shifra); kategoritë
+    për profil te `pipeline/zielgruppen.py`; rregulli i zonës te `AGENTS.md`
+    e përfshin Overture-n. Zona 30, lexim provë: 719 firma IT, 422 UB.
+  - **Pjesa C, zinxhiri (gati dhe provuar, pa asnjë thirrje me pagesë):**
+    - `werkzeuge/zonen-overture.py` (`--zone=` / `--alle`, `--zielgruppe=`,
+      `--neu`).
+    - `zonen-komplett.sh` me radhën Overpass → Overture → Maps. Maps-i
+      s'thërret Apify-n kur vrapimi i paguar është në disk, dhe kufiri i
+      tij vjen nga konfigurimi (`maps_kufi`, 0 = pa Maps).
+    - Filtri i jep firmës së njohur gjykimin gati (`--judged-in`, pa AI) dhe
+      s'e rifiltron një dosje të gjykuar.
+    - Dropcontact-i, lista dhe eksporti e marrin vetë dosjen më të re të
+      gjykuar të Overture-s. Ajo shton vetëm firma të reja.
+    - Raporti i burimeve dhe eksporti numërojnë çdo profil veç (deri tash
+      i përzienin të tre profilet e zonës), me ndarjet mes burimeve dhe me
+      kombinimin e burimeve për çdo kontakt final.
+    - Udhëzuesi "Si shtohet një zonë e re" është më poshtë.
+    - Gjithë suita: 1.960 kalojnë, 0 dështojnë.
+  - **Pjesa B, vizitat e faqeve (gati dhe provuar):** `pipeline/host_limiter.py`
+    — një kërkesë njëherësh për server (serveri = rrjeti, tri numrat e parë
+    të adresës IPv4), 1,5 s pushim nga fundi i kërkesës, më së shumti 8
+    kërkesa njëherësh gjithsej, edhe dy tentime pas refuzimit, timeout-it,
+    429 e 503 (pritje 5 s e 15 s; `Retry-After` deri në 60 s). E përdorin
+    `pipeline/website.py`, `pipeline/sources/impressum.py`,
+    `werkzeuge/listen-pruefung.py` dhe `werkzeuge/audit-not-automation.py`,
+    përmes `host_limiter.shared()`. Një vegël e re që viziton faqe firmash
+    duhet ta përdorë të njëjtin (propozimi për rregull te `AGENTS.md` pret
+    fjalën e Dafinës).
+  - **Kontrolli i listave IT të 01.12, dy herë më 10.12 (falas):** nga 97
+    faqet që s'u hapën më 01.12 tash hapen 81; të 76-tat e Strato-s hapen
+    që me kërkesën e parë, Strato s'refuzoi asnjë kërkesë. 16 s'hapen për
+    arsye të vërteta (3 emra s'ekzistojnë më, 5 serverë heshtin, 3 e
+    mbyllin lidhjen, 4 certifikata të prishura, 1 pa rrugë). 50 nga 1.370
+    kërkesa u riprovuan; zgjati rreth 14,5 minuta. Raportet:
+    `Listen-Pruefbericht-20261210-1251.xlsx` dhe `-1339.xlsx`.
+  - Asnjë thirrje me pagesë, asgjë te `laeufe/`.
+
 - **01.12.2026 — IT: DROPCONTACT PËR 208 PERSONA DHE LISTAT E REJA. U
   kry.** Listat: `IT-Liste-Emails-Zonat-*-20261201-1027/1028.xlsx`,
   **1.289 kontakte** (tetori: 1.244). Te dosja kryesore tash ka nga 6 lista
@@ -1885,8 +2263,198 @@ rezultati dukej i plotë. Kjo ishte dita e gjashtë e kësaj forme në tri javë
     PLR 30-39 që kemi këtu — duket ndërtuar nga një version tjetër i
     listës. Nuk u prek.
 
+## Si shtohet një zonë e re
+
+Gjendja: 10.12.2026, pasi Overture-a hyri në zinxhir (plani i Overture-s,
+pjesa C). Komandat nisen nga dosja e projektit. Profili shkruhet `it`,
+`prozess` ose `unternehmensberater`; pa të vlen `it`. Hapat që paguajnë
+janë shënuar, dhe nuk nisen pa fjalën e Dafinës, me numrat dhe koston para.
+
+**1. Zona te `pipeline/zonen.py`.** Shto një rresht te tabela `ZONEN`, me
+numrin e zonës si çelës. Tabelat e dy profileve të tjera (`ZONEN_PROZESS`,
+`ZONEN_UB`) dalin vetë prej saj, me të njëjtën gjeografi — vetëm emrat e
+dosjeve ndryshojnë. Fushat:
+
+- `stadt` — emri i qytetit (del edhe te emri i Excel-it);
+- `kreise` — një rreth `{"ort": ..., "mitte": (gjerësia, gjatësia),
+  "radius": km}`, ose një rreth për çdo qytet kur qytetet janë larg njëri-
+  tjetrit (ndryshe paguhet Maps-i për tokën mes tyre);
+- `plz` — emri i skedarit me kodet postare te `laeufe/leadquellen/` (hapi 2);
+- `lauf` — emri i dosjes së Maps-it për IT, `zona<NR>-<qyteti>-<data>`;
+- kur duhen: `maps_dazu` (vendet që vrapimi i Maps-it i një zone fqinje i
+  ka paguar tashmë brenda kësaj zone); `land` dhe `plz_format` për një
+  zonë jashtë Gjermanisë (pa to: Gjermani, 5 shifra); `maps_kufi` për ta
+  ndryshuar kufirin e Maps-it vetëm te kjo zonë, gjithmonë me profilin:
+  `"maps_kufi": {"it": 60}` (0 = pa Maps).
+
+Pastaj, **me dorë**, te dy vegla që i mbajnë tabelat e veta (kjo mbetet punë
+dore edhe pas Overture-s):
+
+- `werkzeuge/zona32-dropcontact.py` — te `ZONEN`, `ZONEN_PROZESS` dhe
+  `ZONEN_UB`: `laeufe` (dosjet e Maps-it dhe të Overpass-it) dhe `lauf`
+  (dosja e Dropcontact-it);
+- `werkzeuge/zona32-itliste-final.py` — te të tri tabelat: `lauf` dhe
+  `quellen`; dhe emri i burimit për çdo dosje te `QUELLE_FIRMA` (pa të,
+  kolona "Quelle - Firma" e listës tregon "?").
+
+Dosjen e Overture-s s'ka nevojë ta shkruash askund: të dyja veglat e
+gjejnë vetë dosjen më të re të gjykuar të zonës dhe të profilit.
+
+Kontrolli i tabelës: `.venv/bin/python -m pytest tests/test_zonen.py -q`
+(rrethi e mbulon çdo kod të listës, nuk është tepër i madh, kodet i
+takojnë zonës).
+
+**2. Kufijtë dhe kodet postare.** Lista e kodeve është një skedar tekst te
+`laeufe/leadquellen/`, një kod për rresht (p.sh.
+`plz-liste-oliver-zona<NR>.txt`), dhe shkruhet me dorë — s'ka vegël që e
+bën. Për zonat 40–69 kodet merren nga
+`daten/plz-liste-oliver-40-69-corrected.csv` (origjinali s'përdoret). Lista
+vendos kush hyn në zonë: një firmë hyn vetëm me një kod nga kjo listë,
+cilido qoftë burimi (rregulli te `AGENTS.md`). Rrethi duhet ta mbulojë kodin
+më të largët dhe të mos hyjë thellë në qytetin fqinj. Overture-a lexon
+brenda rrethit të zgjeruar me 5 km, po edhe aty vendos vetëm kodi.
+Kontrolli: `tests/test_zonen.py`, si te hapi 1.
+
+**3. Overpass (OSM) — falas.**
+
+```
+.venv/bin/python werkzeuge/zonen-overpass.py --zone=<NR> --zielgruppe=it
+```
+
+Shkruan dosjen `laeufe/leadquellen/zona<NR>[-prozess|-ub]-overpass-<data>/`.
+Zinxhiri i hapit 5 e bën vetë këtë hap dhe e kapërcen kur dosja ekziston.
+
+**4. Overture — falas.**
+
+```
+.venv/bin/python werkzeuge/zonen-overture.py --zone=<NR>                   # të tri profilet
+.venv/bin/python werkzeuge/zonen-overture.py --zone=<NR> --zielgruppe=it
+.venv/bin/python werkzeuge/zonen-overture.py --alle --zielgruppe=it        # çdo zonë e tabelës
+.venv/bin/python werkzeuge/zonen-overture.py --zone=<NR> --zielgruppe=it --neu
+```
+
+Shkruan `laeufe/leadquellen/zona<NR>[-prozess|-ub]-overture-<data>/` me
+`firmen.json` dhe `overture-meta.json` (versioni i Overture-s, licenca,
+koha e nisjes dhe e mbarimit, numrat). Kur dosja ekziston, zona kapërcehet;
+`--neu` e lexon prapë në një dosje me datën e sotme. Një lexim i ndërprerë
+s'lë gjysmë dosjeje: nisja e radhës e vazhdon aty ku mbeti. Në fund del një
+përmbledhje për çdo zonë. Firmat e Overture-s s'janë ende të gjykuara —
+filtri i profilit i gjykon (hapi 5), dhe deri atëherë Dropcontact-i dhe
+lista s'e marrin këtë dosje.
+
+**5. Zinxhiri i plotë.**
+
+```
+DRY_RUN=1 ./werkzeuge/zonen-komplett.sh <NR>         # vetëm tregon: pa Apify, pa AI, pa shkrim
+./werkzeuge/zonen-komplett.sh <NR>                   # IT
+ZIELGRUPPE=unternehmensberater ./werkzeuge/zonen-komplett.sh <NR>
+MAX_USD=2.40 ./werkzeuge/zonen-komplett.sh <NR>      # tavan parash për Maps-in
+PA_SERVER=1 ./werkzeuge/zonen-komplett.sh <NR>       # pa hapin e serverit
+```
+
+Radha: Overpass (falas) → Overture (falas) → Google Maps (**paguhet**, te
+Apify) → filtri i profilit për çdo dosje që s'është gjykuar ende
+(**paguhet**, AI) → Excel-i → raporti i burimeve → serveri. Kufiri i
+Maps-it vjen nga konfigurimi (`maps_kufi`: te profili, pastaj te zona;
+parazgjedhja 110; 0 = hapi i Maps-it kapërcehet). Një vrapim i Maps-it që
+është shkarkuar tashmë merret nga disku, pa Apify. Firma që është gjykuar
+në një dosje tjetër të zonës e merr gjykimin gati, pa AI; një dosje e
+gjykuar nuk filtrohet më (filtri do t'i fshinte rigjykimet e mëvonshme).
+Nisja pa `DRY_RUN=1` vetëm me fjalën e Dafinës.
+
+Pastaj Dropcontact-i dhe listat:
+
+```
+ZIELGRUPPE=it ZONAT="<NR>" ./werkzeuge/after-collection.sh preview       # falas: kush do të pyetej
+ZIELGRUPPE=it ZONAT="<NR>" ./werkzeuge/after-collection.sh dropcontact   # PAGUAN kredite
+ZIELGRUPPE=it ZONAT="<NR>" ./werkzeuge/after-collection.sh lists         # falas: listat Excel
+```
+
+`dropcontact` vetëm me fjalën e Dafinës. Overture-a sjell këtu vetëm firma
+që burimet e tjera të zonës s'i njohin; një firmë e njohur mbetet ashtu si
+e kanë ato (gjykimi, personi, burimi), pra askush s'paguhet prapë. `lists`
+i bashkon dhjetëshet 30–80 (`zonen-sammelliste.py 30 40 50 60 70 80`): një
+zonë jashtë 30–89 s'hyn te lista e dhjetëshes pa e shtuar atje.
+
+**6. Eksportet dhe raportet.**
+
+```
+.venv/bin/python werkzeuge/zone-source-report.py --zone=<NR> --zielgruppe=it   # vetëm lexim
+.venv/bin/python werkzeuge/zone-source-report.py --zone=<NR>                   # çdo profil
+.venv/bin/python werkzeuge/zona32-export.py --zone=<NR> --zielgruppe=it
+.venv/bin/python werkzeuge/ne-server.py --nur-shiko
+.venv/bin/python werkzeuge/ne-server.py
+```
+
+- Raporti i burimeve (vetëm lexon; e nis edhe hapi 6 i zinxhirit): për çdo
+  profil veç, sa firma solli çdo burim, sa i gjeti vetëm ai, me cilin burim
+  i ndan (Maps, OSM, Overture), sa firma i gjetën edhe dy burime të tjera a
+  më shumë, sa firma çdo kombinim burimesh — dhe nga cili kombinim vjen çdo
+  kontakt i listës përfundimtare më të re të zonës.
+- Eksporti (hapi 5 i zinxhirit): e rindërton `master.db` dhe e shkruan
+  `zona<NR>[-prozess|-ub]-<qyteti>-hapi1-<koha>.xlsx`; kolona e fundit
+  "Found By" tregon burimet e çdo firme, fleta "Sources" mban raportin e
+  burimeve. Me të dhëna të vërteta vetëm me fjalën e Dafinës (shkruan te
+  baza lokale).
+- `ne-server.py --nur-shiko` vetëm tregon; pa të, të dhënat shkojnë te
+  serveri — vetëm me fjalën e Dafinës.
+
 ## Vendimet
 
+- **17.12.2026, pasdite — "bone B pra" (Dafina): serveri ndreqet një herë.**
+  Kjo është përjashtim i vetëm nga rregulli i 06.11 ("te dhenat ne server
+  nuk duhet prekur"):
+  - Firmat që serveri i ka marrin vetëm katër kolonat e gjykimit IT dhe
+    "gati".
+  - Te personat që serveri i ka, mbushen vetëm fushat bosh (Dafina:
+    "Plotëso fushat bosh"). Asgjë me vlerë s'mbishkruhet.
+  - Personat dhe burimet që mungojnë shtohen (Dafina: "Shtoji burimet").
+  - S'fshihet asgjë.
+
+  Dërgimet e zakonshme mbeten "vetëm të reja". Vegla e bën ndreqjen vetëm
+  me `--fix-judgements`. Plani:
+  `docs/plan-server-judgement-fix-2026-12-17.md`.
+- **17.12.2026 — "a mundesh me vazhdu" (Dafina): baza e vjetër te Mac-u u
+  rindërtua** me ndreqjen e `it_profil`, pas kopjeve ruajtëse. Kjo fjalë u
+  kuptua vetëm për rindërtimin te Mac-u. Serveri mbeti i paprekur, sepse
+  vegla e serverit s'i ndryshon rreshtat që janë atje. Për faqen e
+  Oliverit, Dafina zgjodhi pastaj rrugën B (shih më sipër).
+- **16.12.2026, pasdite — "po bone IT njehere" (Dafina): rruga A për
+  `it_profil`.** Kolona `it_profil`, dhe "kampagnenfähig" i bazës, merr
+  vetëm gjykimet e dosjeve IT. Fiton gjykimi IT më i ri sipas kohës.
+  Eksporti i zonës për Prozess/UB e gjykon "gati"-n me profilin e vet.
+  Rindërtimi i bazës së vjetër dhe sinkronizimi te serveri presin fjalën e
+  saj veç e veç, sepse ndryshojnë listën e Oliverit. Rregulli është shënuar
+  edhe te `AGENTS.md`.
+- **16.12.2026, pasdite — "po bone" (Dafina), si përgjigje te katër
+  pyetjet pas fazës 2.**
+  - Mbrojtja e testeve u bë automatike (shih "Gjendja tash").
+  - Serveri i ekipit u lexua, vetëm me lexim. S'kishte asgjë për të marrë.
+  - Gabimi `it_profil`: u gjet shkaku dhe u riprodhua. Rruga e ndreqjes
+    pret zgjedhjen e saj, sepse ndreqja ndryshon listën e Oliverit.
+  - Serveri i ri: "po bone" u kuptua si rekomandimi (netcup RS 4000,
+    afat 1-mujor). Porosinë e bën Dafina, sepse kërkon llogarinë dhe
+    pagesën e saj.
+- **16.12.2026 — Faza 2 sipas rrugës A (Dafina).** Fjalët e saj: "po
+  nise", si përgjigje te "a ta nis importin sipas rrugës A?". Të dhënat e
+  vjetra hynë te baza lokale e Lead Engine-it po atë ditë, pa pritur
+  serverin. Tekstet e faqeve (rruga B) s'u morën; merren te faza 4 po qe
+  se duhen. Plani: `docs/lead-engine-faza2-plan-2026-12-16.md`, raporti:
+  `docs/lead-engine-faza2-raport.md`. Zgjedhja e serverit mbetet e hapur.
+- **15.12.2026, pasdite — Plani i përditësuar i Lead Engine (Dafina).**
+  Fjalët e saj: "ky eshte plani i ri i perditesuar". Plani ruhet te
+  `docs/lead-engine-platform-plan-2026-12-15.md` dhe zëvendëson dokumentin
+  e 10.12 dhe planin e mëngjesit. Ndërtimi nis drejt me arkitekturën e re,
+  pa fazë krahasimi para tij. Po atë ditë Dafina i vendosi ("po") gjashtë
+  pikat ku plani binte ndesh me `AGENTS.md`: lista është te "Gjendja tash",
+  teksti te `AGENTS.md`.
+- **15.12.2026 — Puna e hapur ndalet; vazhdohet vetëm me Lead Engine
+  (Dafina).** Fjalët e saj: "ckado qe ... ka mbetur e hapur deri tani mos e
+  bo mo, vazhdojme vetem me planin e leads engine."
+  - Ndalen: D3 (Dropcontact për 54 persona të zonës 30), D4, pjesa E e
+    Overture-s dhe nëntë pyetjet e hapura të pjesës C.
+  - Mbetet ajo që u krye: Overture si burim (A–C) dhe leximi e filtri i
+    zonës 30 (D1–D2). Të gjitha janë te dega `feature/overture-maps`.
 - **01.12.2026 — IT: pyeten të gjithë 208 personat (Dafina).** 60 emra të
   rinj dhe 148 të vjetër, që me shumë gjasë u pyetën në gusht–shtator pa
   rezultat (në dosje që s'ruanin emrat). Pse: Dropcontact-i merr kredit
@@ -2689,6 +3257,8 @@ origjinali `daten/plz-liste-oliver-40-69.csv` nuk përdoret më për zonat.
 Pas çdo zone: `zonen-sammelliste.py 40` (ose 50, 60) për Excel-in e
 përbashkët.
 
+(Udhëzuesi i plotë, me Overture-n, nga 10.12.2026: pjesa "Si shtohet një
+zonë e re" më lart. Paragrafi më poshtë mbetet si u shkrua atëherë.)
 Si shtohet një zonë (si te zonat 40 e 41): skedari i kodeve
 `laeufe/leadquellen/plz-liste-oliver-zona<NR>.txt` nga lista e ndrequr,
 rreshti te `pipeline/zonen.py` (një rreth, ose `kreise` me një rreth për

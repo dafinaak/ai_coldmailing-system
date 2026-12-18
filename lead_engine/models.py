@@ -1,0 +1,479 @@
+"""The tables of the Lead Engine: one Postgres database with PostGIS.
+
+The eleven tables of the plan (docs/lead-engine-platform-plan-2026-12-15.md,
+part 11) and two more:
+
+- company_merge: every merge of two companies, with its evidence, so it
+  can be undone (Dafina, 15.12.2026);
+- job_item: the single steps of every background job, so an interrupted
+  job goes on where it stopped (lead_engine/jobs.py).
+
+Rules the database itself holds, whatever the code above it does:
+
+- A company is its firma_uid, the id stamm.db gives it ('f-' and 12 hex
+  digits). A row number is not an identity (AGENTS.md, 08.09.2026).
+- One domain has one active company. A merged company stays as a row and
+  points at the one it was merged into: nothing is deleted, no firma_uid is
+  lost, and undoing a merge is taking the pointer away.
+- An automatic merge needs strong evidence: the same register number at the
+  same court, or the same domain. Name plus postal code, and Splink, may
+  only propose; a person confirms (Dafina, 15.12.2026).
+- A Prokurist is not stored (AGENTS.md, 26.11.2026 and 15.12.2026).
+- One address is one row, in small letters, so nobody is written to twice.
+  A checked address carries the date of its check, or the 90-day rule
+  could not see it going stale.
+
+The schema changes in numbered steps (lead_engine/migrations/), never by
+rebuilding: this database keeps its history.
+tests/test_lead_engine_schema.py checks that this file and the steps
+describe the same schema.
+"""
+from datetime import datetime
+from typing import Any, Optional
+
+from geoalchemy2 import Geography
+from sqlalchemy import (BigInteger, Boolean, CheckConstraint, DateTime, Float,
+                        ForeignKey, Identity, Index, Integer, MetaData, Text,
+                        UniqueConstraint, func, text)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+# Fixed names for keys and constraints, so a step can name what it changes
+# and a refused row says which rule refused it.
+NAMES = {
+    "pk": "pk_%(table_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s",
+    "uq": "uq_%(table_name)s_%(column_0_N_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "ix": "ix_%(table_name)s_%(column_0_N_name)s",
+}
+
+
+class Base(DeclarativeBase):
+    metadata = MetaData(naming_convention=NAMES)
+    type_annotation_map = {
+        str: Text,
+        int: BigInteger,
+        bool: Boolean,
+        float: Float,
+        datetime: DateTime(timezone=True),
+        dict[str, Any]: JSONB,
+        list[Any]: JSONB,
+    }
+
+
+def _id():
+    return mapped_column(BigInteger, Identity(), primary_key=True)
+
+
+def _now():
+    """A moment the database sets itself when the row is written."""
+    return mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+def _changed():
+    return mapped_column(DateTime(timezone=True), server_default=func.now(),
+                         onupdate=func.now())
+
+
+def _json(empty="{}"):
+    return mapped_column(JSONB, server_default=text(f"'{empty}'::jsonb"))
+
+
+def _one_of(column, *words):
+    listed = ", ".join(f"'{word}'" for word in words)
+    return CheckConstraint(f"{column} IN ({listed})", name=column)
+
+
+def _company():
+    return mapped_column(ForeignKey("company.firma_uid"))
+
+
+class Company(Base):
+    """One firm."""
+    __tablename__ = "company"
+
+    firma_uid: Mapped[str] = mapped_column(primary_key=True)
+    # What the id was first given for: the cleaned domain, or, for firms
+    # taken over from stamm.db, the key they have there - unchanged.
+    kennung: Mapped[str] = mapped_column(unique=True)
+    # Small letters, no spaces around it, no "www.". Empty: no website.
+    domain: Mapped[Optional[str]]
+    legal_name: Mapped[Optional[str]]
+    trading_name: Mapped[Optional[str]]
+    legal_form: Mapped[Optional[str]]
+    register_court: Mapped[Optional[str]]
+    register_number: Mapped[Optional[str]]
+    street: Mapped[Optional[str]]
+    postcode: Mapped[Optional[str]]
+    city: Mapped[Optional[str]]
+    country: Mapped[str] = mapped_column(server_default="DE")
+    phone: Mapped[Optional[str]]
+    website: Mapped[Optional[str]]
+    size_band: Mapped[Optional[str]]
+    # Longitude and latitude (WGS 84); distances come out in metres.
+    location: Mapped[Optional[Any]] = mapped_column(
+        Geography("POINT", srid=4326, spatial_index=False))
+    # Set: this row was merged into that company and counts as part of it.
+    merged_into: Mapped[Optional[str]] = _company()
+    first_seen: Mapped[datetime] = _now()
+    last_seen: Mapped[datetime] = _now()
+    created_at: Mapped[datetime] = _now()
+    updated_at: Mapped[datetime] = _changed()
+
+    __table_args__ = (
+        CheckConstraint("firma_uid ~ '^f-[0-9a-f]{12}$'",
+                        name="firma_uid_shape"),
+        CheckConstraint("merged_into IS NULL OR merged_into <> firma_uid",
+                        name="not_merged_into_itself"),
+        CheckConstraint(
+            r"domain IS NULL OR "
+            r"(domain = lower(btrim(domain)) AND domain !~ '^www\.')",
+            name="domain_is_clean"),
+        CheckConstraint("country ~ '^[A-Z]{2}$'", name="country_two_letters"),
+        Index("uq_company_active_domain", "domain", unique=True,
+              postgresql_where=text(
+                  "merged_into IS NULL AND domain IS NOT NULL")),
+        Index("ix_company_postcode", "postcode"),
+        Index("ix_company_legal_name", "legal_name"),
+        Index("ix_company_register", "register_court", "register_number",
+              postgresql_where=text("register_number IS NOT NULL")),
+        Index("ix_company_merged_into", "merged_into",
+              postgresql_where=text("merged_into IS NOT NULL")),
+        Index("ix_company_location", "location", postgresql_using="gist"),
+    )
+
+
+class CompanyMerge(Base):
+    """One merge of two companies, or the proposal for one."""
+    __tablename__ = "company_merge"
+
+    id: Mapped[int] = _id()
+    primary_uid: Mapped[str] = _company()
+    merged_uid: Mapped[str] = _company()
+    # proposed: waits for a person. merged: in force. rejected: a person
+    # said no, do not propose it again. undone: was in force, taken back.
+    status: Mapped[str]
+    evidence_kind: Mapped[str]
+    evidence: Mapped[dict[str, Any]] = _json()
+    # 'auto', or who confirmed, rejected or undid it.
+    decided_by: Mapped[str] = mapped_column(server_default="auto")
+    created_at: Mapped[datetime] = _now()
+    decided_at: Mapped[Optional[datetime]]
+    undone_at: Mapped[Optional[datetime]]
+    undone_reason: Mapped[Optional[str]]
+
+    __table_args__ = (
+        _one_of("status", "proposed", "merged", "rejected", "undone"),
+        _one_of("evidence_kind", "register", "domain", "name_postcode",
+                "splink", "manual"),
+        CheckConstraint("primary_uid <> merged_uid", name="two_companies"),
+        CheckConstraint(
+            "status <> 'merged' OR evidence_kind IN ('register', 'domain') "
+            "OR decided_by <> 'auto'",
+            name="automatic_needs_strong_evidence"),
+        CheckConstraint("(status = 'undone') = (undone_at IS NOT NULL)",
+                        name="undone_has_date"),
+        Index("uq_company_merge_one_active", "merged_uid", unique=True,
+              postgresql_where=text("status = 'merged'")),
+        Index("ix_company_merge_primary_uid", "primary_uid"),
+    )
+
+
+class DiscoveryRun(Base):
+    """One run of a source: what was asked, how far it got."""
+    __tablename__ = "discovery_run"
+
+    id: Mapped[int] = _id()
+    source: Mapped[str]
+    status: Mapped[str] = mapped_column(server_default="running")
+    params: Mapped[dict[str, Any]] = _json()
+    counts: Mapped[dict[str, Any]] = _json()
+    errors: Mapped[list[Any]] = _json("[]")
+    started_at: Mapped[datetime] = _now()
+    completed_at: Mapped[Optional[datetime]]
+
+    __table_args__ = (
+        _one_of("status", "running", "done", "failed", "stopped"),
+        CheckConstraint("(status = 'running') = (completed_at IS NULL)",
+                        name="completed_has_date"),
+        Index("ix_discovery_run_source_started_at", "source", "started_at"),
+    )
+
+
+class SourceRecord(Base):
+    """What one source said about one firm, as it came."""
+    __tablename__ = "source_record"
+
+    id: Mapped[int] = _id()
+    # common_crawl, osm, overture, google_places, stamm, mailcom, website ...
+    source: Mapped[str]
+    # The id inside that source: an OSM node, an Overture place, a page.
+    source_id: Mapped[str]
+    firma_uid: Mapped[Optional[str]] = _company()
+    domain: Mapped[Optional[str]]
+    url: Mapped[Optional[str]]
+    # The postal code THIS source gives. A firm belongs to a zone through
+    # the sources that place it there, and the zone report says which.
+    postcode: Mapped[Optional[str]]
+    crawl: Mapped[Optional[str]]
+    fetched_at: Mapped[Optional[datetime]]
+    content_digest: Mapped[Optional[str]]
+    raw: Mapped[dict[str, Any]] = _json()
+    discovery_run_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("discovery_run.id"))
+    created_at: Mapped[datetime] = _now()
+
+    __table_args__ = (
+        UniqueConstraint("source", "source_id"),
+        Index("ix_source_record_firma_uid", "firma_uid"),
+        Index("ix_source_record_domain", "domain"),
+        Index("ix_source_record_postcode", "postcode"),
+        Index("ix_source_record_discovery_run_id", "discovery_run_id"),
+    )
+
+
+class Person(Base):
+    """One person at the head of one firm."""
+    __tablename__ = "person"
+
+    id: Mapped[int] = _id()
+    firma_uid: Mapped[str] = _company()
+    full_name: Mapped[str]
+    # How one person is recognised inside one firm: the name in small
+    # letters, without titles.
+    name_key: Mapped[str]
+    first_name: Mapped[Optional[str]]
+    last_name: Mapped[Optional[str]]
+    title: Mapped[Optional[str]]
+    salutation: Mapped[Optional[str]]
+    # The role as the page writes it, and the group it counts as.
+    role: Mapped[str]
+    role_group: Mapped[str]
+    # impressum, or another page of the firm (team, management), or history.
+    found_on: Mapped[str] = mapped_column(server_default="impressum")
+    source_record_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("source_record.id"))
+    first_seen: Mapped[datetime] = _now()
+    last_seen: Mapped[datetime] = _now()
+    # No longer on the firm's newest page: perhaps gone. Never deleted.
+    left_flag: Mapped[bool] = mapped_column(server_default=text("false"))
+    created_at: Mapped[datetime] = _now()
+    updated_at: Mapped[datetime] = _changed()
+
+    __table_args__ = (
+        UniqueConstraint("firma_uid", "name_key"),
+        CheckConstraint("name_key = lower(name_key)", name="name_key_lower"),
+        CheckConstraint("role_group <> 'prokurist'", name="no_prokurist"),
+        Index("ix_person_role_group", "role_group"),
+        Index("ix_person_source_record_id", "source_record_id"),
+    )
+
+
+class ProfileResult(Base):
+    """Whether a firm fits an industry profile, and who judged it."""
+    __tablename__ = "profile_result"
+
+    id: Mapped[int] = _id()
+    firma_uid: Mapped[str] = _company()
+    profile: Mapped[str]
+    profile_version: Mapped[int] = mapped_column(Integer, server_default="1")
+    # No row at all: not checked. Only "yes" may go into a campaign.
+    result: Mapped[str]
+    # rules, embedding, ai, or history (taken over from the old chain).
+    method: Mapped[str]
+    reason: Mapped[Optional[str]]
+    checked_at: Mapped[datetime] = _now()
+
+    __table_args__ = (
+        UniqueConstraint("firma_uid", "profile", "profile_version"),
+        _one_of("result", "yes", "no", "unsure"),
+        Index("ix_profile_result_profile_result", "profile", "result"),
+    )
+
+
+class DomainMail(Base):
+    """What is known about the mail of one domain."""
+    __tablename__ = "domain_mail"
+
+    # The domain the mail lives on. For one firm in ten that is not the
+    # domain of the website (phase 0, test 0.3).
+    domain: Mapped[str] = mapped_column(primary_key=True)
+    mx_host: Mapped[Optional[str]]
+    provider: Mapped[Optional[str]]
+    # Empty: not probed. True: the server accepts every address, so no
+    # single mailbox can be confirmed there.
+    catch_all: Mapped[Optional[bool]]
+    learned_format: Mapped[Optional[str]]
+    format_confidence: Mapped[Optional[float]]
+    format_evidence: Mapped[dict[str, Any]] = _json()
+    last_probe: Mapped[Optional[datetime]]
+    created_at: Mapped[datetime] = _now()
+    updated_at: Mapped[datetime] = _changed()
+
+    __table_args__ = (
+        CheckConstraint("domain = lower(btrim(domain))", name="domain_lower"),
+        CheckConstraint(
+            "format_confidence IS NULL OR "
+            "(format_confidence >= 0 AND format_confidence <= 1)",
+            name="confidence_between_0_and_1"),
+    )
+
+
+class Email(Base):
+    """One address: found on a page, built from a format, or from history."""
+    __tablename__ = "email"
+
+    id: Mapped[int] = _id()
+    address: Mapped[str] = mapped_column(unique=True)
+    person_id: Mapped[Optional[int]] = mapped_column(ForeignKey("person.id"))
+    firma_uid: Mapped[Optional[str]] = _company()
+    # personal: the address of one person. generic: info@, kontakt@ ... -
+    # kept as the firm's contact, never given out as a person's address.
+    kind: Mapped[str]
+    origin: Mapped[str]
+    # Which format built it, or which page showed it.
+    method: Mapped[Optional[str]]
+    confidence: Mapped[Optional[float]]
+    status: Mapped[str] = mapped_column(server_default="unchecked")
+    checked_by: Mapped[Optional[str]]
+    last_check: Mapped[Optional[datetime]]
+    source_record_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("source_record.id"))
+    created_at: Mapped[datetime] = _now()
+    updated_at: Mapped[datetime] = _changed()
+
+    __table_args__ = (
+        CheckConstraint("address = lower(btrim(address))",
+                        name="address_lower"),
+        CheckConstraint("position('@' in address) > 1", name="address_has_at"),
+        _one_of("kind", "personal", "generic"),
+        _one_of("origin", "published", "generated", "dropcontact", "history"),
+        _one_of("status", "unchecked", "valid", "catch_all", "invalid",
+                "risky", "unknown", "bounced"),
+        CheckConstraint("(kind = 'personal') = (person_id IS NOT NULL)",
+                        name="personal_has_person"),
+        CheckConstraint("status = 'unchecked' OR last_check IS NOT NULL",
+                        name="checked_has_date"),
+        Index("ix_email_status", "status"),
+        Index("ix_email_person_id", "person_id"),
+        Index("ix_email_firma_uid", "firma_uid"),
+        Index("ix_email_source_record_id", "source_record_id"),
+    )
+
+
+class SendEvent(Base):
+    """What happened to one sent email, as Instantly reports it."""
+    __tablename__ = "send_event"
+
+    id: Mapped[int] = _id()
+    address: Mapped[str]
+    email_id: Mapped[Optional[int]] = mapped_column(ForeignKey("email.id"))
+    firma_uid: Mapped[Optional[str]] = _company()
+    campaign_id: Mapped[str]
+    campaign_name: Mapped[Optional[str]]
+    event: Mapped[str]
+    occurred_at: Mapped[datetime]
+    source: Mapped[str] = mapped_column(server_default="instantly")
+    raw: Mapped[dict[str, Any]] = _json()
+    created_at: Mapped[datetime] = _now()
+
+    __table_args__ = (
+        UniqueConstraint("source", "campaign_id", "address", "event",
+                         "occurred_at", name="uq_send_event_once"),
+        CheckConstraint("address = lower(btrim(address))",
+                        name="address_lower"),
+        _one_of("event", "sent", "delivered", "bounced", "replied",
+                "unsubscribed"),
+        Index("ix_send_event_address", "address"),
+        Index("ix_send_event_email_id", "email_id"),
+        Index("ix_send_event_firma_uid", "firma_uid"),
+    )
+
+
+class Search(Base):
+    """A saved search: a set of filters, not a new collection run."""
+    __tablename__ = "search"
+
+    id: Mapped[int] = _id()
+    name: Mapped[str] = mapped_column(unique=True)
+    # Region, profiles, roles, email quality, exclusions.
+    filters: Mapped[dict[str, Any]] = _json()
+    created_by: Mapped[Optional[str]]
+    created_at: Mapped[datetime] = _now()
+    updated_at: Mapped[datetime] = _changed()
+
+
+class CrawlJob(Base):
+    """One page to fetch from a firm's live website."""
+    __tablename__ = "crawl_job"
+
+    id: Mapped[int] = _id()
+    domain: Mapped[str]
+    url: Mapped[str] = mapped_column(unique=True)
+    status: Mapped[str] = mapped_column(server_default="pending")
+    retries: Mapped[int] = mapped_column(Integer, server_default="0")
+    http_status: Mapped[Optional[int]] = mapped_column(Integer)
+    last_error: Mapped[Optional[str]]
+    not_before: Mapped[Optional[datetime]]
+    crawled_at: Mapped[Optional[datetime]]
+    content_digest: Mapped[Optional[str]]
+    source_record_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("source_record.id"))
+    created_at: Mapped[datetime] = _now()
+    updated_at: Mapped[datetime] = _changed()
+
+    __table_args__ = (
+        _one_of("status", "pending", "done", "failed", "skipped"),
+        Index("ix_crawl_job_domain", "domain"),
+        Index("ix_crawl_job_pending", "id",
+              postgresql_where=text("status = 'pending'")),
+        Index("ix_crawl_job_source_record_id", "source_record_id"),
+    )
+
+
+class SuppressionList(Base):
+    """Who is not written to, and which list says so."""
+    __tablename__ = "suppression_list"
+
+    id: Mapped[int] = _id()
+    kind: Mapped[str]
+    # The address, the domain, or the firma_uid.
+    value: Mapped[str]
+    reason: Mapped[str]
+    # gesperrt-oliver.txt, sperrliste-global.yaml, instantly, manual ...
+    source: Mapped[str]
+    added_at: Mapped[datetime] = _now()
+
+    __table_args__ = (
+        UniqueConstraint("kind", "value", "source"),
+        _one_of("kind", "email", "domain", "company"),
+        CheckConstraint("value = lower(btrim(value))", name="value_lower"),
+    )
+
+
+class JobItem(Base):
+    """One step of one background job."""
+    __tablename__ = "job_item"
+
+    id: Mapped[int] = _id()
+    job_kind: Mapped[str]
+    job_key: Mapped[str]
+    item_key: Mapped[str]
+    payload: Mapped[dict[str, Any]] = _json()
+    status: Mapped[str] = mapped_column(server_default="pending")
+    # Finished tries: done, or failed with an error. A try that was cut off
+    # (the worker died) leaves no trace and does not count.
+    attempts: Mapped[int] = mapped_column(Integer, server_default="0")
+    not_before: Mapped[Optional[datetime]]
+    result: Mapped[Optional[dict[str, Any]]]
+    last_error: Mapped[Optional[str]]
+    created_at: Mapped[datetime] = _now()
+    finished_at: Mapped[Optional[datetime]]
+
+    __table_args__ = (
+        UniqueConstraint("job_kind", "job_key", "item_key"),
+        _one_of("status", "pending", "done", "failed"),
+        Index("ix_job_item_pending", "job_kind", "job_key", "id",
+              postgresql_where=text("status = 'pending'")),
+    )

@@ -28,6 +28,7 @@ import glob
 import os
 import re
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
@@ -38,6 +39,7 @@ sys.path.insert(0, str(PROJEKT))
 import openpyxl  # noqa: E402
 import requests  # noqa: E402
 
+from pipeline import host_limiter  # noqa: E402
 from pipeline.zielgruppen import zielgruppe  # noqa: E402
 from pipeline.zone_lists import dekaden_glob  # noqa: E402
 
@@ -54,6 +56,7 @@ GJENERALE = re.compile(
     r"vertrieb|support|buero|kontact|post|verwaltung)@", re.I)
 EMAIL = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
 KOKA_UA = {"User-Agent": "Mozilla/5.0 (compatible; Listenpruefung/1.0)"}
+HAPI_I_PROGRESIT = 200      # nje rresht progresi pas kaq faqesh
 
 
 def domain(w):
@@ -71,15 +74,26 @@ def shifra(t):
 
 
 def faqja_hapet(url):
-    """(status, shenim). Provohet HEAD, pastaj GET; https, pastaj http."""
+    """(status, shenim). Provohet HEAD, pastaj GET; https, pastaj http.
+
+    Cdo kerkese kalon neper radhen e perbashket (pipeline.host_limiter,
+    10.12.2026): nje kerkese njeheresh per server, me pushim ne mes, dhe
+    edhe dy tentime kur serveri vetem na ktheu mbrapsht per nje cast
+    (lidhje e refuzuar, timeout, 429, 503). Me 01.12.2026, pa kete, Strato
+    na refuzoi dhe 76 firma te gjalla dolen "NUK HAPET". Faqja quhet e
+    paarritshme vetem pas tentimit te fundit.
+    """
     d = domain(url)
     if not d:
         return "PA DOMAIN", ""
     for skema in ("https://", "http://"):
         for metoda in ("head", "get"):
+            adresa = skema + d
             try:
-                r = getattr(requests, metoda)(skema + d, headers=KOKA_UA,
-                                              timeout=8, allow_redirects=True)
+                r = host_limiter.shared().request(
+                    adresa, lambda adresa=adresa, metoda=metoda: getattr(
+                        requests, metoda)(adresa, headers=KOKA_UA, timeout=8,
+                                          allow_redirects=True))
                 if r.status_code < 400:
                     return "OK", f"{r.status_code}"
                 if r.status_code in (403, 405, 429) and metoda == "head":
@@ -231,8 +245,40 @@ def main():
 
     print(f"Rreshta te kontrolluar: {rreshta} | faqe unike: {len(faqet)}")
     print("Po hapen faqet (kerkese e gjalle, pa kosto) ...")
+    fillimi = time.monotonic()
+    # 16 punetore si me pare; radha e perbashket le me se shumti 8 kerkesa
+    # aktive njeheresh, dhe kush pret radhen e nje serveri nuk ze vend.
+    rez = {}
     with ThreadPoolExecutor(max_workers=16) as ex:
-        rez = dict(zip(faqet, ex.map(faqja_hapet, faqet.values())))
+        for sa, (d, perfundimi) in enumerate(
+                zip(faqet, ex.map(faqja_hapet, faqet.values())), 1):
+            rez[d] = perfundimi
+            # Me radhen vrapimi zgjat minuta, jo sekonda: pa nje rresht here
+            # pas here s'dallohet nje vrapim i ngadalte nga nje i ngecur.
+            if sa % HAPI_I_PROGRESIT == 0 or sa == len(faqet):
+                print(f"    ... {sa}/{len(faqet)} faqe | kerkesa te riprovuara "
+                      f"deri tash: {host_limiter.shared().stats()['retried']}",
+                      flush=True)
+    zgjati = time.monotonic() - fillimi
+    k = host_limiter.shared().stats()
+    # "moren pergjigje", jo "u hapen": edhe nje 404 pas riprovimit eshte
+    # pergjigje, po faqja s'hapet.
+    print(f"Kerkesa: {k['requests']} | te riprovuara: {k['retried']} | "
+          f"tentime gjithsej: {k['tries']} | moren pergjigje pas riprovimit: "
+          f"{k['recovered']} | pa sukses edhe pas tentimit te fundit: "
+          f"{k['gave_up']} | zgjati: {zgjati:.0f} s")
+    if k["reasons"]:
+        print("Tentime qe deshtuan, sipas arsyes: " + ", ".join(
+            f"{arsyeja} x{sa}" for arsyeja, sa in sorted(k["reasons"].items())))
+    if k["trouble"]:
+        # Me 01.12.2026 u desh kerkim me dore per ta pare se 76 faqet e
+        # refuzuara rrinin te nje hoster. Vrapimi e thote vete.
+        print("Ku deshtuan tentimet: " + "; ".join(
+            serveri + " (" + ", ".join(
+                f"{arsyeja} x{sa}" for arsyeja, sa in sorted(arsyet.items())) + ")"
+            for serveri, arsyet in k["trouble"]))
+    print(f"Servere te ndryshem: {k['servers']} | me se shumti kerkesa: "
+          + ", ".join(f"{serveri} ({sa})" for serveri, sa in k["busiest"]))
     keq = {d: r for d, r in rez.items() if r[0] != "OK"}
     # gjetjet e faqeve shkruhen per cdo rresht qe e perdor ate domain
     for z, f in listat_e_fundit().items():

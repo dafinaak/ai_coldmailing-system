@@ -1,0 +1,13 @@
+# Postgres 17 with PostGIS, built from the official Postgres image.
+#
+# Why not the ready-made "postgis/postgis" image: it exists for Intel/AMD
+# processors only (checked 15.12.2026), and the development Mac has an ARM
+# processor. The official Postgres image exists for both, and it already
+# carries the PostgreSQL package source (PGDG), which has PostGIS for both.
+# So these lines give the same database on the Mac and on the server.
+FROM postgres:17-trixie
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+        postgresql-17-postgis-3 postgresql-17-postgis-3-scripts \
+ && rm -rf /var/lib/apt/lists/*

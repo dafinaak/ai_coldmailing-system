@@ -30,10 +30,20 @@ Land und kostete ein Vielfaches.
 from __future__ import annotations
 
 import math
+import re
 from pathlib import Path
 
 PROJEKT = Path(__file__).resolve().parent.parent
 PLZ_ORDNER = PROJEKT / "laeufe" / "leadquellen"
+
+# Country and postal-code format of a zone (10.12.2026, Overture). Both are
+# optional fields of a zone entry: "land" (ISO 3166-1 alpha-2) and
+# "plz_format" (a regular expression for one whole code). A zone that sets
+# neither is what every zone has been so far - Germany, five digits - so the
+# existing zones do not change. A zone abroad needs these two fields and its
+# postal-code list, no code.
+STANDARD_LAND = "DE"
+STANDARD_PLZ_FORMAT = r"[0-9]{5}"
 
 # Der Kreis geht als Vieleck an Apify. 24 Ecken sind der Stand seit dem
 # ersten Zonen-Lauf (21.08.2026) - die Zahl steht hier, weil die Tests
@@ -991,20 +1001,33 @@ def plz_datei(nummer: str, zielgruppe: str = "it") -> Path:
     return PLZ_ORDNER / zone(nummer, zielgruppe)["plz"]
 
 
+def land(nummer: str, zielgruppe: str = "it") -> str:
+    """The zone's country (ISO 3166-1 alpha-2); Germany unless it says."""
+    return zone(nummer, zielgruppe).get("land", STANDARD_LAND)
+
+
+def plz_format(nummer: str, zielgruppe: str = "it") -> str:
+    """The zone's postal-code format as a regular expression for one whole
+    code; five digits unless the zone says otherwise."""
+    return zone(nummer, zielgruppe).get("plz_format", STANDARD_PLZ_FORMAT)
+
+
 def plz_kodes(nummer: str, zielgruppe: str = "it") -> list:
     """Die bestellten Postleitzahlen der Zone. Leerzeilen und Kommentare
-    fallen raus; alles andere muss eine fuenfstellige Zahl sein - eine
-    schiefe Zeile ist ein Fehler und kein stilles Ueberspringen, sonst
-    faellt eine bestellte Postleitzahl unbemerkt weg."""
+    fallen raus; alles andere muss dem Format der Zone entsprechen (ohne
+    Angabe: fuenf Ziffern) - eine schiefe Zeile ist ein Fehler und kein
+    stilles Ueberspringen, sonst faellt eine bestellte Postleitzahl
+    unbemerkt weg."""
     datei = plz_datei(nummer, zielgruppe)
     if not datei.exists():
         raise FileNotFoundError(f"PLZ-Liste fehlt: {datei}")
+    muster = re.compile(plz_format(nummer, zielgruppe))
     kodes = []
     for nr, zeile in enumerate(datei.read_text(encoding="utf-8").splitlines(), 1):
         text = zeile.strip()
         if not text or text.startswith("#"):
             continue
-        if not (len(text) == 5 and text.isdigit()):
+        if not muster.fullmatch(text):
             raise ValueError(f"{datei.name} Zeile {nr}: {text!r} ist keine PLZ")
         kodes.append(text)
     return kodes

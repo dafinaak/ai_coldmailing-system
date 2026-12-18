@@ -7,7 +7,7 @@ Bielefeldit dhe mbuloi vetem zonat 32 e 33. Cdo zone tjeter bie jashte tij
 duhet nje vrapim i vetin.
 
 Perdorimi:
-    python werkzeuge/zonen-maps.py --zone=35
+    python werkzeuge/zonen-maps.py --zone=35   # kufiri nga konfigurimi (110)
     python werkzeuge/zonen-maps.py --zone=35 --kufi=70   # buxhet i ngushte
     python werkzeuge/zonen-maps.py --zone=41 --max-usd=2.40
         # A money cap for the whole run (Apify "maxTotalChargeUsd"). When the
@@ -41,7 +41,7 @@ lade_dotenv(PROJEKT / ".env")
 import os  # noqa: E402
 import requests  # noqa: E402
 
-from pipeline import zonen  # noqa: E402
+from pipeline import zone_chain, zonen  # noqa: E402
 from pipeline.zielgruppen import zielgruppe  # noqa: E402
 
 ACTOR = "compass~crawler-google-places"
@@ -63,7 +63,9 @@ SUCHBEGRIFFE = zonen.SUCHBEGRIFFE
 
 # Sa vende lejohen per cdo fjale kerkimi. Ky numer eshte freni i kostos:
 # 10 fjale x KUFI = maksimumi i vendeve, dhe cdo vend kushton PREIS_PRO_ORT.
-# Vendoset me --kufi= kur buxheti i mbetur eshte i ngushte.
+# Vendoset me --kufi= kur buxheti i mbetur eshte i ngushte. Pa --kufi,
+# main() e merr nga konfigurimi (kufi_bestimmen, nga 10.12.2026); numri
+# ketu vlen vetem kur funksionet thirren pa main().
 KUFI_PER_KERKIM = 140
 # Tarifa varet nga plani i llogarise dhe duhet lexuar, jo hamendesuar:
 # me 01.09.2026 llogaria ishte FREE (0.004 USD/vend), me 02.09.2026 u
@@ -229,15 +231,42 @@ def holen(token, dataset_id):
         f"?clean=true&format=json", timeout=300, token=token)
 
 
+def kufi_bestimmen(kufi_arg, nummer):
+    """Kufiri per kete zone dhe grup (10.12.2026, Pjesa C3).
+
+    Pa --kufi vlen konfigurimi (pipeline/zone_chain.maps_limit: zona, pastaj
+    profili, parazgjedhja 110). Deri me 10.12.2026 thirrja direkte merrte
+    140, kurse zinxhiri 110 - dy numra per te njejten gje. 0 do te thote
+    "Maps nuk perdoret" dhe Apify-t s'i dergohet kurre: s'e di askush si e
+    lexon aktori 0-n (mund te jete "pa kufi")."""
+    if kufi_arg is not None:
+        try:
+            kufi = int(kufi_arg)
+        except ValueError:
+            sys.exit(f"--kufi={kufi_arg}: duhet numer i plote")
+        if kufi < 1:
+            sys.exit(f"--kufi={kufi_arg}: kufiri duhet te jete se paku 1. "
+                     f"Per zone pa Maps vendose 0 te konfigurimi "
+                     f"(maps_kufi) - Apify-t 0 s'i dergohet.")
+        return kufi
+    kufi = zone_chain.maps_limit(nummer, ZIELGRUPPE)
+    if kufi == 0:
+        sys.exit(f"Maps nuk perdoret per zonen {nummer}, grupi "
+                 f"{ZIELGRUPPE!r}: maps_kufi = 0 te konfigurimi. Asgje nuk "
+                 f"u dergua te Apify.")
+    return kufi
+
+
 def main():
     global KUFI_PER_KERKIM, SUCHBEGRIFFE, ZIELGRUPPE
     nummer = None
     max_usd = None
+    kufi_arg = None
     for arg in sys.argv[1:]:
         if arg.startswith("--zone="):
             nummer = arg.split("=", 1)[1]
         elif arg.startswith("--kufi="):
-            KUFI_PER_KERKIM = int(arg.split("=", 1)[1])
+            kufi_arg = arg.split("=", 1)[1]
         elif arg.startswith("--max-usd="):
             max_usd = float(arg.split("=", 1)[1])
         elif arg.startswith("--zielgruppe="):
@@ -249,7 +278,9 @@ def main():
         sys.exit(f"Duhet --zone= nga: {', '.join(tabelle)} "
                  f"(grupi {ZIELGRUPPE!r})")
     zone = tabelle[nummer]
-    log(f"grupi i synimit: {zg.name} ({len(SUCHBEGRIFFE)} fjale)")
+    KUFI_PER_KERKIM = kufi_bestimmen(kufi_arg, nummer)
+    log(f"grupi i synimit: {zg.name} ({len(SUCHBEGRIFFE)} fjale), "
+        f"kufiri {KUFI_PER_KERKIM} vende per fjale")
 
     token = os.environ["APIFY_API_KEY"]
     log("=" * 62)

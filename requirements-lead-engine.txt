@@ -30,3 +30,42 @@ redis==8.2.1
 
 # Talking to Reacher and, later, to the sources.
 requests==2.34.2
+
+# Phase 3, the discovery (20.12.2026): DuckDB reads the Common Crawl index
+# and Overture's Parquet files, osmium reads the OpenStreetMap extract of
+# Germany. DuckDB is the version of requirements.txt. Both have wheels for
+# Python 3.14 on macOS arm64 and Linux; the tests ran with them on Windows
+# (Python 3.12) on 20.12.2026.
+duckdb==2.0.1
+osmium==4.4.0
+
+# Phase 4, the Impressum (21.12.2026). BeautifulSoup with lxml reads the
+# pages (lead_engine/impressum_rules.py). spaCy with its German model tells
+# names of persons from those of firms and places (lead_engine/
+# impressum_nlp.py); the model is a package of its own, installed from its
+# release page. Scrapy visits the websites the archive has no page of, and
+# Playwright shows the pages that need JavaScript (lead_engine/
+# live_crawl.py, live_spider.py). Playwright's browser is installed once
+# after it:
+#
+#     .venv/bin/python -m playwright install chromium-headless-shell
+#
+# (in the image: playwright install --with-deps chromium-headless-shell,
+# before a live visit runs there). The tests ran with these versions on
+# Windows (Python 3.12) on 21.12.2026; each package with compiled parts has
+# wheels for Python 3.14 on macOS arm64 and Linux x86_64 (checked the same
+# day).
+#
+# Not in this list:
+# - libpostal (the package "postal"): it needs its C library built first,
+#   with about 2 GB of data. It is built on the Mac or in the image when the
+#   rules leave many addresses unsplit (V5); without it the rules split them
+#   alone.
+# - anthropic, for the AI (lead_engine/impressum_ai.py): requirements.txt
+#   has it. The AI runs where the old chain is, not in this image.
+beautifulsoup4==4.15.0
+lxml==6.2.1
+spacy==3.8.21
+de_core_news_md @ https://github.com/explosion/spacy-models/releases/download/de_core_news_md-3.8.0/de_core_news_md-3.8.0-py3-none-any.whl
+scrapy==2.20.0
+playwright==1.66.1

@@ -1,0 +1,149 @@
+"""The pages of the firms' websites, kept whole (phase 4, 21.12.2026).
+
+Plan: docs/lead-engine-faza4-plan-2026-12-21.md, approved by Dafina on
+21.12.2026 (V3: the pages are kept, as she decided on 15.12.2026).
+
+A page is stored once per address and text: the same Impressum read again,
+from the archive or live, is the same row; a changed text is a new row, so
+the history of a firm's Impressum stays. The HTML is kept as UTF-8,
+gzip-compressed, so that a new rule can read the page again without
+visiting anybody.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+import gzip
+import hashlib
+from typing import Optional
+
+from sqlalchemy import text
+
+from lead_engine import clean
+
+KINDS = ("impressum", "kontakt")
+ORIGINS = ("archive", "live")
+
+
+class PageRefused(ValueError):
+    """A page that breaks a rule of the table is refused before writing."""
+
+
+@dataclass(frozen=True)
+class Page:
+    """One page as it was read. Archive pages carry their place in the
+    archive; a live page has none."""
+    domain: str
+    url: str
+    kind: str
+    origin: str
+    html: str
+    fetched_at: datetime
+    http_status: int = 200
+    crawl: Optional[str] = None
+    warc_filename: Optional[str] = None
+    warc_offset: Optional[int] = None
+    warc_length: Optional[int] = None
+
+    def __post_init__(self):
+        if self.kind not in KINDS:
+            raise PageRefused(f"unknown kind of page {self.kind!r}")
+        if self.origin not in ORIGINS:
+            raise PageRefused(f"unknown origin {self.origin!r}")
+        if not self.url:
+            raise PageRefused("a page needs its address")
+        if clean.domain(self.domain) != self.domain:
+            raise PageRefused(f"{self.domain!r} is not a cleaned domain")
+        if self.fetched_at.tzinfo is None:
+            raise PageRefused("fetched_at needs a time zone")
+        place = (self.crawl, self.warc_filename, self.warc_offset,
+                 self.warc_length)
+        if self.origin == "archive" and None in place:
+            raise PageRefused("an archive page needs its crawl, file, "
+                              "offset and length")
+
+
+def digest(html: str) -> str:
+    """"sha256:" and the SHA-256 of the HTML as UTF-8."""
+    return "sha256:" + hashlib.sha256(html.encode("utf-8")).hexdigest()
+
+
+def pack(html: str) -> bytes:
+    """The HTML, compressed. mtime=0: the same text gives the same bytes."""
+    return gzip.compress(html.encode("utf-8"), mtime=0)
+
+
+def unpack(data: bytes) -> str:
+    return gzip.decompress(data).decode("utf-8")
+
+
+_INSERT = text("""
+    INSERT INTO page (domain, url, kind, origin, crawl, warc_filename,
+                      warc_offset, warc_length, http_status, content_digest,
+                      html_gzip, html_bytes, fetched_at)
+    VALUES (:domain, :url, :kind, :origin, :crawl, :warc_filename,
+            :warc_offset, :warc_length, :http_status, :content_digest,
+            :html_gzip, :html_bytes, :fetched_at)
+    ON CONFLICT (url, content_digest) DO NOTHING
+    RETURNING id""")
+
+_FOUND = text("SELECT id FROM page WHERE url = :url "
+              "AND content_digest = :content_digest")
+
+
+def store(connection, page: Page) -> tuple[int, bool]:
+    """(id, new) of the page's row. new is False when the same address
+    with the same text was stored already: then nothing is written."""
+    encoded = page.html.encode("utf-8")
+    values = {"domain": page.domain, "url": page.url, "kind": page.kind,
+              "origin": page.origin, "crawl": page.crawl,
+              "warc_filename": page.warc_filename,
+              "warc_offset": page.warc_offset,
+              "warc_length": page.warc_length,
+              "http_status": page.http_status,
+              "content_digest": digest(page.html),
+              "html_gzip": pack(page.html), "html_bytes": len(encoded),
+              "fetched_at": page.fetched_at}
+    new_id = connection.scalar(_INSERT, values)
+    if new_id is not None:
+        return new_id, True
+    return connection.scalar(_FOUND, values), False
+
+
+def in_archive_already(connection, warc_filename, warc_offset) -> bool:
+    """Is this record of the archive stored already? Then it is not
+    fetched again."""
+    return connection.scalar(text(
+        "SELECT EXISTS (SELECT 1 FROM page WHERE origin = 'archive' "
+        "AND warc_filename = :file AND warc_offset = :offset)"),
+        {"file": warc_filename, "offset": warc_offset})
+
+
+_COLUMNS = ("id, domain, url, kind, origin, crawl, warc_filename, "
+            "warc_offset, warc_length, http_status, content_digest, "
+            "html_gzip, fetched_at")
+
+
+def _row(row) -> tuple[int, Page]:
+    return row.id, Page(
+        domain=row.domain, url=row.url, kind=row.kind, origin=row.origin,
+        html=unpack(row.html_gzip), fetched_at=row.fetched_at,
+        http_status=row.http_status, crawl=row.crawl,
+        warc_filename=row.warc_filename, warc_offset=row.warc_offset,
+        warc_length=row.warc_length)
+
+
+def load(connection, page_id) -> tuple[int, Page]:
+    row = connection.execute(text(f"SELECT {_COLUMNS} FROM page "
+                                  "WHERE id = :id"), {"id": page_id}).one()
+    return _row(row)
+
+
+def newest(connection, domain) -> Optional[tuple[int, Page]]:
+    """The page to read for a domain: its newest Impressum, else its newest
+    Kontakt page; None when there is neither."""
+    row = connection.execute(text(
+        f"SELECT {_COLUMNS} FROM page WHERE domain = :domain "
+        "ORDER BY kind = 'impressum' DESC, fetched_at DESC, id DESC "
+        "LIMIT 1"), {"domain": domain}).first()
+    return None if row is None else _row(row)

@@ -72,6 +72,11 @@ def _is_title(word: str) -> bool:
     return all(part in TITLES for part in parts) or "".join(parts) in TITLES
 
 
+def is_title(word) -> bool:
+    """Is this one word a title ('Dr.', 'Dipl.-Ing.', 'MBA') and not a name?"""
+    return _is_title(str(word or ""))
+
+
 def _words(name) -> list:
     text = unicodedata.normalize("NFC", str(name or "")).replace(",", " ")
     return text.split()

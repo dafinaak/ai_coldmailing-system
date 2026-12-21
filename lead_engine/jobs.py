@@ -311,13 +311,17 @@ def work_one(session: Session, kind, key, *, lease_seconds=LEASE_SECONDS,
 
 
 def drain(session: Session, kind, key, *, seconds=None,
-          lease_seconds=LEASE_SECONDS, max_attempts=MAX_ATTEMPTS) -> Counter:
-    """Do the ready steps of a job one after the other, until none is left
-    or the time is up. Returns how many ended how."""
+          lease_seconds=LEASE_SECONDS, max_attempts=MAX_ATTEMPTS,
+          should_stop=None) -> Counter:
+    """Do the ready steps of a job one after the other, until none is left,
+    the time is up, or should_stop() says so (a source that refuses: the
+    steps after it wait for the next start). Returns how many ended how."""
     _handler(kind)
     until = None if seconds is None else time.monotonic() + seconds
     outcomes = Counter()
     while until is None or time.monotonic() < until:
+        if should_stop is not None and should_stop():
+            break
         outcome = work_one(session, kind, key, lease_seconds=lease_seconds,
                            max_attempts=max_attempts)
         if outcome is None:

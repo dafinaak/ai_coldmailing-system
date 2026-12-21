@@ -325,6 +325,59 @@ vërtetë.
       BatchMode=yes admin@178.104.175.42`. Leximi i bazës bëhet me
       `PGOPTIONS='-c default_transaction_read_only=on'`, që sesioni të
       mos shkruajë dot.
+  - **Faza 3 (indeksi i firmave për tërë Gjermaninë): ndërtuar në Windows
+    më 20.12.2026; vrapimet e vërteta presin Mac-un.**
+    - Plani: `docs/lead-engine-faza3-plan-2026-12-18.md`, miratuar më 20.12
+      me V1–V7 ("vazhdo ku kemi mbet ne windows qka mujm me kry me kry").
+      Aty janë edhe çka u ndërtua dhe komandat e hapit 6 për Mac-un.
+    - Ndarja e punës (Dafina, 18.12: "po e lojm qat pjese ne mac ktu po
+      bejme qka mundemi diqka tjeter nga plani"): hapat me pagesë, zonat,
+      ndreqja e serverit dhe vrapimet e vërteta të Lead Engine-it bëhen te
+      Mac-u. Në Windows bëhen vetëm kodi dhe testet.
+    - Burimet: Common Crawl (tre muaj, vetëm `.de`), OSM (skedari i
+      Gjermanisë nga Geofabrik) dhe Overture (tërë Gjermania). Secili
+      lexohet si vrapim me hapa, që vazhdon pas ndërprerjes. Komanda:
+      `werkzeuge/lead-engine-discover.py` (`overture`, `osm`,
+      `common-crawl`, `gap-report`).
+    - Faza 3 s'krijon firma dhe `firma_uid`. Kandidati lidhet vetëm me një
+      firmë aktive me të njëjtin domain, dhe lidhja s'hiqet kurrë. Rreshtat
+      e fazës 2 s'preken.
+    - Para dhe pas çdo vrapimi, komanda e numëron me checksum gjithçka që
+      s'është e fazës 3. Nëse ndryshon diçka, vrapimi del "failed".
+    - Google Places: s'ka klient dhe s'ka thirrje. Në vend të tij vjen
+      raporti i boshllëqeve, për çdo zonë dhe profil.
+    - Testet: 156 të reja (155 kaluan; 1 vlen vetëm te Mac-u). Suita e
+      plotë në Windows (21.12): 2.520 kaluan, 459 u kapërcyen, 50 dështuan
+      dhe 1 skedar s'u lexua. Asnjë s'vjen nga faza 3. Të gjitha vijnë nga
+      mjedisi i Windows-it: mungojnë të dhënat e vrapimeve (`laeufe/`),
+      `os.WNOHANG`, skriptet `bash`, leja 0o600 dhe `signal.SIGKILL`. Te
+      Mac-u suita duhet të dalë pa rënie.
+  - **Faza 4 (Impressum-i dhe drejtuesit): ndërtuar në Windows më
+    21.12.2026; vrapimet e vërteta presin Mac-un.**
+    - Plani: `docs/lead-engine-faza4-plan-2026-12-21.md`, miratuar më 21.12
+      ("po vazhdo") me V1–V10. Aty janë edhe çka u ndërtua dhe komandat e
+      hapit 9 për Mac-un.
+    - Faqja Impressum merret nga arkivi i Common Crawl-it; faqja live
+      vizitohet vetëm kur arkivi s'e ka, dhe vetëm me fjalën e Dafinës.
+      Faqet ruhen të plota te tabela `page`.
+    - Rregullat e lexojnë faqen (firma, regjistri, adresa, telefoni,
+      email-at e publikuar, drejtuesit sipas rregullit të 26.11). spaCy jep
+      mendimin e dytë për emrat. AI-ja (Claude Haiku 5.5) pyetet vetëm për
+      faqet e pasigurta, me udhëzimin e zinxhirit të vjetër, me buxhet dhe
+      me fjalën e Dafinës. Përgjigja e saj kalon nëpër kontrollet e
+      rregullave, dhe asnjë Prokurist s'bëhet drejtues.
+    - Çdo lexim bëhet burim `impressum` te `source_record`. Te firmat që i
+      kemi shkruhen drejtuesit, email-at e publikuar (të pakontrolluar) dhe
+      fushat ligjore. Askush s'fshihet. Firma të reja s'ka para fazës 5.
+    - Komanda: `werkzeuge/lead-engine-impressum.py` (`fetch`, `live`,
+      `read`, `compare`, `ai`). Si te faza 3: kopja ruajtëse para çdo
+      vrapimi që shkruan, dhe kontrolli para e pas.
+    - Testet: 241 të reja (240 kaluan; 1, libpostal i vërtetë, vlen vetëm
+      te Mac-u ose në Docker). Suita e plotë në Windows (21.12): 2.762
+      kaluan, 460 u kapërcyen, 51 dështuan dhe 1 skedar s'u lexua. Asnjë
+      s'vjen nga faza 4: 50 rëniet dhe skedari janë po ato të fazës 3
+      (Windows-i), dhe 1 test i veglës së vjetër `listen-pruefung.py` varet
+      nga ora e skedarëve (vetëm kaloi 3 herë nga 3).
   - **Hapi tjetër (16.12.2026), vendimi i Dafinës:**
     - **Serveri:** krahasimi me çmime është te
       `docs/lead-engine-server-krahasim-2026-12-16.md`. Rekomandimi:

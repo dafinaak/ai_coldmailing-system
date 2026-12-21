@@ -1,12 +1,14 @@
 """The tables of the Lead Engine: one Postgres database with PostGIS.
 
 The eleven tables of the plan (docs/lead-engine-platform-plan-2026-12-15.md,
-part 11) and two more:
+part 11) and three more:
 
 - company_merge: every merge of two companies, with its evidence, so it
   can be undone (Dafina, 15.12.2026);
 - job_item: the single steps of every background job, so an interrupted
-  job goes on where it stopped (lead_engine/jobs.py).
+  job goes on where it stopped (lead_engine/jobs.py);
+- page: the Impressum and Kontakt pages as they were read, whole (phase 4,
+  21.12.2026; Dafina, 15.12.2026: the pages are kept).
 
 Rules the database itself holds, whatever the code above it does:
 
@@ -33,8 +35,8 @@ from typing import Any, Optional
 
 from geoalchemy2 import Geography
 from sqlalchemy import (BigInteger, Boolean, CheckConstraint, DateTime, Float,
-                        ForeignKey, Identity, Index, Integer, MetaData, Text,
-                        UniqueConstraint, func, text)
+                        ForeignKey, Identity, Index, Integer, LargeBinary,
+                        MetaData, Text, UniqueConstraint, func, text)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -429,6 +431,54 @@ class CrawlJob(Base):
         Index("ix_crawl_job_pending", "id",
               postgresql_where=text("status = 'pending'")),
         Index("ix_crawl_job_source_record_id", "source_record_id"),
+    )
+
+
+class Page(Base):
+    """One page of a firm's website as it was read: from Common Crawl's
+    archive or from the website itself. Kept whole, so that a new rule can
+    read it again without visiting anybody (Dafina, 15.12.2026)."""
+    __tablename__ = "page"
+
+    id: Mapped[int] = _id()
+    domain: Mapped[str]
+    url: Mapped[str]
+    # What the page was read as: the Impressum or the Kontakt page.
+    kind: Mapped[str]
+    # archive: Common Crawl. live: the website itself.
+    origin: Mapped[str]
+    # Where the record lies in the archive (archive pages only).
+    crawl: Mapped[Optional[str]]
+    warc_filename: Mapped[Optional[str]]
+    warc_offset: Mapped[Optional[int]]
+    warc_length: Mapped[Optional[int]]
+    http_status: Mapped[int] = mapped_column(Integer)
+    # "sha256:" and the SHA-256 of the HTML as UTF-8: the same text read
+    # twice is one row.
+    content_digest: Mapped[str]
+    # The HTML as UTF-8 text, gzip-compressed, and its size before.
+    html_gzip: Mapped[bytes] = mapped_column(LargeBinary)
+    html_bytes: Mapped[int] = mapped_column(Integer)
+    # When the page was fetched: by Common Crawl, or by us.
+    fetched_at: Mapped[datetime]
+    created_at: Mapped[datetime] = _now()
+
+    __table_args__ = (
+        UniqueConstraint("url", "content_digest"),
+        _one_of("kind", "impressum", "kontakt"),
+        _one_of("origin", "archive", "live"),
+        CheckConstraint(
+            r"domain = lower(btrim(domain)) AND domain !~ '^www\.'",
+            name="domain_is_clean"),
+        CheckConstraint(
+            "origin = 'live' OR (crawl IS NOT NULL AND warc_filename IS NOT "
+            "NULL AND warc_offset IS NOT NULL AND warc_length IS NOT NULL)",
+            name="archive_page_has_its_place"),
+        CheckConstraint("content_digest ~ '^sha256:[0-9a-f]{64}$'",
+                        name="digest_shape"),
+        Index("ix_page_domain_kind", "domain", "kind"),
+        Index("ix_page_warc", "warc_filename", "warc_offset",
+              postgresql_where=text("origin = 'archive'")),
     )
 
 

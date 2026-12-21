@@ -31,6 +31,7 @@ from .routen import kunden as kunden_routen
 from .routen import postfach as postfach_routen
 from .routen import postfaecher as postfaecher_routen
 from .routen import sperrliste as sperrliste_routen
+from .routen import lead_engine as lead_engine_routen
 
 BASIS = Path(__file__).resolve().parent
 
@@ -97,6 +98,10 @@ def create_app(daten_dir: Path) -> FastAPI:
     app.state._instantly_leser_lock = threading.Lock()
     app.state.instantly_antworter = None
     app.state._instantly_antworter_lock = threading.Lock()
+    # The Lead Engine's database (phase 7): built at the first page of the
+    # Lead Engine, and only with LEAD_ENGINE_PAGES=1 (see web/nav.py). Tests
+    # set their own.
+    app.state.lead_engine = None
     if os.environ.get("INSTANTLY_API_KEY"):
         from .instantly_leser import InstantlyLeser
         from .instantly_antworter import InstantlyAntworter
@@ -118,6 +123,7 @@ def create_app(daten_dir: Path) -> FastAPI:
     # (siehe pipeline.firmen_filter). ort_mit_plz bleibt fuer Altseiten.
     templates.env.globals["ort_mit_plz"] = ort_mit_plz
     templates.env.globals["stadt"] = stadt
+    lead_engine_routen.add_filters(templates.env)
     app.state.templates = templates
 
     app.add_middleware(auth.AnmeldePflicht)
@@ -135,6 +141,7 @@ def create_app(daten_dir: Path) -> FastAPI:
     app.include_router(postfaecher_routen.router)
     app.include_router(dashboard_routen.router)
     app.include_router(intro_routen.router)
+    app.include_router(lead_engine_routen.router)
 
     @app.get("/health")
     async def health():

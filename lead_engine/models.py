@@ -1,7 +1,7 @@
 """The tables of the Lead Engine: one Postgres database with PostGIS.
 
 The eleven tables of the plan (docs/lead-engine-platform-plan-2026-12-15.md,
-part 11) and five more:
+part 11) and eight more:
 
 - company_merge: every merge of two companies, with its evidence, so it
   can be undone (Dafina, 15.12.2026);
@@ -15,7 +15,10 @@ part 11) and five more:
   2026-12-21.md, V5);
 - email_check: every check of every address - when, by whom, what it
   answered - also the tries that said "try again later" (phase 6,
-  docs/lead-engine-faza6-plan-2026-12-21.md, V5).
+  docs/lead-engine-faza6-plan-2026-12-21.md, V5);
+- postcode_area, export, export_row: the postcodes behind a region, and
+  every list written for the team with the people on it (phase 7,
+  docs/lead-engine-faza7-plan-2026-12-21.md, V3 and V8).
 
 Rules the database itself holds, whatever the code above it does:
 
@@ -519,6 +522,97 @@ class Search(Base):
     created_by: Mapped[Optional[str]]
     created_at: Mapped[datetime] = _now()
     updated_at: Mapped[datetime] = _changed()
+    # Set: put aside. A search is never deleted - its exports point at it
+    # (phase 7, V9).
+    archived_at: Mapped[Optional[datetime]]
+
+
+class PostcodeArea(Base):
+    """One postcode and one place it covers, with where it lies (phase 7,
+    V3): what turns a city, a radius, a Bundesland or a Kreis into a list
+    of postcodes. Read from a file (GeoNames, or the table of the old chain,
+    pipeline/daten/plz_koordinaten.csv); one postcode can cover several
+    places."""
+    __tablename__ = "postcode_area"
+
+    id: Mapped[int] = _id()
+    country: Mapped[str] = mapped_column(server_default="DE")
+    postcode: Mapped[str]
+    place: Mapped[str]
+    # Bundesland and Kreis: only the GeoNames file has them.
+    state: Mapped[Optional[str]]
+    district: Mapped[Optional[str]]
+    lat: Mapped[Optional[float]]
+    lon: Mapped[Optional[float]]
+    # geonames, plz_koordinaten - the file it was read from.
+    source: Mapped[str]
+    loaded_at: Mapped[datetime] = _now()
+
+    __table_args__ = (
+        UniqueConstraint("source", "country", "postcode", "place"),
+        CheckConstraint("country ~ '^[A-Z]{2}$'", name="country_two_letters"),
+        CheckConstraint("btrim(postcode) <> '' AND btrim(place) <> ''",
+                        name="postcode_and_place"),
+        Index("ix_postcode_area_postcode", "postcode"),
+        Index("ix_postcode_area_state", "state"),
+        Index("ix_postcode_area_district", "district"),
+    )
+
+
+class Export(Base):
+    """One list written for the team (phase 7, V8): who wrote it, when,
+    with which filters, and how many rows went to which sheet. Kept for
+    good: without it nobody knows who is on a list already (V7), and phase
+    8 has nothing to take its lists from."""
+    __tablename__ = "export"
+
+    id: Mapped[int] = _id()
+    search_id: Mapped[Optional[int]] = mapped_column(ForeignKey("search.id"))
+    # The search's name when it was written, or the name given to it.
+    name: Mapped[str]
+    # One industry profile: a list is for one offer.
+    profile: Mapped[str]
+    filters: Mapped[dict[str, Any]] = _json()
+    created_by: Mapped[Optional[str]]
+    created_at: Mapped[datetime] = _now()
+    # The file, as a path below the folder of the exports.
+    file_name: Mapped[str]
+    format: Mapped[str]
+    counts: Mapped[dict[str, Any]] = _json()
+    # How fresh what it rests on was: the blocklist, the Instantly history.
+    freshness: Mapped[dict[str, Any]] = _json()
+
+    __table_args__ = (
+        _one_of("profile", "it", "prozess", "unternehmensberater"),
+        _one_of("format", "xlsx", "csv"),
+        Index("ix_export_search_id", "search_id"),
+    )
+
+
+class ExportRow(Base):
+    """One person of one export, and the sheet it went to."""
+    __tablename__ = "export_row"
+
+    id: Mapped[int] = _id()
+    export_id: Mapped[int] = mapped_column(ForeignKey("export.id"))
+    # send: "Versandfertig". The others are the sheets a row is moved to,
+    # with its reason (V3, V6, V7): nothing is dropped without a trace.
+    sheet: Mapped[str]
+    firma_uid: Mapped[Optional[str]] = _company()
+    person_id: Mapped[Optional[int]] = mapped_column(ForeignKey("person.id"))
+    email_id: Mapped[Optional[int]] = mapped_column(ForeignKey("email.id"))
+    address: Mapped[Optional[str]]
+    reason: Mapped[Optional[str]]
+
+    __table_args__ = (
+        _one_of("sheet", "send", "impressum_only", "catch_all", "contacted",
+                "listed", "prozess"),
+        CheckConstraint("address IS NULL OR address = lower(btrim(address))",
+                        name="address_lower"),
+        Index("ix_export_row_export_id", "export_id"),
+        Index("ix_export_row_address", "address"),
+        Index("ix_export_row_person_id", "person_id"),
+    )
 
 
 class CrawlJob(Base):
@@ -616,6 +710,8 @@ class SuppressionList(Base):
     # gesperrt-oliver.txt, sperrliste-global.yaml, instantly, manual ...
     source: Mapped[str]
     added_at: Mapped[datetime] = _now()
+    # Who added it by hand, on the page of the exclusions (phase 7, V9).
+    added_by: Mapped[Optional[str]]
 
     __table_args__ = (
         UniqueConstraint("kind", "value", "source"),

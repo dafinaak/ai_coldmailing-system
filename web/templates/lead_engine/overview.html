@@ -1,0 +1,115 @@
+{% extends "layout.html" %}
+{% block titel %}Lead Engine · Overview{% endblock %}
+{% block inhalt %}
+<div class="seite seite--breit">
+  <header class="le-kopf">
+    <div>
+      <span class="le-bereich">Lead Engine</span>
+      <h1>Overview</h1>
+      <p class="le-hilfe">Counted now, from the index. Nothing starts from this page: what is missing is shown with the command that does it.</p>
+    </div>
+  </header>
+
+  <div class="dash-kacheln">
+    <div class="dash-kachel"><div class="dash-kachel-wert">{{ data.firms.active|le_number }}</div><div class="dash-kachel-label">Firms</div><div class="dash-kachel-sub">{{ data.firms.merged|le_number }} rows merged into them</div></div>
+    <div class="dash-kachel"><div class="dash-kachel-wert">{{ data.firms.with_site|le_number }}</div><div class="dash-kachel-label">With a website</div><div class="dash-kachel-sub">{{ data.firms.with_pages|le_number }} with a page read</div></div>
+    <div class="dash-kachel"><div class="dash-kachel-wert">{{ data.firms.with_heads|le_number }}</div><div class="dash-kachel-label">With heads</div></div>
+    <div class="dash-kachel dash-kachel--hervorgehoben"><div class="dash-kachel-wert">{{ data.emails.ready|le_number }}</div><div class="dash-kachel-label">Addresses ready</div><div class="dash-kachel-sub">personal, valid, checked within {{ data.emails.fresh_days }} days</div></div>
+  </div>
+
+  <div class="dash-kacheln" style="margin-top: 12px;">
+    {% for key, count in data.ready.items() %}
+    <div class="dash-kachel"><div class="dash-kachel-wert">{{ count|le_number }}</div><div class="dash-kachel-label">Ready: {{ profile_names.get(key, key) }}</div></div>
+    {% endfor %}
+    <div class="dash-kachel"><div class="dash-kachel-wert">{{ data.catch_all_domains|le_number }}</div><div class="dash-kachel-label">Catch-all domains</div></div>
+  </div>
+
+  <section class="le-abschnitt">
+    <h2>What is missing</h2>
+    {% if not data.missing %}<p class="le-gedaempft">Nothing for now.</p>{% else %}
+    <div class="le-tabelle-rahmen"><table class="le-tabelle">
+      <tbody>
+      {% for text, command in data.missing %}
+      <tr><td>{{ text }}</td><td><span class="le-befehl">{{ command }}</span></td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <p class="le-hilfe">Steps that pay or ask outside (AI, Dropcontact, mail servers) need Dafina's word each time.</p>
+    {% endif %}
+  </section>
+
+  <div class="le-zwei le-abschnitt">
+    <section class="karte">
+      <h2>People by role</h2>
+      <table class="le-tabelle">
+        <thead><tr><th>Role</th><th>Active</th><th>Left</th></tr></thead>
+        <tbody>
+        {% for row in data.people %}<tr><td>{{ role_names.get(row.role_group, row.role_group) }}</td><td class="le-zahl">{{ row.active|le_number }}</td><td class="le-zahl">{{ row.left|le_number }}</td></tr>{% else %}<tr><td colspan="3" class="le-gedaempft">Nobody yet.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </section>
+    <section class="karte">
+      <h2>Addresses</h2>
+      <table class="le-tabelle">
+        <thead><tr><th>Kind and origin</th><th>Count</th></tr></thead>
+        <tbody>
+        {% for key, count in data.emails.by_origin.items() %}<tr><td>{{ key[0] }} · {{ origin_names.get(key[1], key[1]) }}</td><td class="le-zahl">{{ count|le_number }}</td></tr>{% endfor %}
+        </tbody>
+      </table>
+      <table class="le-tabelle" style="margin-top: 10px;">
+        <thead><tr><th>Status</th><th>Count</th></tr></thead>
+        <tbody>
+        {% for key, count in data.emails.by_status.items() %}<tr><td>{{ key }}</td><td class="le-zahl">{{ count|le_number }}</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </section>
+  </div>
+
+  <div class="le-zwei le-abschnitt">
+    <section class="karte">
+      <h2>Sources</h2>
+      <table class="le-tabelle">
+        <thead><tr><th>Source</th><th>Rows</th><th>Firms</th></tr></thead>
+        <tbody>
+        {% for row in data.sources %}<tr><td>{{ row.source }}</td><td class="le-zahl">{{ row.records|le_number }}</td><td class="le-zahl">{{ row.firms|le_number }}</td></tr>{% endfor %}
+        <tr><td>google_places</td><td class="le-zahl" colspan="2">{{ data.google_places|le_number }} (used only for proven gaps, with Dafina's word)</td></tr>
+        </tbody>
+      </table>
+    </section>
+    <section class="karte">
+      <h2>AI, checks and Instantly</h2>
+      <table class="le-tabelle">
+        <tbody>
+        {% for row in data.ai %}<tr><td>AI: {{ row.job_kind }}</td><td class="le-zahl">{{ row.asked|le_number }} asked · ${{ '%.2f'|format(row.usd|float) }}</td></tr>{% else %}<tr><td>AI</td><td class="le-gedaempft">not used yet</td></tr>{% endfor %}
+        {% for row in data.checks %}<tr><td>Check: {{ row.checker }} · {{ row.outcome }}</td><td class="le-zahl">{{ row.n|le_number }}</td></tr>{% endfor %}
+        <tr><td>Instantly read</td><td>{{ data.instantly.last_read|le_time }}</td></tr>
+        {% for row in data.instantly.events %}<tr><td>Instantly: {{ row.event }}</td><td class="le-zahl">{{ row.n|le_number }} · {{ row.campaigns }} campaigns</td></tr>{% endfor %}
+        <tr><td>Saved searches · exports</td><td class="le-zahl">{{ data.searches }} · {{ data.exports }}</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </div>
+
+  <section class="le-abschnitt">
+    <h2>Last runs</h2>
+    <div class="le-tabelle-rahmen"><table class="le-tabelle">
+      <thead><tr><th>No.</th><th>Source</th><th>Status</th><th>Started</th><th>Done</th></tr></thead>
+      <tbody>
+      {% for run in data.runs %}<tr><td class="le-zahl">{{ run.id }}</td><td>{{ run.source }}</td><td>{{ run.status }}</td><td class="le-gedaempft">{{ run.started_at|le_time }}</td><td class="le-gedaempft">{{ run.completed_at|le_time }}</td></tr>{% else %}<tr><td colspan="5" class="le-gedaempft">No run yet.</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+
+  {% if data.months %}
+  <section class="le-abschnitt">
+    <h2>Runs by month</h2>
+    <div class="le-tabelle-rahmen"><table class="le-tabelle">
+      <thead><tr><th>Month</th><th>Source</th><th>Status</th><th>Runs</th></tr></thead>
+      <tbody>
+      {% for row in data.months %}<tr><td>{{ row.month }}</td><td>{{ row.source }}</td><td>{{ row.status }}</td><td class="le-zahl">{{ row.n }}</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

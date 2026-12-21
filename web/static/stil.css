@@ -2451,3 +2451,50 @@ h1 { margin: 0; font-size: 24px; }
   margin-top: 6px;
 }
 .freigabe-probe-zeile input { flex: 1; }
+
+/* Lead Engine (phase 7, 21.12.2026) -------------------------------------
+   The pages under /lead-engine. Only new "le-" classes: nothing above is
+   changed, so every older page looks as before. */
+
+.le-kopf { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 18px; }
+.le-kopf h1 { margin: 0; }
+.le-bereich { font-family: var(--schrift-mono); font-size: 11px; letter-spacing: 0.1em; color: #8A5D00; text-transform: uppercase; }
+.le-hilfe { color: var(--farbe-gedaempft); font-size: 13.5px; margin: 4px 0 0; max-width: 760px; }
+.le-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 20px; }
+@media (max-width: 900px) { .le-form { grid-template-columns: 1fr; } }
+.le-feld { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.le-feld > span { font-weight: 600; }
+.le-feld input[type=text], .le-feld input[type=number], .le-feld select, .le-feld textarea {
+  border: 1px solid var(--farbe-rand); border-radius: 8px; padding: 8px 10px; font: inherit; background: var(--farbe-weiss);
+}
+.le-feld--breit { grid-column: 1 / -1; }
+.le-auswahl { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.le-auswahl label { display: inline-flex; gap: 6px; align-items: center; font-weight: 400; }
+.le-region-felder { display: flex; flex-wrap: wrap; gap: 8px; }
+.le-region-felder input, .le-region-felder select { flex: 1 1 140px; }
+.le-aktionen { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 16px; }
+.le-aktionen form { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.le-aktionen input[type=text], .le-aktionen select { border: 1px solid var(--farbe-rand); border-radius: 8px; padding: 8px 10px; font: inherit; }
+.le-abschnitt { margin-top: 22px; }
+.le-abschnitt h2 { font-size: 16px; margin: 0 0 10px; }
+.le-reiter { display: flex; flex-wrap: wrap; gap: 6px; margin: 18px 0 10px; }
+.le-reiter a { border: 1px solid var(--farbe-rand); border-radius: 999px; padding: 6px 12px; font-size: 12.5px; text-decoration: none; color: var(--farbe-nav-inaktiv); background: var(--farbe-weiss); }
+.le-reiter a.le-reiter--aktiv { border-color: var(--farbe-text); color: var(--farbe-text); font-weight: 600; }
+.le-zahl { font-family: var(--schrift-mono); }
+.le-tabelle-rahmen { overflow-x: auto; background: var(--farbe-weiss); border: 1px solid var(--farbe-rand); border-radius: 12px; }
+.le-tabelle { width: 100%; border-collapse: collapse; font-size: 13px; }
+.le-tabelle th { text-align: left; font-size: 11px; letter-spacing: 0.03em; color: var(--farbe-gedaempft); padding: 10px 12px; border-bottom: 1px solid var(--farbe-rand); white-space: nowrap; }
+.le-tabelle td { padding: 9px 12px; border-bottom: 1px solid var(--farbe-rand); vertical-align: top; }
+.le-tabelle tr:last-child td { border-bottom: none; }
+.le-tabelle td.le-gedaempft, .le-gedaempft { color: var(--farbe-gedaempft); }
+.le-marke { display: inline-block; border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 600; background: var(--farbe-seitenleiste); border: 1px solid var(--farbe-rand); }
+.le-marke--gut { background: #DFF0E8; border-color: #B7DCC8; }
+.le-marke--warn { background: #F8ECD6; border-color: #E3CE9E; }
+.le-marke--aus { background: var(--farbe-fehler-hintergrund); border-color: var(--farbe-fehler-rand); color: var(--farbe-fehler-text); }
+.le-warnung { background: #F8ECD6; border: 1px solid #E3CE9E; border-radius: 10px; padding: 10px 14px; font-size: 13px; margin: 0 0 12px; }
+.le-erfolg { background: #DFF0E8; border: 1px solid #B7DCC8; border-radius: 10px; padding: 10px 14px; font-size: 13px; margin: 0 0 12px; }
+.le-seiten { display: flex; gap: 10px; align-items: center; margin-top: 12px; font-size: 13px; }
+.le-zwei { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 900px) { .le-zwei { grid-template-columns: 1fr; } }
+.le-befehl { font-family: var(--schrift-mono); font-size: 12px; background: var(--farbe-seitenleiste); border-radius: 6px; padding: 2px 6px; }
+.le-inline { display: inline; }

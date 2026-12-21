@@ -1,0 +1,52 @@
+{% extends "layout.html" %}
+{% block titel %}Lead Engine · Saved searches{% endblock %}
+
+{% block inhalt %}
+{% macro region_of(region) -%}
+{%- if not region -%}All of Germany
+{%- elif region.mode == 'zone' -%}Zone {{ region.zone }}
+{%- elif region.mode == 'codes' -%}{{ region.codes|length }} postcodes
+{%- elif region.mode == 'prefix' -%}Postcodes {{ region.prefix }}…
+{%- elif region.mode == 'city' -%}{{ region.city }}
+{%- elif region.mode == 'radius' -%}{{ region.km }} km around {{ region.around }}
+{%- elif region.mode == 'state' -%}{{ region.state }}
+{%- elif region.mode == 'district' -%}{{ region.district }}
+{%- endif -%}
+{%- endmacro %}
+<div class="seite seite--breit">
+  <header class="le-kopf">
+    <div>
+      <span class="le-bereich">Lead Engine</span>
+      <h1>{% if archived %}Archived searches{% else %}Saved searches{% endif %}</h1>
+      <p class="le-hilfe">A saved search is a name and its filters. It is never deleted, only put aside: its exports point at it.</p>
+    </div>
+    <a class="knopf-sekundaer" href="/lead-engine/searches{% if not archived %}?archived=1{% endif %}">{% if archived %}Saved searches{% else %}Archived{% endif %}</a>
+  </header>
+
+  {% if not searches %}
+  <div class="leer-kasten"><div class="leer-kasten-titel">No {% if archived %}archived{% else %}saved{% endif %} search yet.</div>Save one from the <a href="/lead-engine/search">search</a>.</div>
+  {% else %}
+  <div class="le-tabelle-rahmen"><table class="le-tabelle">
+    <thead><tr><th>Name</th><th>Profiles</th><th>Region</th><th>By</th><th>Saved</th><th>Exports</th><th>Last export</th><th></th></tr></thead>
+    <tbody>
+    {% for s in searches %}
+    <tr>
+      <td><a href="/lead-engine/search?search_id={{ s.id }}">{{ s.name }}</a></td>
+      <td>{% for key in s.filters.profiles %}{{ profile_names.get(key, key) }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+      <td>{{ region_of(s.filters.region) }}</td>
+      <td>{{ s.created_by or '—' }}</td>
+      <td class="le-gedaempft">{{ s.created_at|le_time }}</td>
+      <td class="le-zahl">{{ s.exports }}</td>
+      <td class="le-gedaempft">{{ s.last_export|le_time }}</td>
+      <td>
+        <form method="post" action="/lead-engine/searches/{{ s.id }}/{% if archived %}restore{% else %}archive{% endif %}" class="le-inline">
+          <button type="submit" class="knopf-sekundaer">{% if archived %}Take back{% else %}Archive{% endif %}</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% endif %}
+</div>
+{% endblock %}

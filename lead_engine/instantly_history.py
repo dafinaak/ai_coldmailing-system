@@ -224,6 +224,30 @@ def read(reader: Reader, campaign_ids=None) -> list[tuple[dict, list]]:
             for campaign in campaigns]
 
 
+_NOTE = """
+INSERT INTO discovery_run (source, status, params, counts, completed_at)
+VALUES (:source, 'done', CAST(:params AS jsonb), CAST(:counts AS jsonb),
+        now())
+"""
+
+
+def note_read(connection, key, counts) -> None:
+    """A read of the history, written down as a run that is done: when
+    Instantly was last read is what the lists of phase 7 show (V7.6). Only
+    a read that was stored counts; a dry run is no read."""
+    connection.execute(text(_NOTE), {
+        "source": SOURCE, "params": json.dumps({"key": key}),
+        "counts": json.dumps({name: value for name, value in counts.items()
+                              if isinstance(value, (int, float))})})
+
+
+def last_read(connection):
+    """When the history was last read and stored; None: never."""
+    return connection.scalar(text(
+        "SELECT max(completed_at) FROM discovery_run "
+        "WHERE source = :source AND status = 'done'"), {"source": SOURCE})
+
+
 def guard(connection) -> dict:
     """What a reading must leave as it is: of the addresses everything but
     the status of the bounced ones and its date and checker; the checks of

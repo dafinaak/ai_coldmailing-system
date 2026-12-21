@@ -231,9 +231,19 @@ def test_instantly_is_only_read(engine, reports, backups, monkeypatch):
     assert code == command.DONE
     assert report["params"]["events: bounced"] == 1
     assert sql(engine, "SELECT * FROM send_event") == [] and backups == []
+    # A dry run is no read: the lists of phase 7 still say "never read".
+    with engine.begin() as connection:
+        assert command.instantly_history.last_read(connection) is None
     code, report = run(reports, "instantly-history")
     assert code == command.DONE and report["others_unchanged"]
     assert addresses(engine)["jm@beispiel.example"].status == "bounced"
+    # The stored read is written down, after the guard's count (V7.6).
+    noted = sql(engine, "SELECT status, counts FROM discovery_run "
+                        "WHERE source = 'email_instantly'")
+    assert [status for status, _ in noted] == ["done"]
+    assert noted[0].counts["bounced_new"] == 1
+    with engine.begin() as connection:
+        assert command.instantly_history.last_read(connection) is not None
     assert [c.checker for c in checks(engine)] == ["instantly"]
     assert {method for method, _ in network.asked} <= {"GET", "POST"}
     assert len(backups) == 1

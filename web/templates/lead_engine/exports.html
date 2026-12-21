@@ -1,0 +1,42 @@
+{% extends "layout.html" %}
+{% block titel %}Lead Engine · Exports{% endblock %}
+{% block inhalt %}
+<div class="seite seite--breit">
+  <header class="le-kopf">
+    <div>
+      <span class="le-bereich">Lead Engine</span>
+      <h1>Exports</h1>
+      <p class="le-hilfe">Every list written from the Lead Engine, with who is on it: the next list knows. The files lie in laeufe/lead-engine/exports/, apart from the FERTIG lists.</p>
+    </div>
+  </header>
+
+  {% if made %}
+  <div class="le-erfolg">The list was written (export no. {{ made }}). Nothing was sent: no campaign starts without Dafina's word.</div>
+  {% endif %}
+
+  {% if not exports %}
+  <div class="leer-kasten"><div class="leer-kasten-titel">No list written yet.</div>Write one from the <a href="/lead-engine/search">search</a>.</div>
+  {% else %}
+  <div class="le-tabelle-rahmen"><table class="le-tabelle">
+    <thead><tr><th>No.</th><th>Name</th><th>Profile</th><th>Search</th><th>Written</th><th>By</th><th>Ready to send</th><th>Moved</th><th>Left out</th><th>File</th></tr></thead>
+    <tbody>
+    {% for e in exports %}
+    {% set c = e.counts or {} %}
+    <tr>
+      <td class="le-zahl">{{ e.id }}</td>
+      <td>{{ e.name }}</td>
+      <td>{{ profile_names.get(e.profile, e.profile) }}</td>
+      <td>{% if e.search_id %}<a href="/lead-engine/search?search_id={{ e.search_id }}">{{ e.search_name }}</a>{% else %}—{% endif %}</td>
+      <td class="le-gedaempft">{{ e.created_at|le_time }}</td>
+      <td>{{ e.created_by or '—' }}</td>
+      <td class="le-zahl">{{ c.get('sheet_send', 0) }}</td>
+      <td class="le-zahl">{{ c.get('sheet_impressum_only', 0) + c.get('sheet_catch_all', 0) + c.get('sheet_contacted', 0) + c.get('sheet_listed', 0) + c.get('sheet_prozess', 0) }}</td>
+      <td class="le-zahl">{{ c.get('dropped_blocklist', 0) + c.get('dropped_unsubscribed', 0) + c.get('dropped_bounced', 0) }}</td>
+      <td><a href="/lead-engine/exports/{{ e.id }}/download">{{ e.file_name }}</a></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% endif %}
+</div>
+{% endblock %}

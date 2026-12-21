@@ -1,0 +1,64 @@
+{% extends "layout.html" %}
+{% block titel %}Lead Engine · Exclusions{% endblock %}
+{% block inhalt %}
+<div class="seite seite--breit">
+  <header class="le-kopf">
+    <div>
+      <span class="le-bereich">Lead Engine</span>
+      <h1>Exclusions</h1>
+      <p class="le-hilfe">Who is never on a list of the Lead Engine, and which list says so. Here only the entries added by hand are added and taken out; the global list of domains stays at <a href="/domains">Gesperrte Domains</a>, and every list reads it fresh.</p>
+    </div>
+    <span class="le-marke">{{ entries|length }} entries</span>
+  </header>
+
+  {% if error %}<div class="formular-fehler">{{ error }}</div>{% endif %}
+
+  <form method="post" action="/lead-engine/exclusions/add" class="karte">
+    <div class="le-form">
+      <label class="le-feld">
+        <span>Kind</span>
+        <select name="kind">
+          <option value="domain">Domain (and everything below it)</option>
+          <option value="email">E-mail address</option>
+          <option value="company">Firm (its id)</option>
+        </select>
+      </label>
+      <label class="le-feld">
+        <span>Value</span>
+        <input type="text" name="value" required placeholder="example.de, name@example.de or f-…">
+      </label>
+      <label class="le-feld">
+        <span>Why</span>
+        <input type="text" name="reason" required maxlength="500" placeholder="e.g. asked not to be written to">
+      </label>
+    </div>
+    <div class="le-aktionen"><button type="submit" class="knopf-primaer">+ Add</button></div>
+  </form>
+
+  <section class="le-abschnitt">
+    {% if not entries %}
+    <div class="leer-kasten"><div class="leer-kasten-titel">The list of the Lead Engine is empty.</div></div>
+    {% else %}
+    <div class="le-tabelle-rahmen"><table class="le-tabelle">
+      <thead><tr><th>Kind</th><th>Value</th><th>Why</th><th>List</th><th>Added</th><th>By</th><th></th></tr></thead>
+      <tbody>
+      {% for entry in entries %}
+      <tr>
+        <td>{{ entry.kind }}</td>
+        <td>{% if entry.kind == 'company' %}<a href="/lead-engine/firms/{{ entry.value }}">{{ entry.value }}</a>{% else %}{{ entry.value }}{% endif %}</td>
+        <td>{{ entry.reason }}</td>
+        <td><span class="le-marke">{{ entry.source }}</span></td>
+        <td class="le-gedaempft">{{ entry.added_at|le_time }}</td>
+        <td>{{ entry.added_by or '—' }}</td>
+        <td>{% if entry.source == manual %}
+          <form method="post" action="/lead-engine/exclusions/{{ entry.id }}/remove" class="le-inline">
+            <button type="submit" class="knopf-sekundaer">Take out</button>
+          </form>{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

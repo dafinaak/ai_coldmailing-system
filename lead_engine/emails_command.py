@@ -344,8 +344,14 @@ def _instantly(asked, scope, codes) -> dict:
             counted.update(instantly_history.store(connection, campaign,
                                                    leads, run_key))
         return {"counts": dict(counted)}
-    return _in_one_transaction(instantly_history.SOURCE, key, _guarded(
-        instantly_history.guard, write))
+
+    def noted(connection):
+        # After the guard's second count: the note is the one row a read
+        # adds outside send_event (phase 7, V7.6).
+        found = _guarded(instantly_history.guard, write)(connection)
+        instantly_history.note_read(connection, key, found["counts"])
+        return found
+    return _in_one_transaction(instantly_history.SOURCE, key, noted)
 
 
 # -------------------------------------------------------------- printing

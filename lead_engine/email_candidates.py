@@ -102,6 +102,17 @@ WHERE EXISTS (SELECT 1 FROM suppression_list s
 
 def ready_firms(connection, codes=None, only=None) -> set[str]:
     """V1: the active firms ready for a campaign but for the address."""
+    ready = industry_ready(connection, only)
+    if codes is not None:
+        ready &= classify.in_zone(connection, codes)
+    blocked = set(connection.scalars(text(_BLOCKED)))
+    return ready - blocked
+
+
+def industry_ready(connection, only=None) -> set[str]:
+    """The active firms whose industry profile says "yes" in its current
+    version and that do not sell automation themselves - before the region
+    and the blocklists. The one rule for "ready" of phases 6 and 7."""
     current = profiles.current(connection)
     if not current:
         raise CandidatesRefused(
@@ -124,10 +135,7 @@ def ready_firms(connection, codes=None, only=None) -> set[str]:
                               set())
         if industry and "yes" in checked and "no" not in checked:
             ready.add(uid)
-    if codes is not None:
-        ready &= classify.in_zone(connection, codes)
-    blocked = set(connection.scalars(text(_BLOCKED)))
-    return ready - blocked
+    return ready
 
 
 # ------------------------------------------------------- what we know

@@ -454,6 +454,44 @@ vërtetë.
       (21.12, me fazën 6A): 3.048 kaluan, 460 u kapërcyen, 50 dështuan dhe
       1 skedar s'u lexua. Shtesa ndaj fazës 5 është saktë 135; asnjë rënie
       s'është te skedarët e fazës 6.
+  - **Faza 7 (kërkimi, përjashtimet, eksporti dhe faqet): ndërtuar në
+    Windows më 21.12.2026. Hapi 9, me të dhënat e vërteta, pret Mac-un.**
+    - Plani: `docs/lead-engine-faza7-plan-2026-12-21.md`, miratuar më 21.12
+      ("po vazhdo") me V1–V12. Aty janë edhe çka u ndërtua, 11 vendimet e
+      vogla të ndërtimit dhe radha për Mac-un.
+    - Kërkimi:
+      - filtrat: profili, rajoni, fjalët kyçe, forma juridike dhe rolet;
+      - rajoni zgjidhet me zonë, me kode, me fillimin e kodit, me qytet,
+        me rreze, me Bundesland ose me Kreis;
+      - çdo rajon kthehet në listë kodesh, dhe firma hyn vetëm me një kod
+        nga lista;
+      - firmat që hyjnë vetëm me kodin e Impressum-it dalin veç.
+    - Përjashtimet, para çdo liste:
+      - s'dalin fare: kush është në listën e bllokimeve (e gjallë, bashkë
+        me `suppression_list`), adresat bounced dhe të çregjistruarit;
+      - kalojnë në fletë më vete: të kontaktuarit më parë, ata që janë
+        tashmë në një listë, dhe personat e Prozess-it te lista Beratung.
+    - Eksporti:
+      - Excel me 24 kolonat e listave FERTIG, ose CSV;
+      - skedari ruhet te `laeufe/lead-engine/exports/`, pa fjalën "FERTIG";
+      - çdo eksport shënohet te tabelat `export` dhe `export_row`.
+    - Faqet: grupi "Lead Engine" te ndërfaqja, me kërkimin, kërkimet e
+      ruajtura, eksportet, pasqyrën, përjashtimet dhe faqen e firmës.
+      - Del vetëm me `LEAD_ENGINE_PAGES=1` te `.env`, pra sot vetëm te
+        Mac-u.
+      - E përdor vetëm roli "team".
+      - Faqja e Oliverit s'ndryshoi dhe serveri s'u prek.
+    - Komanda: `werkzeuge/lead-engine-search.py`, me nënkomandat
+      `postcodes`, `find`, `export` dhe `searches`.
+    - E hapur para fazës 8: "Anrede"-ja.
+      - Kur gjinia s'vjen as nga Impressum-i, as nga Dropcontact-i, emrat
+        e grave jashtë listës së vjetër prej 16 emrash dalin "Herr".
+      - Tash ky rresht merr shënimin "bitte prüfen" dhe del te "Zur
+        Kontrolle".
+    - Testet: 125 të reja, të gjitha kalojnë. Suita e plotë në Windows
+      (21.12, me fazën 7): 3.173 kaluan, 460 u kapërcyen, 50 ranë dhe 1
+      skedar s'u lexua. Shtesa ndaj fazës 6 është saktë 125, dhe lista e
+      rënieve është e njëjta, emër për emër.
   - **Hapi tjetër (16.12.2026), vendimi i Dafinës:**
     - **Serveri:** krahasimi me çmime është te
       `docs/lead-engine-server-krahasim-2026-12-16.md`. Rekomandimi:

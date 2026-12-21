@@ -1,0 +1,122 @@
+{% extends "layout.html" %}
+{% block titel %}Lead Engine · {{ firm.company.legal_name or firm.company.trading_name or firm.company.domain or firm.firma_uid }}{% endblock %}
+{% block inhalt %}
+{% set c = firm.company %}
+<div class="seite seite--breit">
+  <header class="le-kopf">
+    <div>
+      <span class="le-bereich">Lead Engine · Firm</span>
+      <h1>{{ c.legal_name or c.trading_name or c.domain or firm.firma_uid }}</h1>
+      <p class="le-hilfe">
+        {% if c.trading_name and c.legal_name and c.trading_name != c.legal_name %}{{ c.trading_name }} · {% endif %}
+        {{ c.legal_form or 'legal form unknown' }}
+        {% if c.register_number %} · {{ c.register_court or '' }} {{ c.register_number }}{% endif %}
+        · <span class="le-befehl">{{ firm.firma_uid }}</span>
+      </p>
+    </div>
+  </header>
+  {% if firm.asked != firm.firma_uid %}
+  <div class="hinweis-kasten">{{ firm.asked }} is merged into this firm: it is shown here, with everything its rows know.</div>
+  {% endif %}
+
+  <div class="le-zwei">
+    <section class="karte">
+      <h2>Address</h2>
+      <p>{{ c.street or '' }}<br>{{ c.postcode or '' }} {{ c.city or '' }} {{ c.country or '' }}</p>
+      <p>{% if c.website %}<a href="{{ c.website }}" rel="noopener noreferrer" target="_blank">{{ c.website }}</a>{% elif c.domain %}{{ c.domain }}{% endif %}{% if c.phone %} · {{ c.phone }}{% endif %}</p>
+      <p class="le-gedaempft">First seen {{ c.first_seen|le_day }} · last seen {{ c.last_seen|le_day }}</p>
+    </section>
+    <section class="karte">
+      <h2>Profiles</h2>
+      {% if not firm.profiles %}<p class="le-gedaempft">Not judged yet.</p>{% else %}
+      <table class="le-tabelle">
+        <thead><tr><th>Profile</th><th>Result</th><th>How</th><th>Why</th><th>When</th></tr></thead>
+        <tbody>
+        {% for p in firm.profiles %}
+        <tr class="{% if not p.current %}le-gedaempft{% endif %}">
+          <td>{{ p.profile }} <span class="le-gedaempft">v{{ p.profile_version }}{% if not p.current %} (old){% endif %}</span></td>
+          <td><span class="le-marke {% if p.result == 'yes' %}le-marke--gut{% elif p.result == 'no' %}le-marke--aus{% endif %}">{{ p.result }}</span></td>
+          <td>{{ p.method }}</td>
+          <td>{{ p.reason or '' }}</td>
+          <td>{{ p.checked_at|le_day }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+    </section>
+  </div>
+
+  <section class="le-abschnitt">
+    <h2>Heads and their addresses</h2>
+    {% if not firm.people %}<div class="leer-kasten"><div class="leer-kasten-titel">No head found yet.</div></div>{% else %}
+    <div class="le-tabelle-rahmen"><table class="le-tabelle">
+      <thead><tr><th>Person</th><th>Role</th><th>Found on</th><th>Addresses</th></tr></thead>
+      <tbody>
+      {% for person in firm.people %}
+      <tr class="{% if person.left_flag %}le-gedaempft{% endif %}">
+        <td>{{ person.full_name }}{% if person.left_flag %} <span class="le-marke le-marke--aus">left</span>{% endif %}</td>
+        <td>{{ person.role }} <span class="le-gedaempft">{{ role_names.get(person.role_group, person.role_group) }}</span></td>
+        <td>{{ person.found_on }}</td>
+        <td>
+          {% for e in person.emails %}
+          <div>{{ e.address }} <span class="le-marke {% if e.status == 'valid' %}le-marke--gut{% elif e.status in ('invalid', 'bounced') %}le-marke--aus{% else %}le-marke--warn{% endif %}">{{ e.status }}</span>
+            <span class="le-gedaempft">{{ origin_names.get(e.origin, e.origin) }}{% if e.checked_by %} · {{ e.checked_by }} {{ e.last_check|le_day }}{% endif %}{% if e.checks %} · {{ e.checks|length }} checks{% endif %}</span></div>
+          {% else %}<span class="le-gedaempft">none</span>{% endfor %}
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% endif %}
+    {% if firm.generic %}
+    <p class="le-hilfe">General addresses (never on a list): {% for e in firm.generic %}{{ e.address }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+    {% endif %}
+  </section>
+
+  <section class="le-abschnitt">
+    <h2>Sources</h2>
+    <div class="le-tabelle-rahmen"><table class="le-tabelle">
+      <thead><tr><th>Source</th><th>Postcode</th><th>Where</th><th>Row</th><th>Fetched</th></tr></thead>
+      <tbody>
+      {% for s in firm.sources %}
+      <tr><td>{{ s.source }}</td><td class="le-zahl">{{ s.postcode or '—' }}</td><td>{{ s.url or s.domain or s.source_id }}</td><td class="le-gedaempft">{{ s.firma_uid }}</td><td class="le-gedaempft">{{ (s.fetched_at or s.created_at)|le_day }}</td></tr>
+      {% else %}<tr><td colspan="5" class="le-gedaempft">No source row.</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+
+  {% if firm.parts or firm.merges %}
+  <section class="le-abschnitt">
+    <h2>Merged rows</h2>
+    <div class="le-tabelle-rahmen"><table class="le-tabelle">
+      <thead><tr><th>Row</th><th>Status</th><th>Evidence</th><th>Decided by</th><th>When</th></tr></thead>
+      <tbody>
+      {% for m in firm.merges %}
+      <tr><td>{{ m.merged_uid }} → {{ m.primary_uid }}</td><td>{{ m.status }}</td><td>{{ m.evidence_kind }}</td><td>{{ m.decided_by or '—' }}</td><td class="le-gedaempft">{{ (m.decided_at or m.created_at)|le_day }}</td></tr>
+      {% endfor %}
+      {% for part in firm.parts %}{% if not firm.merges %}
+      <tr><td>{{ part.firma_uid }}</td><td>merged</td><td>{{ part.domain or '' }}</td><td>—</td><td>—</td></tr>
+      {% endif %}{% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+  {% endif %}
+
+  <div class="le-zwei le-abschnitt">
+    <section class="karte">
+      <h2>Instantly</h2>
+      {% if not firm.events %}<p class="le-gedaempft">Nothing sent to this firm, as far as the history read says.</p>{% else %}
+      <table class="le-tabelle"><tbody>
+      {% for e in firm.events %}<tr><td>{{ e.occurred_at|le_day }}</td><td>{{ e.event }}</td><td>{{ e.address }}</td><td class="le-gedaempft">{{ e.campaign_name or e.campaign_id }}</td></tr>{% endfor %}
+      </tbody></table>
+      {% endif %}
+    </section>
+    <section class="karte">
+      <h2>Lists and runs</h2>
+      {% for x in firm.exports %}<div>Export {{ x.name }} ({{ x.created_at|le_day }}): {{ x.sheet }}{% if x.address %} · {{ x.address }}{% endif %}</div>{% else %}<p class="le-gedaempft">On no list of the Lead Engine.</p>{% endfor %}
+      {% for r in firm.runs %}<div class="le-gedaempft">{{ r.source }} · {{ r.status }} · {{ r.started_at|le_day }}</div>{% endfor %}
+    </section>
+  </div>
+</div>
+{% endblock %}

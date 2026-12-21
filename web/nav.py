@@ -21,6 +21,8 @@ Seite berechnet, weil nav_kontext() von jeder Route aufgerufen wird.
 """
 from __future__ import annotations
 
+import os
+
 from starlette.requests import Request
 
 from web.wartende import wartende_anzahl
@@ -40,6 +42,38 @@ NAV_BEREICHE = [
     ("kunden", "/kunden", "Angebote"),
     ("so-funktionierts", "/so-funktionierts", "So funktioniert's"),
 ]
+
+# The pages of the Lead Engine (phase 7, 21.12.2026): a group of their own,
+# shown only where the Lead Engine is connected - LEAD_ENGINE_PAGES=1 with
+# its database in the .env (the Mac), or a test that sets
+# app.state.lead_engine. The server sets neither, so nothing changes there.
+# Screen texts of new pages are English (V2).
+LEAD_ENGINE_BEREICHE = [
+    ("le-search", "/lead-engine/search", "Search"),
+    ("le-searches", "/lead-engine/searches", "Saved searches"),
+    ("le-exports", "/lead-engine/exports", "Exports"),
+    ("le-overview", "/lead-engine/overview", "Overview"),
+    ("le-exclusions", "/lead-engine/exclusions", "Exclusions"),
+]
+
+
+def lead_engine_pages_on() -> bool:
+    return os.environ.get("LEAD_ENGINE_PAGES", "").strip().lower() in (
+        "1", "true", "yes", "ja")
+
+
+def lead_engine_sichtbar(request: Request) -> bool:
+    return (getattr(request.app.state, "lead_engine", None) is not None
+            or lead_engine_pages_on())
+
+
+def _lead_engine_eintraege(request: Request) -> list:
+    pfad = request.url.path
+    return [{"url": url, "label": label,
+             "aktiv": pfad == url or pfad.startswith(url + "/"),
+             "badge": None}
+            for _, url, label in LEAD_ENGINE_BEREICHE]
+
 
 _GRUPPE_CRM = ("crm", "postfach")
 _GRUPPE_KAMPAGNE = ("dashboard", "kampagnen", "postfaecher", "domains")
@@ -63,10 +97,13 @@ def nav_kontext(request: Request) -> dict:
     if pruefen_badge:
         kampagne.insert(2, _eintrag("pruefen", request, badge=pruefen_badge))
 
+    gruppen = [
+        ("CRM", [_eintrag(k, request) for k in _GRUPPE_CRM]),
+        ("E-Mail-Kampagne", kampagne),
+    ]
+    if lead_engine_sichtbar(request):
+        gruppen.append(("Lead Engine", _lead_engine_eintraege(request)))
     return {
-        "gruppen": [
-            ("CRM", [_eintrag(k, request) for k in _GRUPPE_CRM]),
-            ("E-Mail-Kampagne", kampagne),
-        ],
+        "gruppen": gruppen,
         "fuss": [_eintrag(k, request) for k in _FUSS],
     }

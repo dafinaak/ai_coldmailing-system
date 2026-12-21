@@ -1,0 +1,185 @@
+{% extends "layout.html" %}
+{% block titel %}Lead Engine · Search{% endblock %}
+{% block inhalt %}
+<div class="seite seite--breit">
+  <header class="le-kopf">
+    <div>
+      <span class="le-bereich">Lead Engine</span>
+      <h1>Search</h1>
+      <p class="le-hilfe">Firms and their heads, straight from the index. A search only reads: it collects nothing, checks nothing and sends nothing.</p>
+    </div>
+  </header>
+
+  {% if loaded %}
+  <div class="hinweis-kasten">Saved search: <strong>{{ loaded.name }}</strong>{% if loaded.archived_at %} · archived {{ loaded.archived_at|le_day }}{% endif %}</div>
+  {% endif %}
+  {% if error %}<div class="formular-fehler">{{ error }}</div>{% endif %}
+
+  <form method="get" action="/lead-engine/search" class="karte">
+    <input type="hidden" name="run" value="1">
+    <div class="le-form">
+      <div class="le-feld">
+        <span>Profiles</span>
+        <div class="le-auswahl">
+          {% for key, label in profile_names.items() %}
+          <label><input type="checkbox" name="profiles" value="{{ key }}" {% if key in form.profiles %}checked{% endif %}> {{ label }}</label>
+          {% endfor %}
+        </div>
+        <small class="le-gedaempft">Always with: not an automation provider.</small>
+      </div>
+
+      <div class="le-feld" style="grid-column: span 2;">
+        <span>Region</span>
+        <div class="le-region-felder">
+          <select name="region_mode" aria-label="Kind of region">
+            {% for key, label in region_modes %}
+            <option value="{{ key }}" {% if key == form.region_mode %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          <input type="text" name="zone" placeholder="Zone, e.g. 30" value="{{ form.region.zone or '' }}" aria-label="Zone">
+          <input type="text" name="codes" placeholder="Postcodes: 30159, 30161" value="{{ form.region.codes or '' }}" aria-label="Postcodes">
+          <input type="text" name="prefix" placeholder="Prefix, e.g. 301" value="{{ form.region.prefix or '' }}" aria-label="Postcode prefix">
+          <input type="text" name="city" placeholder="City" value="{{ form.region.city or '' }}" aria-label="City">
+          <input type="text" name="around" placeholder="Around: postcode or city" value="{{ form.region.around or '' }}" aria-label="Around">
+          <input type="text" name="km" placeholder="km" value="{{ form.region.km or '' }}" aria-label="Radius in km">
+          <select name="state" aria-label="Bundesland">
+            <option value="">Bundesland …</option>
+            {% for name in choices.states %}<option value="{{ name }}" {% if name == form.region.state %}selected{% endif %}>{{ name }}</option>{% endfor %}
+          </select>
+          <select name="district" aria-label="Kreis">
+            <option value="">Kreis …</option>
+            {% for name in choices.districts %}<option value="{{ name }}" {% if name == form.region.district %}selected{% endif %}>{{ name }}</option>{% endfor %}
+          </select>
+        </div>
+        <small class="le-gedaempft">A firm is in a region only through a postcode one of its sources gives; the Handelsregister's code does not count.{% if not choices.states %} Bundesland and Kreis need the GeoNames table first.{% endif %}</small>
+      </div>
+
+      <label class="le-feld">
+        <span>Keywords (any of them)</span>
+        <input type="text" name="include" value="{{ form.include }}" placeholder="Systemhaus, IT-Service">
+      </label>
+      <label class="le-feld">
+        <span>Leave out firms with</span>
+        <input type="text" name="exclude" value="{{ form.exclude }}" placeholder="Software, Agentur">
+      </label>
+      <label class="le-feld">
+        <span>Legal form</span>
+        <select name="legal_forms" multiple size="4">
+          {% for name in legal_forms %}<option value="{{ name }}" {% if name in form.legal_forms %}selected{% endif %}>{{ name }}</option>{% endfor %}
+        </select>
+      </label>
+
+      <div class="le-feld">
+        <span>Heads</span>
+        <div class="le-auswahl">
+          <label><input type="radio" name="role_mode" value="priority" {% if form.role_mode == 'priority' %}checked{% endif %}> Highest with a ready address</label>
+          <label><input type="radio" name="role_mode" value="all" {% if form.role_mode == 'all' %}checked{% endif %}> All</label>
+        </div>
+      </div>
+      <div class="le-feld">
+        <span>Roles</span>
+        <div class="le-auswahl">
+          {% for key, label in role_names.items() %}
+          <label><input type="checkbox" name="role_groups" value="{{ key }}" {% if key in form.role_groups %}checked{% endif %}> {{ label }}</label>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="le-feld">
+        <span>Addresses</span>
+        <div class="le-auswahl">
+          <label><input type="checkbox" name="catch_all" value="1" {% if form.catch_all %}checked{% endif %}> Show catch-all addresses apart</label>
+        </div>
+        <small class="le-gedaempft">Ready: personal, checked "valid" within 90 days. Catch-all is never ready.</small>
+      </div>
+    </div>
+    <div class="le-aktionen"><button type="submit" class="knopf-primaer">Search</button></div>
+  </form>
+
+  {% if result %}
+  <section class="le-abschnitt">
+    {% for warning in warnings %}<div class="le-warnung">{{ warning }}</div>{% endfor %}
+    {% if result.region %}<p class="le-hilfe">Region: {{ result.region.description }}{% if result.region.places %} ({{ result.region.places|join(', ') }}){% endif %}</p>{% endif %}
+
+    <div class="dash-kacheln" style="margin-top: 12px;">
+      <div class="dash-kachel"><div class="dash-kachel-wert">{{ result.counts.firms_ready|le_number }}</div><div class="dash-kachel-label">Firms ready by profile</div></div>
+      <div class="dash-kachel"><div class="dash-kachel-wert">{{ result.counts.firms|le_number }}</div><div class="dash-kachel-label">Firms after the filters</div>{% if result.region %}<div class="dash-kachel-sub">{{ result.counts.firms_only_by_impressum|le_number }} only by the Impressum's postcode</div>{% endif %}</div>
+      <div class="dash-kachel dash-kachel--hervorgehoben"><div class="dash-kachel-wert">{{ result.counts.sheet_send|le_number }}</div><div class="dash-kachel-label">Ready to send</div></div>
+      <div class="dash-kachel"><div class="dash-kachel-wert">{{ result.counts.firms_waiting|le_number }}</div><div class="dash-kachel-label">Firms without a ready address</div><div class="dash-kachel-sub">{{ result.counts.heads_without_full_name|le_number }} heads without a full name</div></div>
+    </div>
+
+    <div class="le-aktionen">
+      {% if profile %}
+      <form method="post" action="/lead-engine/export">
+        <input type="hidden" name="filters" value="{{ filters_json }}">
+        {% if loaded %}<input type="hidden" name="search_id" value="{{ loaded.id }}">{% endif %}
+        <input type="text" name="name" placeholder="Name of the list" value="{{ loaded.name if loaded else '' }}" required aria-label="Name of the list">
+        <select name="format" aria-label="Format"><option value="xlsx">Excel</option><option value="csv">CSV</option></select>
+        <button type="submit" class="knopf-primaer">Export</button>
+      </form>
+      {% else %}
+      <span class="le-gedaempft">A list is of one profile: choose one profile to export.</span>
+      {% endif %}
+      {% if not loaded %}
+      <form method="post" action="/lead-engine/searches/save">
+        <input type="hidden" name="filters" value="{{ filters_json }}">
+        <input type="text" name="name" placeholder="Name of the search" required aria-label="Name of the search">
+        <button type="submit" class="knopf-sekundaer">Save search</button>
+      </form>
+      {% endif %}
+    </div>
+    <p class="le-hilfe">Exporting writes a file for the team. It sends nothing; no campaign starts without Dafina's word.</p>
+
+    <nav class="le-reiter" aria-label="Sheets">
+      {% for key, count in views %}
+      <a href="/lead-engine/search?{{ base_query }}&view={{ key }}" class="{% if key == view %}le-reiter--aktiv{% endif %}">{{ view_names[key] }} · {{ count|le_number }}</a>
+      {% endfor %}
+    </nav>
+
+    {% if not items %}
+    <div class="leer-kasten"><div class="leer-kasten-titel">Nothing here.</div></div>
+    {% elif view == 'waiting' %}
+    <div class="le-tabelle-rahmen"><table class="le-tabelle">
+      <thead><tr><th>Firm</th><th>Postcode</th><th>Head</th><th>Role</th><th>What is missing</th></tr></thead>
+      <tbody>
+      {% for item in items %}
+      <tr>
+        <td><a href="/lead-engine/firms/{{ item.firma_uid }}">{{ item.firm }}</a><div class="le-gedaempft">{{ item.domain or '' }}</div></td>
+        <td class="le-zahl">{{ item.postcode or '—' }}</td>
+        <td>{{ item.head or '—' }}</td>
+        <td>{{ item.role or '—' }}</td>
+        <td><span class="le-marke le-marke--warn">{{ missing_names.get(item.missing, item.missing) }}</span></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}
+    <div class="le-tabelle-rahmen"><table class="le-tabelle">
+      <thead><tr><th>Firm</th><th>Person</th><th>Position</th><th>E-mail</th><th>Checked</th><th>Postcode</th><th>City</th><th>{% if view == 'send' %}Note{% else %}Why here{% endif %}</th></tr></thead>
+      <tbody>
+      {% for row in items %}
+      <tr>
+        <td><a href="/lead-engine/firms/{{ row.firma_uid }}">{{ row.firm }}</a><div class="le-gedaempft">{{ row.domain or '' }}</div></td>
+        <td>{{ row.person }}</td>
+        <td>{{ row.role }}</td>
+        <td>{{ row.address or '—' }}</td>
+        <td class="le-gedaempft">{{ origin_names.get(row.email_origin, row.email_origin or '') }}{% if row.email_checked_by %} · {{ row.email_checked_by }} {{ row.email_checked_at|le_day }}{% endif %}</td>
+        <td class="le-zahl">{{ row.postcode or '—' }}</td>
+        <td>{{ row.city or '—' }}</td>
+        <td>{% if row.reason %}<span class="le-marke {% if view == 'dropped' %}le-marke--aus{% else %}le-marke--warn{% endif %}">{{ row.reason }}</span>{% endif %}{% for hint in row.hints %}<div class="le-gedaempft">{{ hint }}</div>{% endfor %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% endif %}
+
+    {% if pages > 1 %}
+    <div class="le-seiten">
+      {% if page_number > 1 %}<a class="knopf-sekundaer" href="/lead-engine/search?{{ base_query }}&view={{ view }}&page={{ page_number - 1 }}">Previous</a>{% endif %}
+      <span>Page {{ page_number }} of {{ pages }}</span>
+      {% if page_number < pages %}<a class="knopf-sekundaer" href="/lead-engine/search?{{ base_query }}&view={{ view }}&page={{ page_number + 1 }}">Next</a>{% endif %}
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

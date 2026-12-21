@@ -30,7 +30,7 @@ from tests.lead_engine_db import (  # noqa: F401
 PLAN_TABLES = {"company", "source_record", "person", "profile_result",
                "domain_mail", "email", "send_event", "search",
                "discovery_run", "crawl_job", "suppression_list"}
-TABLES = PLAN_TABLES | {"company_merge", "job_item", "page"}
+TABLES = PLAN_TABLES | {"company_merge", "job_item", "page", "industry_profile"}
 NOW = datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc)
 
 

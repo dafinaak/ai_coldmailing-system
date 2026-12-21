@@ -131,10 +131,12 @@ def test_a_host_becomes_a_candidate_with_its_best_pages(tmp_path):
     assert row.raw["kontakt"]["url"] == "https://firma.de/kontakt"
     assert row.raw["seen"] == {f"{NOV}/part-1.parquet": {
         "pages": 5, "ok_pages": 4, "last_fetch": at(9).isoformat(),
-        "impressum": True, "kontakt": True}}
+        "impressum": True, "kontakt": True, "home": True}}
+    assert row.raw["home"]["url"] == "https://www.firma.de/"
     assert row.raw["registered_domain"] == "firma.de"
     assert numbers == {"hosts": 1, "pages": 5, "kept": 1,
                        "with_impressum": 1, "with_kontakt": 1,
+                       "with_home": 1,
                        "dropped": dict.fromkeys(dcc.DROP_REASONS, 0)}
 
 
@@ -388,3 +390,36 @@ def test_a_dry_run_counts_and_writes_nothing(url, tmp_path):
     assert report["counts"]["candidates"] == 2
     assert report["counts"]["with_impressum"] == 1
     assert rows(url) == []
+
+
+# ------------------------------------------------ the home page (phase 5)
+
+@pytest.mark.parametrize("path", ["/", "/index.html", "/de/", "/home",
+                                  "/startseite/", "/en/index.php"])
+def test_the_home_page_is_found_by_its_path(tmp_path, path):
+    found, _ = read(write_index(tmp_path / "part-1.parquet", [
+        hit(f"https://firma.de{path}"), hit("https://firma.de/leistungen")]))
+    assert found["firma.de"].raw["home"]["url"] == f"https://firma.de{path}"
+
+
+def test_the_home_page_is_kept_but_never_the_page_the_row_shows(tmp_path):
+    found, numbers = read(write_index(tmp_path / "part-1.parquet", [
+        hit("https://nur-start.de/", day=12, offset=77),
+        hit("https://nur-start.de/alt", status=404)]))
+    row = found["nur-start.de"]
+    assert row.url is None and row.content_digest is None
+    assert row.raw["impressum"] is None and row.raw["kontakt"] is None
+    assert row.raw["home"]["warc_record_offset"] == 77
+    assert numbers["with_home"] == 1 and numbers["with_impressum"] == 0
+
+
+def test_a_later_reading_keeps_the_newest_home_page(tmp_path):
+    old, _ = read(write_index(tmp_path / "part-1.parquet", [
+        hit("https://firma.de/", day=3, offset=1)]))
+    new, _ = read(write_index(tmp_path / "part-2.parquet", [
+        hit("https://firma.de/index.php", day=8, offset=2)]))
+    stored = {"raw": old["firma.de"].raw}
+    both = discovery.merged(stored, new["firma.de"])
+    assert both.raw["home"]["warc_record_offset"] == 2
+    again = discovery.merged({"raw": both.raw}, old["firma.de"])
+    assert again.raw["home"]["warc_record_offset"] == 2

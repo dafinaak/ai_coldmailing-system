@@ -11,11 +11,16 @@ for it, else /impressum, else the Kontakt link. One request at a time per
 website, with a fixed pause between two; the name of the tool stands in
 every request. No cookies, no forms, nothing but these few pages.
 
-Input on stdin, one JSON object: {"targets": [{"domain", "starts": [urls]}],
-"settings": {"user_agent", "delay", "timeout", "max_bytes",
-"close_after"}}. Output on stdout: one JSON line per target, nothing else.
+Input on stdin, one JSON object: {"targets": [{"domain", "starts": [urls],
+"only_home": bool}], "settings": {"user_agent", "delay", "timeout",
+"max_bytes", "close_after"}}. Output on stdout: one JSON line per target,
+nothing else.
 
-    status page     the Impressum (or Kontakt) page: url, kind, html ...
+    status page     the Impressum (or Kontakt) page: url, kind, html ...,
+                    and the home page it was found from (home: url, html,
+                    http_status, fetched_at). With only_home (phase 5,
+                    lead_engine/home_pages.py): the home page itself, kind
+                    "home" - nothing after it is asked for
     status home     no Impressum page answered: the home page, for
                     live_crawl.py to judge
     status skipped  robots.txt forbids it, the site sends us to another
@@ -118,6 +123,10 @@ class ImpressumSpider(scrapy.Spider):
                 f"sends us to another site: {_host(response.url)}"))
         if not isinstance(response, HtmlResponse):
             return self._done(target, "skipped", reason="no web page")
+        if target.get("only_home"):
+            return self._done(target, "page", url=response.url, kind="home",
+                              html=response.text,
+                              http_status=response.status, fetched_at=_now())
         candidates = links(response, site)
         impressum = [c for c in candidates if c[1] == "impressum"][:1]
         kontakt = [c for c in candidates if c[1] == "kontakt"][:1]
@@ -156,7 +165,7 @@ class ImpressumSpider(scrapy.Spider):
             return self._next(target, queue, home)
         return self._done(target, "page", url=response.url, kind=kind,
                           html=response.text, http_status=response.status,
-                          fetched_at=_now(), home_url=home["url"])
+                          fetched_at=_now(), home_url=home["url"], home=home)
 
     def impressum_failed(self, failure):
         asked = failure.request.cb_kwargs

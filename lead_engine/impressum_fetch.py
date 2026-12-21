@@ -140,12 +140,19 @@ def _http():
 def fetch_step(session, item) -> dict:
     """Fetch the pages of one step and keep each whole. A refusal is tried
     again after a wait; the third in a row stops the run."""
-    connection = session.connection()
-    numbers = Counter(pages=len(item.payload["pages"]))
+    return dict(fetch_places(session.connection(), item.payload["pages"]))
+
+
+def fetch_places(connection, places) -> Counter:
+    """Fetch these places of the archive and keep each page whole, as the
+    kind its place names: the Impressum pages here, the home pages of
+    phase 5 (lead_engine/home_pages.py) the same way."""
+    numbers = Counter(pages=len(places))
     brake = cc_index.Brake(WAIT, WAIT_AFTER_REFUSAL, STOP_AFTER)
-    for place in item.payload["pages"]:
+    for place in places:
         if pages.in_archive_already(connection, place["warc_filename"],
-                                    place["warc_record_offset"]):
+                                    place["warc_record_offset"],
+                                    place["kind"]):
             numbers["stored_before"] += 1
             continue
         while True:
@@ -182,7 +189,7 @@ def fetch_step(session, item) -> dict:
             warc_offset=place["warc_record_offset"],
             warc_length=place["warc_record_length"]))
         numbers["stored" if new else "same_page"] += 1
-    return dict(numbers)
+    return numbers
 
 
 def guard(connection) -> dict:

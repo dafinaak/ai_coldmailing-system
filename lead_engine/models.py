@@ -1,14 +1,18 @@
 """The tables of the Lead Engine: one Postgres database with PostGIS.
 
 The eleven tables of the plan (docs/lead-engine-platform-plan-2026-12-15.md,
-part 11) and three more:
+part 11) and four more:
 
 - company_merge: every merge of two companies, with its evidence, so it
   can be undone (Dafina, 15.12.2026);
 - job_item: the single steps of every background job, so an interrupted
   job goes on where it stopped (lead_engine/jobs.py);
-- page: the Impressum and Kontakt pages as they were read, whole (phase 4,
-  21.12.2026; Dafina, 15.12.2026: the pages are kept).
+- page: the Impressum, Kontakt and home pages as they were read, whole
+  (phase 4, 21.12.2026; the home pages since phase 5; Dafina, 15.12.2026:
+  the pages are kept);
+- industry_profile: the profiles a firm is judged against, as data, each
+  version a row of its own (phase 5, docs/lead-engine-faza5-plan-
+  2026-12-21.md, V5).
 
 Rules the database itself holds, whatever the code above it does:
 
@@ -286,11 +290,67 @@ class ProfileResult(Base):
     method: Mapped[str]
     reason: Mapped[Optional[str]]
     checked_at: Mapped[datetime] = _now()
+    # What the judgment rests on (phase 5): the page read, the score of
+    # the first stage, the AI's whole answer with its tokens and cost. An
+    # answer that was paid for is kept, and never asked for again.
+    evidence: Mapped[dict[str, Any]] = _json()
 
     __table_args__ = (
         UniqueConstraint("firma_uid", "profile", "profile_version"),
         _one_of("result", "yes", "no", "unsure"),
         Index("ix_profile_result_profile_result", "profile", "result"),
+    )
+
+
+class IndustryProfile(Base):
+    """One version of one profile a firm is judged against (phase 5, V5).
+
+    A version is never changed once a firm was judged with it: a new rule is
+    a new version, a row of its own, and the judgments of the older one
+    stay. Only the threshold of the first stage (embedding_threshold) is
+    set later, once it was measured; it moves no judgment already made.
+    """
+    __tablename__ = "industry_profile"
+
+    id: Mapped[int] = _id()
+    # it, prozess, unternehmensberater - or not_automation_provider, the
+    # check whether a firm sells automation itself.
+    key: Mapped[str]
+    version: Mapped[int] = mapped_column(Integer)
+    # industry: does the firm fit? automation: is it a competitor?
+    kind: Mapped[str]
+    name: Mapped[str]
+    # The OSM tags and Overture categories that bring a firm to this
+    # profile: they decide which profiles a firm is judged for, not the
+    # judgment (AGENTS.md, 03.09.2026).
+    osm_tags: Mapped[list[Any]] = _json("[]")
+    overture_categories: Mapped[list[Any]] = _json("[]")
+    overture_exclude: Mapped[list[Any]] = _json("[]")
+    # The rules of the first stage: the words that say "no" by themselves,
+    # and the hint the AI gets for some categories.
+    rules: Mapped[dict[str, Any]] = _json()
+    # The question for the AI (second stage), and what the first stage's
+    # language model compares a page with.
+    ai_question: Mapped[str]
+    description: Mapped[str]
+    # Ask the automation check after a "yes" of this profile.
+    automation_check: Mapped[bool] = mapped_column(
+        server_default=text("false"))
+    # Empty until measured: then the first stage says "no" below it.
+    embedding_model: Mapped[Optional[str]]
+    embedding_threshold: Mapped[Optional[float]]
+    threshold_set_at: Mapped[Optional[datetime]]
+    threshold_note: Mapped[Optional[str]]
+    created_at: Mapped[datetime] = _now()
+
+    __table_args__ = (
+        UniqueConstraint("key", "version"),
+        _one_of("kind", "industry", "automation"),
+        CheckConstraint("version >= 1", name="version_from_1"),
+        CheckConstraint(
+            "(embedding_threshold IS NULL) = (embedding_model IS NULL) AND "
+            "(embedding_threshold IS NULL) = (threshold_set_at IS NULL)",
+            name="threshold_with_model_and_date"),
     )
 
 
@@ -407,12 +467,14 @@ class Search(Base):
 
 
 class CrawlJob(Base):
-    """One page to fetch from a firm's live website."""
+    """One visit of a firm's live website: for its Impressum (phase 4), or
+    only for its home page (phase 5)."""
     __tablename__ = "crawl_job"
 
     id: Mapped[int] = _id()
     domain: Mapped[str]
-    url: Mapped[str] = mapped_column(unique=True)
+    url: Mapped[str]
+    kind: Mapped[str] = mapped_column(server_default="impressum")
     status: Mapped[str] = mapped_column(server_default="pending")
     retries: Mapped[int] = mapped_column(Integer, server_default="0")
     http_status: Mapped[Optional[int]] = mapped_column(Integer)
@@ -426,6 +488,8 @@ class CrawlJob(Base):
     updated_at: Mapped[datetime] = _changed()
 
     __table_args__ = (
+        UniqueConstraint("url", "kind"),
+        _one_of("kind", "impressum", "home"),
         _one_of("status", "pending", "done", "failed", "skipped"),
         Index("ix_crawl_job_domain", "domain"),
         Index("ix_crawl_job_pending", "id",
@@ -443,7 +507,8 @@ class Page(Base):
     id: Mapped[int] = _id()
     domain: Mapped[str]
     url: Mapped[str]
-    # What the page was read as: the Impressum or the Kontakt page.
+    # What the page was read as: the Impressum, the Kontakt page, or the
+    # home page (phase 5: what a firm offers, for its profile).
     kind: Mapped[str]
     # archive: Common Crawl. live: the website itself.
     origin: Mapped[str]
@@ -454,7 +519,7 @@ class Page(Base):
     warc_length: Mapped[Optional[int]]
     http_status: Mapped[int] = mapped_column(Integer)
     # "sha256:" and the SHA-256 of the HTML as UTF-8: the same text read
-    # twice is one row.
+    # twice, as the same kind of page, is one row.
     content_digest: Mapped[str]
     # The HTML as UTF-8 text, gzip-compressed, and its size before.
     html_gzip: Mapped[bytes] = mapped_column(LargeBinary)
@@ -464,8 +529,10 @@ class Page(Base):
     created_at: Mapped[datetime] = _now()
 
     __table_args__ = (
-        UniqueConstraint("url", "content_digest"),
-        _one_of("kind", "impressum", "kontakt"),
+        # One row per address, text and kind: a website of one page has its
+        # Impressum on the home page, and keeps it as both.
+        UniqueConstraint("url", "content_digest", "kind"),
+        _one_of("kind", "impressum", "kontakt", "home"),
         _one_of("origin", "archive", "live"),
         CheckConstraint(
             r"domain = lower(btrim(domain)) AND domain !~ '^www\.'",

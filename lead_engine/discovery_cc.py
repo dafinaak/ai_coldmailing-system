@@ -20,12 +20,16 @@ files are sorted in; only keys under "de," are read, so the rows of the
 neighbouring TLDs at the edges of a file stay out (V2).
 
 With each host is kept, per index file, how many pages it had and whether
-one of them was an Impressum or Kontakt page; and its best page of each
-kind with where the record lies in the archive (V4). As in phase 0
+one of them was an Impressum, Kontakt or home page; and its best page of
+each kind with where the record lies in the archive (V4). As in phase 0
 (lead_engine/coverage.py): a page counts only with the answer 200, a 404 or
 a redirect is no page; the kind comes from the path (impressum|imprint;
-kontakt|contact|ueber-uns|uber-uns|about|team); the best page is the newest,
-then the one with the shorter address.
+kontakt|contact|ueber-uns|uber-uns|about|team; the home page: the root, an
+index file, home or startseite); the best page is the newest, then the one
+with the shorter address. The home page was added in phase 5
+(docs/lead-engine-faza5-plan-2026-12-21.md, V6): it shows what a firm
+offers, for its profile; it is kept beside the others and is never the
+page the row shows.
 
 Hosts of platforms (Facebook and the like, directories) are no firm: they
 are counted and left out.
@@ -78,7 +82,10 @@ WITH pages AS (
                 THEN 'impressum'
                 WHEN fetch_status = 200
                      AND regexp_matches(lower(url_path), '{coverage.KONTAKT}')
-                THEN 'kontakt' END AS kind
+                THEN 'kontakt'
+                WHEN fetch_status = 200
+                     AND regexp_matches(lower(url_path), '{coverage.HOME}')
+                THEN 'home' END AS kind
     FROM read_parquet(?)
     WHERE url_surtkey BETWEEN '{TLD},' AND '{TLD},~'
 ),
@@ -102,10 +109,13 @@ SELECT h.host, h.registered, h.pages, h.ok_pages, h.last_ms,
        i.url, i.fetched_ms, i.warc_filename, i.warc_record_offset,
        i.warc_record_length, i.content_digest,
        k.url, k.fetched_ms, k.warc_filename, k.warc_record_offset,
-       k.warc_record_length, k.content_digest
+       k.warc_record_length, k.content_digest,
+       m.url, m.fetched_ms, m.warc_filename, m.warc_record_offset,
+       m.warc_record_length, m.content_digest
 FROM hosts h
 LEFT JOIN best i ON i.host = h.host AND i.kind = 'impressum'
 LEFT JOIN best k ON k.host = h.host AND k.kind = 'kontakt'
+LEFT JOIN best m ON m.host = h.host AND m.kind = 'home'
 ORDER BY h.host
 """
 
@@ -205,15 +215,18 @@ def _candidate(row, crawl, key, numbers):
         numbers["dropped"][reason] += 1
         return None
     impressum, kontakt = _page(crawl, row[5:11]), _page(crawl, row[11:17])
+    home = _page(crawl, row[17:23])
     numbers["kept"] += 1
     numbers["with_impressum"] += impressum is not None
     numbers["with_kontakt"] += kontakt is not None
+    numbers["with_home"] += home is not None
     seen = {key: {"pages": int(pages), "ok_pages": int(ok_pages),
                   "last_fetch": _iso(last_ms),
                   "impressum": impressum is not None,
-                  "kontakt": kontakt is not None}}
+                  "kontakt": kontakt is not None,
+                  "home": home is not None}}
     return discovery.common_crawl_candidate(host, registered, seen,
-                                            impressum, kontakt)
+                                            impressum, kontakt, home)
 
 
 def _hosts(path, crawl, numbers):
@@ -242,7 +255,8 @@ def read_step(payload) -> tuple:
     if not path.exists():
         raise CommonCrawlError(f"{path} is not on disk any more")
     numbers = {"hosts": 0, "pages": 0, "kept": 0, "with_impressum": 0,
-               "with_kontakt": 0, "dropped": dict.fromkeys(DROP_REASONS, 0)}
+               "with_kontakt": 0, "with_home": 0,
+               "dropped": dict.fromkeys(DROP_REASONS, 0)}
     return _hosts(path, payload["crawl"], numbers), numbers
 
 

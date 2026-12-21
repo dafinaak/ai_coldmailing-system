@@ -17,6 +17,11 @@ TWO_PART_ENDINGS = {"co.at", "or.at", "co.uk", "org.uk", "com.tr", "com.au",
                     "co.nz", "com.br", "co.jp"}
 IMPRESSUM = "impressum|imprint"
 KONTAKT = "kontakt|contact|ueber-uns|uber-uns|about|team"
+# The home page (phase 5, docs/lead-engine-faza5-plan-2026-12-21.md, V6):
+# the root, an index file, "home" or "startseite" - also below /de/ or
+# /en/. Read on the path in small letters, whole.
+HOME = (r"^/?(?:(?:de|en)/?)?(?:(?:index|home|startseite)"
+        r"(?:\.(?:html?|php))?/?)?$")
 
 
 def registered_domain(value: str) -> str:

@@ -378,6 +378,50 @@ vërtetë.
       s'vjen nga faza 4: 50 rëniet dhe skedari janë po ato të fazës 3
       (Windows-i), dhe 1 test i veglës së vjetër `listen-pruefung.py` varet
       nga ora e skedarëve (vetëm kaloi 3 herë nga 3).
+  - **Faza 5 (firmat, bashkimet dhe gjykimi i profilit): ndërtuar në
+    Windows më 21.12.2026; vrapimet e vërteta presin Mac-un.**
+    - Plani: `docs/lead-engine-faza5-plan-2026-12-21.md`, miratuar më 21.12
+      ("po vazhdo") me V1–V9. Aty janë edhe çka u ndërtua dhe radha e
+      komandave për Mac-un.
+    - Firma krijohet nga një vend i OSM-së ose i Overture-s, kur
+      Impressum-i i tij më i ri tregon me siguri një firmë. `firma_uid`
+      llogaritet si te `stamm_db`. Domain-i që e ka një firmë s'krijon firmë
+      të re.
+    - Bashkimi automatik bëhet vetëm me provë të fortë:
+      - i njëjti regjistër (gjykata + numri), kur lloji i regjistrit i
+        përshtatet formës ligjore;
+      - ose i njëjti domain.
+
+      Çdo bashkim ruhet me arsyen dhe zhbëhet. Emri + kodi postar dhe
+      Splink japin vetëm propozime, që i konfirmon njeriu.
+    - Profilet rrinë te tabela `industry_profile`. Versioni 1 është kopje
+      fjalë për fjalë e zinxhirit të vjetër, dhe e ruan një test.
+    - Gjykimi bëhet me radhë:
+      1. rregullat e forta;
+      2. sentence-transformers, që jep vetëm "jo" dhe vetëm me prag të
+         matur;
+      3. AI-ja (Claude Haiku 5.5) për të tjerat, me buxhet dhe me fjalën e
+         Dafinës.
+
+      Gjykimet e vjetra mbeten.
+    - Komanda: `werkzeuge/lead-engine-companies.py` (`profiles`, `create`,
+      `merge`, `proposals`, `waiting`, `confirm`, `reject`, `undo`, `home`,
+      `measure`, `threshold`, `compare`, `classify`).
+    - Paketat: Splink shkon te `requirements-lead-engine.txt`.
+      sentence-transformers dhe `torch` shkojnë te lista e re
+      `requirements-lead-engine-ml.txt`, vetëm për Mac-un.
+    - Gjatë ndërtimit u ndreqën tri gjëra (shih planin):
+      - `home` ua merr faqen edhe firmave të gjykuara nga zinxhiri i
+        vjetër, sepse matja dhe krahasimi i duan;
+      - zona pa firma s'merr më firmat e të gjitha zonave;
+      - zona me listë kodesh të zbrazët refuzohet, edhe te komandat e
+        fazës 4.
+    - Testet: 134 të reja, të gjitha kalojnë. Suita e plotë në Windows
+      (21.12, me fazën 5): 2.913 kaluan, 460 u kapërcyen, 50 dështuan dhe
+      1 skedar s'u lexua.
+      - Asnjë rënie s'vjen nga faza 5. Janë po ato të Windows-it si te
+        fazat 3 dhe 4.
+      - E 51-ta e fazës 4, testi i `listen-pruefung.py`, kaloi këtë herë.
   - **Hapi tjetër (16.12.2026), vendimi i Dafinës:**
     - **Serveri:** krahasimi me çmime është te
       `docs/lead-engine-server-krahasim-2026-12-16.md`. Rekomandimi:
@@ -2454,6 +2498,16 @@ zonë jashtë 30–89 s'hyn te lista e dhjetëshes pa e shtuar atje.
 
 ## Vendimet
 
+- **21.12.2026 — "po vazhdo" (Dafina): faza 5 sipas rekomandimeve, bashkë
+  me V1.** Ishte përgjigje te pyetja "Ta nis ndërtimin e fazës 5 sipas
+  këtyre rekomandimeve, përfshirë V1 (firma krijohet para gjykimit të
+  profilit)?". V1 e ndryshon V6 e fazës 3 (20.12):
+  - firma krijohet kur Impressum-i i saj më i ri tregon me siguri një
+    firmë;
+  - profili gjykohet pas krijimit;
+  - firma me "jo" mbetet te indeksi, po s'hyn kurrë në listë.
+
+  Plani: `docs/lead-engine-faza5-plan-2026-12-21.md`.
 - **17.12.2026, pasdite — "bone B pra" (Dafina): serveri ndreqet një herë.**
   Kjo është përjashtim i vetëm nga rregulli i 06.11 ("te dhenat ne server
   nuk duhet prekur"):

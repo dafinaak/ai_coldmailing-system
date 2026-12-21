@@ -112,6 +112,13 @@ def _codes(asked):
     codes = set()
     for _zone, _profile, zone_codes in found:
         codes |= set(zone_codes)
+    if not codes:
+        # An empty set of codes would read as no zone - every zone - in
+        # the code that takes it (21.12.2026, phase 5).
+        raise gap_report.GapReportRefused(
+            f"zone {', '.join(asked.zone)}: its lists of postcodes are "
+            f"empty, so no firm can lie in it; refused, as an empty zone "
+            f"never stands for every zone")
     scope = "zone-" + "-".join(asked.zone)
     if asked.profile:
         scope += "-" + "-".join(asked.profile)

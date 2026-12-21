@@ -307,6 +307,7 @@ _TARGETS = """
 WITH newest AS (
     SELECT DISTINCT ON (domain) id, domain, url, content_digest
     FROM page WHERE domain = ANY(CAST(:domains AS text[]))
+      AND kind IN ('impressum', 'kontakt')
     ORDER BY domain, kind = 'impressum' DESC, fetched_at DESC, id DESC)
 SELECT n.id AS page_id, n.domain,
        r.raw->'reading'->>'rules_version' AS rules_version,

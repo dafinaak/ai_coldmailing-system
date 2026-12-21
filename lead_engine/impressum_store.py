@@ -298,6 +298,7 @@ def write(connection, page_id, page, reading, run_id, method="rules",
 _WITH_PAGES = """
 SELECT domain, max(id) AS newest FROM page
 WHERE domain = ANY(CAST(:domains AS text[]))
+  AND kind IN ('impressum', 'kontakt')
 GROUP BY domain ORDER BY domain
 """
 

@@ -209,3 +209,30 @@ def test_a_link_to_another_site_or_a_file_is_no_impressum():
     ("https://anderes-beispiel.de/", "beispiel.de", False)])
 def test_what_counts_as_the_same_website(url, site, same):
     assert live_spider.same_site(url, site) is same
+
+
+# ------------------------------------------- the home page (phase 5, V6)
+
+def test_the_impressum_answer_brings_the_home_page_it_was_found_from(sites):
+    site = sites({"/": (200, {}, html('<p>Willkommen</p>'
+                                      '<a href="/impressum">Impressum</a>')),
+                  "/impressum": (200, {}, IMPRESSUM)})
+    answer = visit(("alpha.de", [site.url]))["alpha.de"]
+    assert answer["status"] == "page" and answer["kind"] == "impressum"
+    assert answer["home"]["url"] == site.url
+    assert "Willkommen" in answer["home"]["html"]
+    assert answer["home"]["http_status"] == 200
+
+
+def test_only_home_asks_for_nothing_after_the_home_page(sites):
+    site = sites({"/robots.txt": (200, {"Content-Type": "text/plain"},
+                                  ROBOTS_ALL),
+                  "/": (200, {}, html('<p>Willkommen</p>'
+                                      '<a href="/impressum">Impressum</a>')),
+                  "/impressum": (200, {}, IMPRESSUM)})
+    found = live_crawl._crawl([{"domain": "alpha.de", "starts": [site.url],
+                                "only_home": True}], SETTINGS)
+    (answer,) = found
+    assert (answer["status"], answer["kind"]) == ("page", "home")
+    assert answer["url"] == site.url and "Willkommen" in answer["html"]
+    assert site.paths() == ["/robots.txt", "/"]

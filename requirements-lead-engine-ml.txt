@@ -1,0 +1,24 @@
+# Lead Engine, phase 5: the first stage of the judging (21.12.2026).
+#
+# Only on the machine that judges the firms (the Mac), on top of
+# requirements-lead-engine.txt:
+#
+#     .venv/bin/python -m pip install -r requirements-lead-engine-ml.txt
+#
+# sentence-transformers compares a firm's home page with the description of
+# a profile (lead_engine/classify.py, V7). Without a measured threshold it
+# is not used at all; measure and classify ask for it once a threshold is
+# set. The model (sentence-transformers/paraphrase-multilingual-MiniLM-L12-
+# v2, Apache 2.0, about 470 MB) is downloaded once, the first time it is
+# used, from Hugging Face.
+#
+# torch from PyPI is the CPU build on macOS. On Linux it brings the CUDA
+# libraries (several GB); there install the CPU build first:
+#
+#     .venv/bin/python -m pip install torch==2.16.0 \
+#         --index-url https://download.pytorch.org/whl/cpu
+#
+# Both have wheels for Python 3.14 on macOS arm64 and Linux x86_64 (checked
+# 21.12.2026). The tests do not load the model: they use an invented one.
+sentence-transformers==6.3.0
+torch==2.16.0

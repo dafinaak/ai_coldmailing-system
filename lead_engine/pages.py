@@ -3,11 +3,16 @@
 Plan: docs/lead-engine-faza4-plan-2026-12-21.md, approved by Dafina on
 21.12.2026 (V3: the pages are kept, as she decided on 15.12.2026).
 
-A page is stored once per address and text: the same Impressum read again,
-from the archive or live, is the same row; a changed text is a new row, so
-the history of a firm's Impressum stays. The HTML is kept as UTF-8,
+A page is stored once per address, text and kind: the same Impressum read
+again, from the archive or live, is the same row; a changed text is a new
+row, so the history of a firm's Impressum stays. The HTML is kept as UTF-8,
 gzip-compressed, so that a new rule can read the page again without
 visiting anybody.
+
+Since phase 5 (docs/lead-engine-faza5-plan-2026-12-21.md, V6) the home page
+is kept as well, as a kind of its own: it shows what a firm offers, for its
+profile. It is never read as an Impressum: newest() gives only the
+Impressum and Kontakt pages, newest_home() the home page.
 """
 from __future__ import annotations
 
@@ -21,7 +26,9 @@ from sqlalchemy import text
 
 from lead_engine import clean
 
-KINDS = ("impressum", "kontakt")
+KINDS = ("impressum", "kontakt", "home")
+# The pages an Impressum is read from.
+LEGAL_KINDS = ("impressum", "kontakt")
 ORIGINS = ("archive", "live")
 
 
@@ -84,16 +91,17 @@ _INSERT = text("""
     VALUES (:domain, :url, :kind, :origin, :crawl, :warc_filename,
             :warc_offset, :warc_length, :http_status, :content_digest,
             :html_gzip, :html_bytes, :fetched_at)
-    ON CONFLICT (url, content_digest) DO NOTHING
+    ON CONFLICT (url, content_digest, kind) DO NOTHING
     RETURNING id""")
 
 _FOUND = text("SELECT id FROM page WHERE url = :url "
-              "AND content_digest = :content_digest")
+              "AND content_digest = :content_digest AND kind = :kind")
 
 
 def store(connection, page: Page) -> tuple[int, bool]:
     """(id, new) of the page's row. new is False when the same address
-    with the same text was stored already: then nothing is written."""
+    with the same text was stored already as the same kind of page: then
+    nothing is written."""
     encoded = page.html.encode("utf-8")
     values = {"domain": page.domain, "url": page.url, "kind": page.kind,
               "origin": page.origin, "crawl": page.crawl,
@@ -110,13 +118,15 @@ def store(connection, page: Page) -> tuple[int, bool]:
     return connection.scalar(_FOUND, values), False
 
 
-def in_archive_already(connection, warc_filename, warc_offset) -> bool:
-    """Is this record of the archive stored already? Then it is not
-    fetched again."""
+def in_archive_already(connection, warc_filename, warc_offset,
+                       kind=None) -> bool:
+    """Is this record of the archive stored already (as this kind of
+    page, when one is given)? Then it is not fetched again."""
     return connection.scalar(text(
         "SELECT EXISTS (SELECT 1 FROM page WHERE origin = 'archive' "
-        "AND warc_filename = :file AND warc_offset = :offset)"),
-        {"file": warc_filename, "offset": warc_offset})
+        "AND warc_filename = :file AND warc_offset = :offset "
+        "AND (CAST(:kind AS text) IS NULL OR kind = :kind))"),
+        {"file": warc_filename, "offset": warc_offset, "kind": kind})
 
 
 _COLUMNS = ("id, domain, url, kind, origin, crawl, warc_filename, "
@@ -141,9 +151,19 @@ def load(connection, page_id) -> tuple[int, Page]:
 
 def newest(connection, domain) -> Optional[tuple[int, Page]]:
     """The page to read for a domain: its newest Impressum, else its newest
-    Kontakt page; None when there is neither."""
+    Kontakt page; None when there is neither. Never a home page."""
     row = connection.execute(text(
         f"SELECT {_COLUMNS} FROM page WHERE domain = :domain "
+        "AND kind IN ('impressum', 'kontakt') "
         "ORDER BY kind = 'impressum' DESC, fetched_at DESC, id DESC "
         "LIMIT 1"), {"domain": domain}).first()
+    return None if row is None else _row(row)
+
+
+def newest_home(connection, domain) -> Optional[tuple[int, Page]]:
+    """The newest home page of a domain, or None (phase 5)."""
+    row = connection.execute(text(
+        f"SELECT {_COLUMNS} FROM page WHERE domain = :domain "
+        "AND kind = 'home' ORDER BY fetched_at DESC, id DESC LIMIT 1"),
+        {"domain": domain}).first()
     return None if row is None else _row(row)

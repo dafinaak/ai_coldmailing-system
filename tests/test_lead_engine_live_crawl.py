@@ -295,3 +295,66 @@ def test_the_user_agent_can_be_named_by_dafina(monkeypatch):
     assert live_crawl.user_agent() == live_crawl.USER_AGENT
     monkeypatch.setenv("LEAD_ENGINE_CRAWL_USER_AGENT", "Beispiel-Bot/1.0")
     assert live_crawl.user_agent() == "Beispiel-Bot/1.0"
+
+
+# ------------------------------------------- the home page (phase 5, V6)
+
+HOME = ("<html><body><h1>Willkommen</h1><p>" + "IT-Betreuung für Firmen. "
+        * 20 + "</p></body></html>")
+
+
+def newest_home(engine, domain):
+    with engine.connect() as connection:
+        return pages.newest_home(connection, domain)
+
+
+def test_the_home_page_the_visit_opened_is_kept_as_home(engine, web):
+    firm(engine, 1, "alpha.de")
+    web.answers["alpha.de"] = {**page_answer("alpha.de"), "home": {
+        "url": "https://alpha.de/", "html": HOME, "http_status": 200,
+        "fetched_at": WHEN}}
+    report, _ = run(engine)
+    assert report["counts"]["home_stored"] == 1 and report["others_unchanged"]
+    _, home = newest_home(engine, "alpha.de")
+    assert (home.kind, home.origin, home.url, home.html) == (
+        "home", "live", "https://alpha.de/", HOME)
+    assert newest(engine, "alpha.de")[1].kind == "impressum"
+    assert web.rendered == []
+
+
+def test_a_one_page_website_keeps_its_page_as_impressum_and_as_home(engine,
+                                                                    web):
+    firm(engine, 1, "einseiter.de")
+    web.answers["einseiter.de"] = page_answer("einseiter.de", status="home")
+    run(engine)
+    kinds = sorted(row.kind for row in sql(
+        engine, "SELECT kind FROM page WHERE domain = 'einseiter.de'"))
+    assert kinds == ["home", "impressum"]
+    assert newest(engine, "einseiter.de")[1].kind == "impressum"
+    assert newest_home(engine, "einseiter.de")[1].html == IMPRESSUM
+
+
+def test_a_home_page_without_text_is_shown_by_the_browser(engine, web):
+    firm(engine, 1, "app.de")
+    web.answers["app.de"] = {**page_answer("app.de"), "home": {
+        "url": "https://app.de/", "html": EMPTY, "http_status": 200,
+        "fetched_at": WHEN}}
+    web.shown["https://app.de/"] = HOME
+    report, _ = run(engine)
+    assert web.rendered == ["https://app.de/"]
+    assert report["counts"]["home_rendered"] == 1
+    assert newest_home(engine, "app.de")[1].html == HOME
+
+
+def test_a_live_home_page_does_not_count_as_a_visit_for_the_impressum(
+        engine, web):
+    firm(engine, 1, "alpha.de")
+    with engine.begin() as connection:
+        pages.store(connection, pages.Page(
+            domain="alpha.de", url="https://alpha.de/", kind="home",
+            origin="live", html=HOME,
+            fetched_at=datetime(2026, 12, 1, tzinfo=timezone.utc)))
+    web.answers["alpha.de"] = page_answer("alpha.de")
+    report, _ = run(engine)
+    assert web.visits == [["alpha.de"]]
+    assert report["counts"]["stored"] == 1

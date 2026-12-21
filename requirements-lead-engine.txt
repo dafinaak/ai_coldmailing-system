@@ -69,3 +69,18 @@ spacy==3.8.21
 de_core_news_md @ https://github.com/explosion/spacy-models/releases/download/de_core_news_md-3.8.0/de_core_news_md-3.8.0-py3-none-any.whl
 scrapy==2.20.0
 playwright==1.66.1
+
+# Phase 5, the firms (21.12.2026). Splink proposes the pairs of firms that
+# may be one (lead_engine/merge_proposals.py); it runs on DuckDB (above) and
+# brings pyarrow and sqlglot. Nothing is merged by it: a person confirms.
+# splink and sqlglot are pure Python; pyarrow has wheels for Python 3.14 on
+# macOS arm64 and Linux x86_64 (checked 21.12.2026). The tests ran with these
+# versions on Windows (Python 3.12) on 21.12.2026.
+#
+# The first stage of the judging (sentence-transformers, with torch) is not
+# in this list: torch from PyPI brings several GB of GPU libraries on Linux,
+# and the image does not judge. It is in requirements-lead-engine-ml.txt,
+# for the machine that judges.
+splink==5.0.0
+pyarrow==26.0.1
+sqlglot==30.41.0

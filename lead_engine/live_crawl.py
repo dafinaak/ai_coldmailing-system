@@ -30,6 +30,13 @@ A page is never visited twice: a website with a page from its own site, or
 done or skipped in crawl_job, is left alone, also with --again. Reading the
 pages is the read run (lead_engine/impressum_store.py).
 
+Phase 5 (docs/lead-engine-faza5-plan-2026-12-21.md, V6): the home page the
+visit opens anyway, to find the Impressum, is kept too, as a page of kind
+"home" - it shows what the firm offers, for its profile. A website whose
+Impressum came from the archive, and whose home page the archive does not
+have, is visited for its home page alone (lead_engine/home_pages.py), with
+its own row in crawl_job (kind "home"). Both use what is here.
+
 Nothing here pays for anything, and nothing is sent but the requests for
 these pages.
 """
@@ -67,8 +74,8 @@ TRY_AGAIN_AFTER = timedelta(days=1)
 REQUESTS_PER_SITE = 4        # robots.txt, home, Impressum, perhaps one
                              # more: an estimate, measured in zone 30
 JS_TEXT = 200                # less visible text than that: JavaScript
-USER_AGENT = ("LeadEngine-Impressum/1.0 (reads only the Impressum; obeys "
-              "robots.txt)")
+USER_AGENT = ("LeadEngine/1.0 (reads only the Impressum and the home page; "
+              "obeys robots.txt)")
 _IMPRESSUM_WORDS = re.compile(r"\bimpressum\b|angaben\s+gem(?:ä|ae)(?:ß|ss)"
                               r"\s+§", re.I)
 
@@ -107,27 +114,36 @@ def plan(connection, codes=None, scope="all") -> discovery.Job:
     return discovery.Job(SOURCE, f"{scope}-{digest}", steps, params)
 
 
-def waiting(connection, domains) -> dict:
-    """How many of these websites wait, and how many were visited."""
+def waiting(connection, domains, kind="impressum") -> dict:
+    """How many of these websites wait, and how many were visited, for this
+    kind of visit."""
     rows = connection.execute(text(
         "SELECT status, count(*) AS n FROM crawl_job "
-        "WHERE url = ANY(CAST(:urls AS text[])) GROUP BY status"),
-        {"urls": [_job_url(domain) for domain in domains]}).all()
+        "WHERE url = ANY(CAST(:urls AS text[])) AND kind = :kind "
+        "GROUP BY status"),
+        {"urls": [_job_url(domain) for domain in domains],
+         "kind": kind}).all()
     found = {row.status: row.n for row in rows}
     found["not_noted_yet"] = len(domains) - sum(found.values())
     return found
 
 
+def note_waiting(connection, domains, kind="impressum") -> None:
+    """Every website is noted in crawl_job as waiting for this kind of
+    visit; one noted before keeps its state."""
+    connection.execute(text(
+        "INSERT INTO crawl_job (domain, url, kind) "
+        "SELECT domain, 'https://' || domain || '/', :kind "
+        "FROM unnest(CAST(:domains AS text[])) AS domain "
+        "ON CONFLICT (url, kind) DO NOTHING"),
+        {"domains": list(domains), "kind": kind})
+
+
 def prepare(connection, job, run_id) -> None:
     """Every website of the run is noted in crawl_job as waiting; one noted
     before keeps its state."""
-    domains = [domain for _, payload in job.steps
-               for domain in payload["domains"]]
-    connection.execute(text(
-        "INSERT INTO crawl_job (domain, url) "
-        "SELECT domain, 'https://' || domain || '/' "
-        "FROM unnest(CAST(:domains AS text[])) AS domain "
-        "ON CONFLICT (url) DO NOTHING"), {"domains": domains})
+    note_waiting(connection, [domain for _, payload in job.steps
+                              for domain in payload["domains"]])
 
 
 # --------------------------------------------------- the visit and the page
@@ -215,14 +231,18 @@ def home_is_impressum(html, domain) -> bool:
             and impressum_rules.SHORT not in unsure)
 
 
+# A website waits for a visit of its kind, and has no live page of that
+# kind yet: the Impressum visit looks at the Impressum and Kontakt pages,
+# the home visit at the home page.
 _DUE = """
 SELECT c.status FROM crawl_job c
-WHERE c.url = :url
+WHERE c.url = :url AND c.kind = :kind
   AND (c.status = 'pending'
        OR (c.status = 'failed' AND c.retries < :tries
            AND (c.not_before IS NULL OR c.not_before <= now())))
   AND NOT EXISTS (SELECT 1 FROM page p
-                  WHERE p.domain = c.domain AND p.origin = 'live')
+                  WHERE p.domain = c.domain AND p.origin = 'live'
+                    AND (p.kind = 'home') = (c.kind = 'home'))
 """
 
 _NOTE = """
@@ -230,18 +250,47 @@ UPDATE crawl_job SET status = :status, http_status = :http_status,
     last_error = :reason, crawled_at = now(), content_digest = :digest,
     retries = retries + CAST(:failed AS integer), not_before = :not_before,
     updated_at = now()
-WHERE url = :url
+WHERE url = :url AND kind = :kind
 """
 
 
-def _note(connection, domain, status, *, reason=None, http_status=None,
-          digest=None):
+def note(connection, domain, status, *, kind="impressum", reason=None,
+         http_status=None, digest=None):
+    """What a visit of this kind brought, into the website's crawl_job."""
     failed = status == "failed"
     connection.execute(text(_NOTE), {
-        "url": _job_url(domain), "status": status, "reason": reason,
-        "http_status": http_status, "digest": digest, "failed": int(failed),
+        "url": _job_url(domain), "kind": kind, "status": status,
+        "reason": reason, "http_status": http_status, "digest": digest,
+        "failed": int(failed),
         "not_before": (datetime.now(timezone.utc) + TRY_AGAIN_AFTER
                        if failed else None)})
+
+
+
+def due(connection, domains, kind="impressum") -> list:
+    """The websites of these that wait for a visit of this kind now."""
+    return [domain for domain in domains if connection.execute(text(_DUE), {
+        "url": _job_url(domain), "tries": MAX_TRIES, "kind": kind}).first()]
+
+
+def keep_home(connection, domain, home, numbers, rendered=False):
+    """The home page a visit brought, kept whole as kind "home" (phase 5).
+    A page with (almost) no text without JavaScript is shown by the browser
+    first, unless that was done already."""
+    html = home["html"]
+    if not rendered and needs_javascript(html):
+        pause(DELAY)
+        shown = render(home["url"], user_agent())
+        numbers["home_rendered" if shown else "home_render_failed"] += 1
+        html = shown or html
+    page = pages.Page(
+        domain=domain, url=home["url"], kind="home", origin="live",
+        html=html.replace("\x00", ""),
+        fetched_at=datetime.fromisoformat(home["fetched_at"]),
+        http_status=home.get("http_status") or 200)
+    _, new = pages.store(connection, page)
+    numbers["home_stored" if new else "home_same_page"] += 1
+    return page
 
 
 def _keep(connection, domain, found, numbers):
@@ -250,24 +299,30 @@ def _keep(connection, domain, found, numbers):
     if status in ("skipped", "failed"):
         numbers[status] += 1
         numbers[f"{status}: {_kind_of(found.get('reason', ''))}"] += 1
-        _note(connection, domain, status, reason=found.get("reason"))
+        note(connection, domain, status, reason=found.get("reason"))
         return
     html = found["html"]
+    rendered = False
     if needs_javascript(html):
         pause(DELAY)
         shown = render(found["url"], user_agent())
         numbers["rendered" if shown else "render_failed"] += 1
         html = shown or html
+        rendered = True
     kind = found.get("kind", "impressum")
     if status == "home":
+        keep_home(connection, domain, {**found, "html": html}, numbers,
+                  rendered=rendered)
         if not home_is_impressum(html, domain):
             numbers["skipped"] += 1
             numbers["skipped: no Impressum found"] += 1
-            _note(connection, domain, "skipped",
-                  reason="no Impressum found", http_status=found.get(
-                      "http_status"))
+            note(connection, domain, "skipped",
+                 reason="no Impressum found", http_status=found.get(
+                     "http_status"))
             return
         numbers["home_is_impressum"] += 1
+    elif found.get("home"):
+        keep_home(connection, domain, found["home"], numbers)
     page = pages.Page(
         domain=domain, url=found["url"], kind=kind, origin="live",
         html=html.replace("\x00", ""),
@@ -276,8 +331,8 @@ def _keep(connection, domain, found, numbers):
     _, new = pages.store(connection, page)
     numbers["stored" if new else "same_page"] += 1
     numbers[f"kind: {kind}"] += 1
-    _note(connection, domain, "done", http_status=page.http_status,
-          digest=pages.digest(page.html))
+    note(connection, domain, "done", http_status=page.http_status,
+         digest=pages.digest(page.html))
 
 
 def _kind_of(reason) -> str:
@@ -307,25 +362,33 @@ def live_step(session, item) -> dict:
     connection = session.connection()
     domains = item.payload["domains"]
     numbers = Counter(sites=len(domains))
-    due = [domain for domain in domains if connection.execute(text(_DUE), {
-        "url": _job_url(domain), "tries": MAX_TRIES}).first()]
-    numbers["visited_before"] = len(domains) - len(due)
-    if not due:
+    waiting_now = due(connection, domains)
+    numbers["visited_before"] = len(domains) - len(waiting_now)
+    if not waiting_now:
         return dict(numbers)
-    answers = {found["domain"]: found for found in crawl(
-        [{"domain": domain, "starts": start_urls(domain)} for domain in due],
-        _settings())}
-    if len(due) >= 5 and all(answers.get(domain, {}).get("status") ==
-                             "failed" for domain in due):
-        _state["offline"] = True
-        raise LiveCrawlFailed(f"none of {len(due)} websites answered: is "
-                              f"this machine online? The run goes on at "
-                              f"the next start")
-    for domain in due:
+    answers = visit(waiting_now)
+    for domain in waiting_now:
         _keep(connection, domain, answers.get(domain) or {
             "status": "failed", "reason": "the visit gave no answer"},
               numbers)
     return dict(numbers)
+
+
+def visit(domains, only_home=False) -> dict:
+    """{domain: what the visit brought} for these websites. When none of at
+    least five answers, this machine is taken as offline: the run stops."""
+    targets = [{"domain": domain, "starts": start_urls(domain),
+                **({"only_home": True} if only_home else {})}
+               for domain in domains]
+    answers = {found["domain"]: found for found in crawl(targets,
+                                                         _settings())}
+    if len(domains) >= 5 and all(answers.get(domain, {}).get("status") ==
+                                 "failed" for domain in domains):
+        _state["offline"] = True
+        raise LiveCrawlFailed(f"none of {len(domains)} websites answered: "
+                              f"is this machine online? The run goes on at "
+                              f"the next start")
+    return answers
 
 
 _state = {"offline": False}

@@ -23,8 +23,8 @@ How a second reading behaves:
 
 - the same reading again changes nothing;
 - Common Crawl: raw["seen"] keeps the numbers of every (crawl, index file)
-  that saw a host; raw["impressum"] and raw["kontakt"] keep the best page
-  of each kind of all of them - the newest. Every reading keeps the better
+  that saw a host; raw["impressum"], raw["kontakt"] and (since phase 5)
+  raw["home"] keep the best page of each kind of all of them - the newest. Every reading keeps the better
   of the stored page and its own, so crawls read in any order give the
   same row. The row shows the Impressum page, else the Kontakt page;
 - OpenStreetMap and Overture: a newer reading (a newer extract or
@@ -169,15 +169,19 @@ def best_page(*pages):
 
 
 def common_crawl_candidate(host: str, registered_domain, seen: dict,
-                           impressum=None, kontakt=None) -> Candidate:
+                           impressum=None, kontakt=None,
+                           home=None) -> Candidate:
     """The row of one host: a website, e.g. firma.de or firma.jimdo.de.
 
     seen: the numbers of every index file that saw the host -
           {"<crawl>/<index file>": {"pages", "ok_pages", "last_fetch",
-                                    "impressum": bool, "kontakt": bool}}
-    impressum, kontakt: the best page of each kind of all of them, or None -
-          {"url", "crawl", "fetch_time", "warc_filename",
-           "warc_record_offset", "warc_record_length", "digest"}
+                                    "impressum": bool, "kontakt": bool,
+                                    "home": bool}}
+    impressum, kontakt, home: the best page of each kind of all of them, or
+          None - {"url", "crawl", "fetch_time", "warc_filename",
+          "warc_record_offset", "warc_record_length", "digest"}. The home
+          page (phase 5) is kept for the profile; the row shows the
+          Impressum, else the Kontakt page, never the home page.
     Times are ISO texts with their zone.
     """
     if not seen:
@@ -195,7 +199,7 @@ def common_crawl_candidate(host: str, registered_domain, seen: dict,
            "crawls": sorted({key.split("/", 1)[0] for key in seen}),
            "pages": sum(entry["pages"] for entry in seen.values()),
            "ok_pages": sum(entry["ok_pages"] for entry in seen.values()),
-           "impressum": impressum, "kontakt": kontakt,
+           "impressum": impressum, "kontakt": kontakt, "home": home,
            "seen": {key: seen[key] for key in sorted(seen)}}
     return Candidate("common_crawl", host, domain=host, url=url,
                      fetched_at=fetched, crawl=crawl, content_digest=digest,
@@ -218,7 +222,8 @@ def merged(stored: Optional[dict], candidate: Candidate) -> Optional[Candidate]:
             new.get("registered_domain") or old.get("registered_domain"),
             {**(old.get("seen") or {}), **new["seen"]},
             best_page(old.get("impressum"), new.get("impressum")),
-            best_page(old.get("kontakt"), new.get("kontakt")))
+            best_page(old.get("kontakt"), new.get("kontakt")),
+            best_page(old.get("home"), new.get("home")))
     before = stored.get("fetched_at")
     if (before is not None and candidate.fetched_at is not None
             and candidate.fetched_at < before):

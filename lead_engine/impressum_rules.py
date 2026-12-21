@@ -1460,6 +1460,23 @@ def visible_text(html) -> str:
     return "\n".join(texts)
 
 
+def page_addresses(html) -> list[str]:
+    """Every address of the whole visible page, also the hidden and the
+    linked ones, each once, in their order - none from a line marked
+    private. For pages that are no Impressum (phase 6, the home pages,
+    21.12.2026): read() looks at the legal part only."""
+    texts, _ = _page(html)
+    found = []
+    for line in texts:
+        if _PRIVATE.search(line):
+            continue
+        for match in _EMAIL.finditer(_deobfuscate(line)):
+            address = clean.address(match.group(0).rstrip("."))
+            if address and address not in found:
+                found.append(address)
+    return found
+
+
 def legal_lines(html) -> list:
     """The lines of the page's legal part, for the AI (step 6): less to pay
     for than the whole page, and without what others made (web design,

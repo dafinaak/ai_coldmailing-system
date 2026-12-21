@@ -1,7 +1,7 @@
 """The tables of the Lead Engine: one Postgres database with PostGIS.
 
 The eleven tables of the plan (docs/lead-engine-platform-plan-2026-12-15.md,
-part 11) and four more:
+part 11) and five more:
 
 - company_merge: every merge of two companies, with its evidence, so it
   can be undone (Dafina, 15.12.2026);
@@ -12,7 +12,10 @@ part 11) and four more:
   the pages are kept);
 - industry_profile: the profiles a firm is judged against, as data, each
   version a row of its own (phase 5, docs/lead-engine-faza5-plan-
-  2026-12-21.md, V5).
+  2026-12-21.md, V5);
+- email_check: every check of every address - when, by whom, what it
+  answered - also the tries that said "try again later" (phase 6,
+  docs/lead-engine-faza6-plan-2026-12-21.md, V5).
 
 Rules the database itself holds, whatever the code above it does:
 
@@ -370,6 +373,10 @@ class DomainMail(Base):
     format_confidence: Mapped[Optional[float]]
     format_evidence: Mapped[dict[str, Any]] = _json()
     last_probe: Mapped[Optional[datetime]]
+    # When DNS was last asked for the mail server (phase 6). Set with an
+    # empty mx_host: the domain has no mail server. Empty: never asked, or
+    # DNS did not answer.
+    mx_checked_at: Mapped[Optional[datetime]]
     created_at: Mapped[datetime] = _now()
     updated_at: Mapped[datetime] = _changed()
 
@@ -421,6 +428,54 @@ class Email(Base):
         Index("ix_email_person_id", "person_id"),
         Index("ix_email_firma_uid", "firma_uid"),
         Index("ix_email_source_record_id", "source_record_id"),
+    )
+
+
+class EmailCheck(Base):
+    """One check of one address: when, by whom, and what it answered
+    (phase 6, V5).
+
+    The email row keeps the newest answer; this table keeps every one, also
+    the tries that came back "try again later". The limits per mail domain
+    and per provider (V7) are counted here, so a new start of a run keeps
+    them, and every status can be traced to the check it rests on.
+    """
+    __tablename__ = "email_check"
+
+    id: Mapped[int] = _id()
+    email_id: Mapped[int] = mapped_column(ForeignKey("email.id"))
+    # The domain of the address, and who ran its mail at the time.
+    mail_domain: Mapped[str]
+    provider: Mapped[Optional[str]]
+    # reacher: the mail server was asked, without sending mail.
+    # dropcontact: Dropcontact's answer. instantly: a sent mail came back.
+    # domain: the address itself was not asked - its domain is known to
+    # take every address (catch-all).
+    checker: Mapped[str]
+    outcome: Mapped[str]
+    # The answer was "try again later" (greylisting, 4xx, no answer in
+    # time): the address keeps its status and is asked again at retry_at.
+    temporary: Mapped[bool] = mapped_column(server_default=text("false"))
+    retry_at: Mapped[Optional[datetime]]
+    checked_at: Mapped[datetime] = _now()
+    # The run that made it, "run-<id>" of discovery_run, when a run did.
+    run_key: Mapped[Optional[str]]
+    raw: Mapped[dict[str, Any]] = _json()
+    created_at: Mapped[datetime] = _now()
+
+    __table_args__ = (
+        CheckConstraint("mail_domain = lower(btrim(mail_domain))",
+                        name="mail_domain_lower"),
+        _one_of("checker", "reacher", "dropcontact", "instantly", "domain"),
+        _one_of("outcome", "valid", "catch_all", "invalid", "risky",
+                "unknown", "bounced"),
+        CheckConstraint("NOT temporary OR "
+                        "(outcome = 'unknown' AND retry_at IS NOT NULL)",
+                        name="temporary_is_unknown_with_a_retry"),
+        Index("ix_email_check_email_id", "email_id"),
+        Index("ix_email_check_mail_domain", "mail_domain", "checked_at"),
+        Index("ix_email_check_provider", "provider", "checked_at"),
+        Index("ix_email_check_run_key", "run_key"),
     )
 
 

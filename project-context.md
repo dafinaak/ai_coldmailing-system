@@ -422,6 +422,38 @@ vërtetë.
       - Asnjë rënie s'vjen nga faza 5. Janë po ato të Windows-it si te
         fazat 3 dhe 4.
       - E 51-ta e fazës 4, testi i `listen-pruefung.py`, kaloi këtë herë.
+  - **Faza 6A (motori i email-it, pa kontroll të vërtetë): ndërtuar në
+    Windows më 21.12.2026. Vrapimet e vërteta presin Mac-un, kontrolli i
+    vërtetë pret serverin (6B).**
+    - Plani: `docs/lead-engine-faza6-plan-2026-12-21.md`, miratuar më 21.12
+      ("po vazhdo") me V1–V11, vetëm për 6A. Aty janë edhe çka u ndërtua,
+      13 vendimet e vogla të ndërtimit dhe radha për Mac-un.
+    - Rruga e një adrese:
+      1. adresat e faqeve kryesore të ruajtura (`home-emails`, falas);
+      2. serveri i postës i çdo domain-i, vetëm nga DNS-i (`mx`);
+      3. formati i çdo domain-i, nga adresat e njohura (`learn`);
+      4. deri në 5 kandidatë, të pakontrolluar, për çdo drejtues pa adresë
+         të firmave gati për fushatë (`candidates`);
+      5. kontrolli me Reacher-in, një drejtues në një kohë; i pari "valid"
+         e mbyll (`verify`, `recheck`);
+      6. rezerva Dropcontact për ata që motori s'i zgjidh (`dropcontact`),
+         përmes regjistrit;
+      7. kthimet nga Instantly, vetëm lexim (`instantly-history`).
+    - Tabela e re `email_check` e mban çdo kontroll. Kufijtë për domain dhe
+      për ofrues numërohen aty, që një nisje e re t'i ruajë.
+    - Catch-all s'është kurrë "valid". Kontrolli më i vjetër se 90 ditë
+      përsëritet. Adresa "bounced" s'kontrollohet më.
+    - Komanda: `werkzeuge/lead-engine-emails.py`, me nëntë nënkomanda.
+      Paketa e re: `dnspython` te `requirements-lead-engine.txt`.
+    - Presin fjalën e Dafinës, secili veç:
+      - `verify` dhe `recheck`: vetëm nga serveri me portën 25, me çelësin
+        e kontrolleve të vërteta të ndezur dhe me `--max-checks`;
+      - `dropcontact`: me `--max-credits`;
+      - `instantly-history`: leximi i parë.
+    - Testet: 135 të reja, të gjitha kalojnë. Suita e plotë në Windows
+      (21.12, me fazën 6A): 3.048 kaluan, 460 u kapërcyen, 50 dështuan dhe
+      1 skedar s'u lexua. Shtesa ndaj fazës 5 është saktë 135; asnjë rënie
+      s'është te skedarët e fazës 6.
   - **Hapi tjetër (16.12.2026), vendimi i Dafinës:**
     - **Serveri:** krahasimi me çmime është te
       `docs/lead-engine-server-krahasim-2026-12-16.md`. Rekomandimi:
@@ -2498,6 +2530,13 @@ zonë jashtë 30–89 s'hyn te lista e dhjetëshes pa e shtuar atje.
 
 ## Vendimet
 
+- **21.12.2026 — "po vazhdo" (Dafina): faza 6A sipas rekomandimeve V1–V11.**
+  Ishte përgjigje te pyetja "Ta nis ndërtimin e pjesës 6A këtu në Windows
+  sipas këtyre rekomandimeve? Do të jetë vetëm kod dhe teste me të dhëna
+  të shpikura, pa asnjë kontroll të vërtetë të kutive, pa Dropcontact dhe
+  pa Instantly." Pjesa 6B (serveri, matja e parë dhe kontrolli i vërtetë)
+  pret fjalën e saj veç; edhe rezerva e Dropcontact-it dhe leximi i
+  Instantly-t, çdo herë. Plani: `docs/lead-engine-faza6-plan-2026-12-21.md`.
 - **21.12.2026 — "po vazhdo" (Dafina): faza 5 sipas rekomandimeve, bashkë
   me V1.** Ishte përgjigje te pyetja "Ta nis ndërtimin e fazës 5 sipas
   këtyre rekomandimeve, përfshirë V1 (firma krijohet para gjykimit të

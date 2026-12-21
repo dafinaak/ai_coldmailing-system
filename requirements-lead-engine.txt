@@ -84,3 +84,11 @@ playwright==1.66.1
 splink==5.0.0
 pyarrow==26.0.1
 sqlglot==30.41.0
+
+# Phase 6, the e-mail engine (21.12.2026). dnspython asks DNS for the mail
+# server (MX) of a domain (lead_engine/mail_dns.py) - the only outside call of
+# the engine's free half: no mail server is asked by it. ISC licence, pure
+# Python, Python >= 3.11 (checked on PyPI 21.12.2026). The tests ran with it on
+# Windows (Python 3.12) on 21.12.2026, with an invented resolver: no test asks
+# a real DNS server.
+dnspython==2.9.2

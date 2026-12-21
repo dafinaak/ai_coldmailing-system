@@ -522,7 +522,7 @@ def _noted(connection, run_id) -> list:
 
 def run_job(url, job: Job, *, make_backup: Callable[[], dict],
             seconds=None, kind=None, again=False, sources=SOURCES,
-            guard=None, should_stop=None, prepare=None) -> dict:
+            guard=None, should_stop=None, prepare=None, wait=False) -> dict:
     """Read a source into the Lead Engine database, step by step.
 
     A run of the same source and key that is done is not read again, unless
@@ -543,7 +543,9 @@ def run_job(url, job: Job, *, make_backup: Callable[[], dict],
     prepare(connection, job, run_id) is called once a run has its row,
     after the backup and the first count: the live visit notes there every
     website that waits (crawl_job), the AI counts what the run spent at its
-    earlier starts.
+    earlier starts. wait: the steps that wait (jobs.Later) are waited for
+    within seconds, not left for the next start - the checks of phase 6,
+    whose mail servers say "try again later".
     """
     guard = guard or fingerprint
     if job.source not in sources:
@@ -589,7 +591,8 @@ def run_job(url, job: Job, *, make_backup: Callable[[], dict],
             session.commit()
             report["worked"] = dict(jobs.drain(session, kind, job_key,
                                                seconds=seconds,
-                                               should_stop=should_stop))
+                                               should_stop=should_stop,
+                                               wait=wait))
             report["progress"] = jobs.progress(session, kind, job_key)
         with engine.begin() as connection:
             done, failed_steps = _step_results(connection, kind, job_key)

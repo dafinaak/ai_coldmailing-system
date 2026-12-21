@@ -56,22 +56,46 @@ def _ascii(text: str, umlauts: str) -> str:
     return "".join(c for c in text if not unicodedata.combining(c))
 
 
-def spellings(name: str) -> list[tuple[str, str]]:
-    """(label, spelling) for one name part, most likely first, no repeats."""
+PARTS = ("joined", "hyphen", "first", "last", "initials")
+UMLAUTS = ("std", "short")
+
+
+def _tokens(name: str, umlauts: str) -> list[str]:
     words = (name or "").casefold().split()
     kept = [w for w in words if not _is_title(w)] or words
+    tokens = [re.sub(r"[^a-z0-9]", "", t)
+              for t in re.split(r"[\s\-]+", _ascii(" ".join(kept), umlauts))]
+    return [t for t in tokens if t]
+
+
+def spell(name: str, label: str):
+    """One name part written as the label says ("first/std" ...), or None
+    when this name has no such spelling (initials of a single word).
+
+    Unlike spellings(), which drops a spelling that repeats another, this
+    gives every label: "Thomas" written "first/std" is "thomas", so a format
+    learned from a "Hans-Peter" holds for a "Thomas" too (phase 6,
+    21.12.2026)."""
+    parts, _, umlauts = (label or "").partition("/")
+    if parts not in PARTS or umlauts not in UMLAUTS:
+        return None
+    tokens = _tokens(name, umlauts)
+    if not tokens or (parts == "initials" and len(tokens) < 2):
+        return None
+    return {"joined": "".join(tokens), "hyphen": "-".join(tokens),
+            "first": tokens[0], "last": tokens[-1],
+            "initials": "".join(t[0] for t in tokens)}[parts]
+
+
+def spellings(name: str) -> list[tuple[str, str]]:
+    """(label, spelling) for one name part, most likely first, no repeats."""
     seen: dict[str, str] = {}
-    for parts in ("joined", "hyphen", "first", "last", "initials"):
-        for umlauts in ("std", "short"):
-            tokens = [re.sub(r"[^a-z0-9]", "", t)
-                      for t in re.split(r"[\s\-]+", _ascii(" ".join(kept), umlauts))]
-            tokens = [t for t in tokens if t]
-            if not tokens or (parts == "initials" and len(tokens) < 2):
-                continue
-            spelled = {"joined": "".join(tokens), "hyphen": "-".join(tokens),
-                       "first": tokens[0], "last": tokens[-1],
-                       "initials": "".join(t[0] for t in tokens)}[parts]
-            seen.setdefault(spelled, f"{parts}/{umlauts}")
+    for parts in PARTS:
+        for umlauts in UMLAUTS:
+            label = f"{parts}/{umlauts}"
+            spelled = spell(name, label)
+            if spelled is not None:
+                seen.setdefault(spelled, label)
     return [(label, spelled) for spelled, label in seen.items()]
 
 

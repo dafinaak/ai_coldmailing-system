@@ -38,13 +38,20 @@ does outside (fetching a page, asking Reacher) happens again when the
 worker dies after the call and before the end of the transaction. Calls
 like that have to be harmless to repeat.
 
-Rules for a handler - handler(session, item) -> dict or None:
+Rules for a handler - handler(session, item) -> dict or None or Later:
 
 - it writes through the session it is given, and nowhere else;
 - it never commits and never rolls back: the transaction belongs to the
   step. A handler that does is stopped at once and not tried again;
 - item.payload is what was put in, item.attempts the number of this try;
 - what it returns is kept at the step as its result.
+- It returns Later(seconds) when the step is not finished and has to wait
+  for something outside - a mail server that said "try again later", a
+  limit per mail domain (phase 6, 21.12.2026). What it wrote is stored with
+  the step still pending; the step comes back after that many seconds, and
+  the try does not count: waiting is not failing. A handler that returns
+  Later has to have moved on - written what it did - or it would come back
+  to the same place for ever.
 """
 from collections import Counter
 from datetime import timedelta
@@ -70,6 +77,8 @@ FIRST_WAIT_SECONDS = 30
 LONGEST_WAIT_SECONDS = 3600
 ERROR_LENGTH = 2000
 ROWS_PER_INSERT = 1000
+# drain(wait=True) asks should_stop at least this often while it waits.
+LONGEST_PAUSE_SECONDS = 60
 
 STOPPED = ("the worker stopped during try {tries} of {tries}, before this "
            "step answered")
@@ -84,6 +93,24 @@ _handlers = {}
 
 class UnknownKind(LookupError):
     """No handler is registered for this kind of job."""
+
+
+class Later:
+    """A handler's answer: not finished, come back after `seconds`.
+
+    What the handler wrote is stored and the step stays pending; the try is
+    not counted. `note` (a dict) is kept at the step while it waits, to show
+    why.
+    """
+
+    def __init__(self, seconds: float, note=None):
+        if seconds < 0:
+            raise ValueError("a step cannot wait for less than no time")
+        self.seconds = seconds
+        self.note = dict(note or {})
+
+    def __repr__(self):
+        return f"Later({self.seconds}, {self.note})"
 
 
 def handler(kind):
@@ -240,10 +267,11 @@ def work_one(session: Session, kind, key, *, lease_seconds=LEASE_SECONDS,
              max_attempts=MAX_ATTEMPTS):
     """Do one step of a job, and store how it ended.
 
-    Returns "done"; "retry" (failed, will be tried again); "failed" (given
-    up); "skipped" (somebody else took it in the meantime); None when no
-    step is ready. Commits on its own: the session has to be free of other
-    work.
+    Returns "done"; "later" (the handler waits for something outside, its
+    writes stored, see Later); "retry" (failed, will be tried again);
+    "failed" (given up); "skipped" (somebody else took it in the meantime);
+    None when no step is ready. Commits on its own: the session has to be
+    free of other work.
     """
     work = _handler(kind)
     claimed = _claim(session, kind, key, lease_seconds, max_attempts)
@@ -270,6 +298,7 @@ def work_one(session: Session, kind, key, *, lease_seconds=LEASE_SECONDS,
         committed.append(True)
 
     raised = None
+    waits = False
     event.listen(session, "after_commit", note_commit)
     try:
         # A savepoint: when the handler fails, its writes are taken back
@@ -277,9 +306,17 @@ def work_one(session: Session, kind, key, *, lease_seconds=LEASE_SECONDS,
         with session.begin_nested():
             result = work(session, item)
             if session.get_transaction() is own:
-                item.status, item.result = "done", result
-                item.finished_at = _now
-                item.last_error = item.not_before = None
+                if isinstance(result, Later):
+                    # Not done and not failed: the try is given back.
+                    waits = True
+                    item.attempts = attempt - 1
+                    item.not_before = _now + timedelta(seconds=result.seconds)
+                    item.result = {"waiting": result.note}
+                    item.last_error = None
+                else:
+                    item.status, item.result = "done", result
+                    item.finished_at = _now
+                    item.last_error = item.not_before = None
     except Exception as error:
         raised = error
     finally:
@@ -298,7 +335,7 @@ def work_one(session: Session, kind, key, *, lease_seconds=LEASE_SECONDS,
 
     if raised is None:
         session.commit()
-        return "done"
+        return "later" if waits else "done"
     log.warning("job %s/%s: step %s failed at try %s: %s", kind, key,
                 item_id, attempt, _error_text(raised))
     try:
@@ -310,12 +347,32 @@ def work_one(session: Session, kind, key, *, lease_seconds=LEASE_SECONDS,
         raise raised from not_noted
 
 
+def next_ready_in(session: Session, kind, key):
+    """Seconds until a pending step of the job is ready (0: one is ready
+    now, or held by another worker); None when no step is pending. Ends the
+    transaction it reads in."""
+    try:
+        seconds = session.scalar(
+            select(func.extract("epoch", func.min(func.coalesce(
+                _items.c.not_before, _now)) - _now))
+            .where(_items.c.job_kind == kind, _items.c.job_key == key,
+                   _items.c.status == "pending"))
+    finally:
+        session.rollback()
+    return None if seconds is None else max(0.0, float(seconds))
+
+
 def drain(session: Session, kind, key, *, seconds=None,
           lease_seconds=LEASE_SECONDS, max_attempts=MAX_ATTEMPTS,
-          should_stop=None) -> Counter:
+          should_stop=None, wait=False) -> Counter:
     """Do the ready steps of a job one after the other, until none is left,
     the time is up, or should_stop() says so (a source that refuses: the
-    steps after it wait for the next start). Returns how many ended how."""
+    steps after it wait for the next start). Returns how many ended how.
+
+    wait: when no step is ready but some wait (Later, or a failed try), wait
+    for them within the time - asking should_stop at least once a minute -
+    instead of ending. Without seconds that can be hours: a step may wait
+    for a mail server that said "try again in four hours"."""
     _handler(kind)
     until = None if seconds is None else time.monotonic() + seconds
     outcomes = Counter()
@@ -325,6 +382,17 @@ def drain(session: Session, kind, key, *, seconds=None,
         outcome = work_one(session, kind, key, lease_seconds=lease_seconds,
                            max_attempts=max_attempts)
         if outcome is None:
-            break
+            if not wait:
+                break
+            pause = next_ready_in(session, kind, key)
+            if pause is None:
+                break
+            # A step that is ready but held by another worker: a short
+            # pause, not a busy loop.
+            pause = max(pause, 1.0)
+            if until is not None and time.monotonic() + pause >= until:
+                break
+            time.sleep(min(pause, LONGEST_PAUSE_SECONDS))
+            continue
         outcomes[outcome] += 1
     return outcomes

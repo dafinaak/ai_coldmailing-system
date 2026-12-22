@@ -271,6 +271,16 @@ WHERE s.discovery_run_id IN (SELECT id FROM discovery_run
 RETURNING (xmax = 0)
 """
 
+# Every row a reading saw, changed or not, carries the moment (phase 9,
+# V4): a place a newer reading no longer has keeps an older one. Only the
+# rows of this kind of run - the others belong to another job.
+_SEEN = """
+UPDATE source_record SET last_seen_at = now()
+WHERE source = :source AND source_id = ANY(CAST(:ids AS text[]))
+  AND discovery_run_id IN (SELECT id FROM discovery_run
+                           WHERE source = :source)
+"""
+
 _COUNT = """
 SELECT count(*),
        count(*) FILTER (WHERE firma_uid IS NOT NULL AND discovery_run_id IN (
@@ -357,6 +367,9 @@ def write(connection, candidates, run_id) -> dict:
             for (new,) in result:
                 counts["inserted"] += bool(new)
                 counts["updated"] += not new
+            connection.execute(text(_SEEN), {
+                "source": source,
+                "ids": [row["source_id"] for row in rows]})
         found, linked = connection.execute(text(_COUNT), {
             "source": source, "ids": ids}).one()
         if found != len(ids):

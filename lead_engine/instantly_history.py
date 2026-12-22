@@ -257,6 +257,19 @@ def read(reader: Reader, campaign_ids=None) -> list[tuple[dict, list]]:
             for campaign in campaigns]
 
 
+def note_statuses(connection, reader: Reader) -> Counter:
+    """The hourly look of the schedule (phase 9, V10): only the list of the
+    campaigns, and the status of each written down when it changed, so a
+    campaign that sends without Dafina's word shows within the hour. The
+    contacts are not read, and nothing is changed at Instantly."""
+    campaigns = reader.campaigns()
+    numbers = Counter(campaigns=len(campaigns))
+    for campaign in campaigns:
+        if note_status(connection, campaign, source="status"):
+            numbers["status_changed"] += 1
+    return numbers
+
+
 _NOTE = """
 INSERT INTO discovery_run (source, status, params, counts, completed_at)
 VALUES (:source, 'done', CAST(:params AS jsonb), CAST(:counts AS jsonb),

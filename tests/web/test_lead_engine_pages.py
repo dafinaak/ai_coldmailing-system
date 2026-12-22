@@ -11,6 +11,7 @@ Every firm, person and address here is invented; the domains end in
 internet.
 """
 import json
+import re
 
 from fastapi.testclient import TestClient
 from passlib.context import CryptContext
@@ -104,7 +105,8 @@ def test_the_group_is_there_only_where_the_lead_engine_is_connected(
     assert [entry["url"] for entry in groups["Lead Engine"]] == [
         "/lead-engine/search", "/lead-engine/searches",
         "/lead-engine/exports", "/lead-engine/uploads",
-        "/lead-engine/overview", "/lead-engine/exclusions"]
+        "/lead-engine/overview", "/lead-engine/exclusions",
+        "/lead-engine/refresh", "/lead-engine/quality"]
     assert groups["Lead Engine"][0]["aktiv"]
     assert [title for title, _ in nav_kontext(_request(shown, "/crm"))
             ["gruppen"]][:2] == ["CRM", "E-Mail-Kampagne"]
@@ -327,3 +329,177 @@ def test_the_uploads_are_shown_and_nothing_is_uploaded_here(
     for path in ("/lead-engine/uploads", "/lead-engine/push",
                  "/lead-engine/send-approval"):
         assert team.post(path).status_code in (404, 405)
+
+
+# ------------------------------------- refresh and quality (phase 9, V9)
+
+def _requests(engine):
+    return sql(engine, "SELECT action, requested_by, taken_at, finished_at "
+                       "FROM run_request ORDER BY id")
+
+
+def test_a_button_only_writes_the_request(team, engine):
+    page = team.get("/lead-engine/refresh")
+    assert page.status_code == 200
+    assert "No refresh yet." in page.text and "No request yet." in page.text
+    assert re.findall(r'name="action" value="([a-z]+)"', page.text) == [
+        "refresh", "instantly", "backup", "monitor"]
+
+    answer = team.post("/lead-engine/requests", data={"action": "backup"},
+                       follow_redirects=False)
+    assert answer.status_code == 303
+    first = one(engine, "SELECT id FROM run_request")
+    assert answer.headers["location"] == f"/lead-engine/refresh?asked={first}"
+    assert _requests(engine) == [("backup", "Dafina", None, None)]
+    # Pressed again before the schedule took it: nothing new is asked.
+    again = team.post("/lead-engine/requests", data={"action": "backup"},
+                      follow_redirects=False)
+    assert again.headers["location"] == answer.headers["location"]
+    assert len(_requests(engine)) == 1
+    shown = team.get(answer.headers["location"])
+    assert f"Asked: Backup (request {first}, by Dafina" in shown.text
+    assert "within 15 minutes" in shown.text
+    assert "waits for the next start" in shown.text
+    # The page did nothing itself: no backup, no routine, no refresh.
+    assert one(engine, "SELECT count(*) FROM routine_run") == 0
+    assert one(engine, "SELECT count(*) FROM refresh_run") == 0
+    assert team.post("/lead-engine/requests", data={"action": "monitor"},
+                     follow_redirects=False).status_code == 303
+    assert [row[0] for row in _requests(engine)] == ["backup", "monitor"]
+
+
+@pytest.mark.parametrize("action", [
+    "ai", "dropcontact", "live", "verify", "push", "upload", "reacher",
+    "send-approval", ""])
+def test_no_paid_or_outward_step_has_a_button(team, engine, action):
+    from lead_engine import refresh
+    assert set(refresh.ACTIONS) == {"refresh", "instantly", "backup",
+                                    "monitor"}
+    answer = team.post("/lead-engine/requests", data={"action": action})
+    assert answer.status_code == 400
+    assert "no such button" in answer.text
+    assert _requests(engine) == []
+
+
+def test_instantly_and_a_busy_refresh_say_why_not(team, engine):
+    from lead_engine import refresh
+    from tests.test_lead_engine_refresh import first_read_by_hand
+    page = team.get("/lead-engine/refresh").text
+    assert re.search(r'value="instantly">\s*<button[^>]*disabled', page)
+    assert "never read by hand" in page
+    refused = team.post("/lead-engine/requests",
+                        data={"action": "instantly"})
+    assert refused.status_code == 400
+    assert "never read by hand" in refused.text
+    first_read_by_hand(engine)
+    assert team.post("/lead-engine/requests", data={"action": "instantly"},
+                     follow_redirects=False).status_code == 303
+
+    with engine.begin() as connection:
+        run_id = refresh.create_run(connection, "month-2027-01", "monthly")
+    busy = team.post("/lead-engine/requests", data={"action": "refresh"})
+    assert busy.status_code == 400
+    assert "the refresh month-2027-01 is running" in busy.text
+    sql(engine, "UPDATE refresh_run SET status = 'stopped', completed_at = "
+                "now() WHERE id = :id", id=run_id)
+    stopped = team.post("/lead-engine/requests", data={"action": "refresh"})
+    assert stopped.status_code == 400
+    assert "resume --by" in stopped.text
+    assert [row[0] for row in _requests(engine)] == ["instantly"]
+
+
+def test_a_role_other_than_team_cannot_press(app, engine, monkeypatch):
+    oliver = _client(app, "Oliver")
+    for path in ("/lead-engine/refresh", "/lead-engine/quality"):
+        answer = oliver.get(path, follow_redirects=False)
+        assert (answer.status_code, answer.headers["location"]) == (
+            303, "/berichte")
+    assert oliver.post("/lead-engine/requests",
+                       data={"action": "backup"}).status_code == 403
+    # A role the pages do not know passes the door, but not the button.
+    from web import auth
+    guest = _client(app)
+    monkeypatch.setattr(auth, "rolle_von", lambda nutzer, name: "gast")
+    answer = guest.post("/lead-engine/requests", data={"action": "backup"})
+    assert answer.status_code == 403
+    assert "Only the team may do this." in answer.text
+    assert _requests(engine) == []
+
+
+def test_the_refresh_its_steps_the_routines_and_the_alerts(team, engine):
+    from datetime import datetime, timezone
+    from lead_engine import monitor, refresh
+    with engine.begin() as connection:
+        run_id = refresh.create_run(connection, "month-2027-01", "monthly")
+        monitor.record(connection, [monitor.Finding(
+            "refresh_stopped", "month-2027-01",
+            "The refresh month-2027-01 stopped at cc_index: it waits for "
+            "a person.")], datetime.now(timezone.utc))
+    sql(engine, "UPDATE refresh_run SET status = 'stopped', completed_at = "
+                "now(), releases = CAST(:found AS jsonb) WHERE id = :id",
+        id=run_id, found=json.dumps({
+            "common_crawl": {"to_read": ["CC-MAIN-2026-51"]},
+            "overture": {"newest": "2026-12-17.0", "read_before": True},
+            "osm": {"error": "ConnectionError: no answer"}}))
+    sql(engine, "UPDATE refresh_step SET status = 'failed', tries = 4, "
+                "error = 'the index answered 503', finished_at = now() "
+                "WHERE refresh_run_id = :id AND name = 'cc_index'", id=run_id)
+    sql(engine, "INSERT INTO routine_run (name, status, finished_at) "
+                "VALUES ('backup', 'done', now())")
+    page = team.get("/lead-engine/refresh").text
+    assert "month-2027-01" in page and "the index answered 503" in page
+    assert "Common Crawl: the index of the new crawls" in page
+    assert ("Common Crawl: CC-MAIN-2026-51 · Overture 2026-12-17.0: read "
+            "before · OSM not asked: ConnectionError: no answer") in page
+    assert "it waits for a person." in page
+    assert re.search(r'value="refresh">\s*<button[^>]*disabled', page)
+    assert "resume --by" in page
+    overview = team.get("/lead-engine/overview").text
+    assert "1 open alert</strong>" in overview
+    assert "it waits for a person." in overview
+
+
+def test_the_quality_page_sets_the_months_side_by_side(team, engine):
+    assert "No month kept yet." in team.get("/lead-engine/quality").text
+    waiting = [{"key": "dropcontact", "what": "Heads of ready firms: "
+                "Dropcontact", "unit": "heads", "count": 2,
+                "cost": {"credits_at_most": 2, "eur_at_most": 1.0},
+                "command": "werkzeuge/lead-engine-emails.py dropcontact "
+                           "--dry-run"},
+               {"key": "reacher", "what": "Addresses never checked",
+                "unit": "addresses", "count": None, "command": "x",
+                "error": "OperationalError: timeout"}]
+    for month, firms, usd, at in (("2026-11", 100, 1.0, "2026-11-30"),
+                                  ("2026-12", 125, 1.1, "2026-12-31")):
+        sql(engine, "INSERT INTO quality_snapshot (month, taken_at, metrics, "
+                    "costs, usage) VALUES (:month, CAST(:at AS timestamptz), "
+                    "CAST(:metrics AS jsonb), CAST(:costs AS jsonb), "
+                    "CAST(:usage AS jsonb))", month=month, at=at,
+            metrics=json.dumps({"discovered_companies": firms,
+                                "emails_by_origin": {"published": 10}}),
+            costs=json.dumps({"ai_usd": usd, "total": {"usd": usd}}),
+            usage=json.dumps({"ai_calls": 10,
+                              "waiting_for_word": waiting}))
+    page = team.get("/lead-engine/quality").text
+    assert page.index("2026-11") < page.index("2026-12")
+    assert "Discovered companies" in page
+    assert "Personal addresses by origin · published" in page
+    assert "+25 %" in page and "Total · usd" in page
+    assert page.count("le-marke le-marke--warn") == 1    # 1.0 -> 1.1: 10 %
+    assert "2 heads" in page and "2 credits · 1.00 EUR" in page
+    assert "lead-engine-emails.py dropcontact --dry-run" in page
+    assert "not counted" in page and "OperationalError: timeout" in page
+
+
+def test_what_the_releases_said_in_short_words():
+    from web.routen.lead_engine import _amount, releases_said
+    assert releases_said(None) == []
+    assert releases_said({
+        "common_crawl": {"to_read": []},
+        "overture": {"newest": "2027-01-21.0", "read_before": False},
+        "osm": {"day": "2027-01-01", "on_disk": False}}) == [
+        "Common Crawl: nothing new", "Overture 2027-01-21.0: new",
+        "OSM of 2027-01-01: to download"]
+    assert [_amount(value) for value in (None, 1234, 0.25, 1.0, 12.34567,
+                                         0.0, -0.0, -0.5, -0.00001)] == [
+        "—", "1,234", "0.25", "1", "12.3457", "0", "0", "-0.5", "0"]

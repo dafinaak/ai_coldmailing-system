@@ -51,6 +51,9 @@ class Page:
     warc_filename: Optional[str] = None
     warc_offset: Optional[int] = None
     warc_length: Optional[int] = None
+    # Common Crawl's digest of the record, when the archive gave one
+    # (phase 9, V4).
+    archive_digest: Optional[str] = None
 
     def __post_init__(self):
         if self.kind not in KINDS:
@@ -87,10 +90,10 @@ def unpack(data: bytes) -> str:
 _INSERT = text("""
     INSERT INTO page (domain, url, kind, origin, crawl, warc_filename,
                       warc_offset, warc_length, http_status, content_digest,
-                      html_gzip, html_bytes, fetched_at)
+                      html_gzip, html_bytes, fetched_at, archive_digest)
     VALUES (:domain, :url, :kind, :origin, :crawl, :warc_filename,
             :warc_offset, :warc_length, :http_status, :content_digest,
-            :html_gzip, :html_bytes, :fetched_at)
+            :html_gzip, :html_bytes, :fetched_at, :archive_digest)
     ON CONFLICT (url, content_digest, kind) DO NOTHING
     RETURNING id""")
 
@@ -111,22 +114,60 @@ def store(connection, page: Page) -> tuple[int, bool]:
               "http_status": page.http_status,
               "content_digest": digest(page.html),
               "html_gzip": pack(page.html), "html_bytes": len(encoded),
-              "fetched_at": page.fetched_at}
+              "fetched_at": page.fetched_at,
+              "archive_digest": page.archive_digest}
     new_id = connection.scalar(_INSERT, values)
     if new_id is not None:
         return new_id, True
-    return connection.scalar(_FOUND, values), False
+    found = connection.scalar(_FOUND, values)
+    if page.archive_digest:
+        note_archive_digest(connection, found, page.archive_digest)
+    return found, False
+
+
+def note_archive_digest(connection, page_id, archive_digest) -> None:
+    """Give a stored page the archive's digest it has none of yet: a page
+    fetched before phase 9, or the same text found again at another place
+    of the archive."""
+    connection.execute(text(
+        "UPDATE page SET archive_digest = :digest WHERE id = :id "
+        "AND origin = 'archive' AND archive_digest IS NULL"),
+        {"id": page_id, "digest": archive_digest})
+
+
+def same_text_in_archive(connection, url, kind, archive_digest) -> bool:
+    """Is the text the archive gives this digest stored already, for this
+    address and kind (phase 9, V4)? Then a newer capture of it is not
+    fetched: Common Crawl's digest is that of the record's content, and the
+    same content read again gives the same page."""
+    if not archive_digest:
+        return False
+    return connection.scalar(text(
+        "SELECT EXISTS (SELECT 1 FROM page WHERE origin = 'archive' "
+        "AND url = :url AND kind = :kind AND archive_digest = :digest)"),
+        {"url": url, "kind": kind, "digest": archive_digest})
 
 
 def in_archive_already(connection, warc_filename, warc_offset,
-                       kind=None) -> bool:
+                       kind=None, archive_digest=None) -> bool:
     """Is this record of the archive stored already (as this kind of
-    page, when one is given)? Then it is not fetched again."""
-    return connection.scalar(text(
-        "SELECT EXISTS (SELECT 1 FROM page WHERE origin = 'archive' "
+    page, when one is given)? Then it is not fetched again. With the
+    archive's digest of the record, a stored row that has none yet gets it
+    (phase 9, V4)."""
+    found = connection.scalar(text(
+        "SELECT min(id) FROM page WHERE origin = 'archive' "
         "AND warc_filename = :file AND warc_offset = :offset "
-        "AND (CAST(:kind AS text) IS NULL OR kind = :kind))"),
+        "AND (CAST(:kind AS text) IS NULL OR kind = :kind)"),
         {"file": warc_filename, "offset": warc_offset, "kind": kind})
+    if found is not None and archive_digest:
+        connection.execute(text(
+            "UPDATE page SET archive_digest = :digest WHERE origin = "
+            "'archive' AND warc_filename = :file AND warc_offset = :offset "
+            "AND (CAST(:kind AS text) IS NULL OR kind = :kind) "
+            "AND archive_digest IS NULL"),
+            {"file": warc_filename, "offset": warc_offset, "kind": kind,
+             "digest": archive_digest})
+    return found is not None
 
 
 _COLUMNS = ("id, domain, url, kind, origin, crawl, warc_filename, "

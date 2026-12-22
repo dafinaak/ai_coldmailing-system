@@ -356,7 +356,14 @@ def _asked(numbers, evidence):
         numbers[flag] += bool(evidence.get(flag))
 
 
-def judge_industry(connection, profile, group, numbers) -> None:
+# What a firm waits for when a run may not ask the AI (phase 9, V2): the
+# monthly refresh judges with the free stages only; the AI asks with
+# Dafina's word and a budget, every time.
+WAITING_FOR_THE_AI = "waiting: for the AI (Dafina's word)"
+
+
+def judge_industry(connection, profile, group, numbers,
+                   free_only=False) -> None:
     hard = hard_no(profile, group)
     if hard:
         _write(connection, group, profile, "no", "rules",
@@ -378,17 +385,24 @@ def judge_industry(connection, profile, group, numbers) -> None:
                    {"score": score, "threshold": profile.embedding_threshold,
                     "model": profile.embedding_model}, numbers)
             return
+    if free_only:
+        numbers[WAITING_FOR_THE_AI] += 1
+        return
     result, reason, evidence = classify_ai.industry(profile, group)
     _asked(numbers, evidence)
     _write(connection, group, profile, result, "ai", reason,
            {**evidence, "score": score}, numbers)
 
 
-def judge_automation(connection, profile, group, numbers) -> None:
+def judge_automation(connection, profile, group, numbers,
+                     free_only=False) -> None:
     """The old chain's second check, after a "yes": with no text, the firm
     stays unjudged (the old chain: "unsicher" without asking)."""
     if group["home"] is None or len(group["text"]) < MIN_TEXT:
         numbers["waiting: automation check without a page"] += 1
+        return
+    if free_only:
+        numbers[WAITING_FOR_THE_AI] += 1
         return
     result, reason, evidence = classify_ai.automation(profile, group)
     _asked(numbers, evidence)
@@ -403,6 +417,7 @@ def classify_step(session, item) -> dict:
     connection = session.connection()
     uid = item.payload["firma_uid"]
     keys = item.payload.get("profiles")
+    free_only = bool(item.payload.get("free_only"))
     numbers = Counter(firms=1)
     group = facts_of(connection, [uid]).get(uid)
     if group is None:
@@ -411,11 +426,11 @@ def classify_step(session, item) -> dict:
     current = profiles.current(connection)
     todo = pending(group, results_of(connection, [uid])[uid], current, keys)
     for key in todo["industry"]:
-        judge_industry(connection, current[key], group, numbers)
+        judge_industry(connection, current[key], group, numbers, free_only)
     todo = pending(group, results_of(connection, [uid])[uid], current, keys)
     if todo["automation"]:
         judge_automation(connection, current[profiles.AUTOMATION], group,
-                         numbers)
+                         numbers, free_only)
     if not numbers.get("written") and not any(
             key.startswith("waiting") for key in numbers):
         numbers["judged_before"] += 1
@@ -433,12 +448,17 @@ def _current_or_refuse(connection) -> dict:
     return current
 
 
-def plan(connection, codes=None, keys=None, scope="all") -> discovery.Job:
+def plan(connection, codes=None, keys=None, scope="all",
+         free_only=False) -> discovery.Job:
     """The judging run: one step for every firm whose judgments are not all
     the old chain's - so that the same run goes on where it stopped; each
     step judges what is left of its firm. The numbers before (what the hard
     rules decide, what waits for a page, what the AI is asked at most and
-    costs at most) are in the run's params."""
+    costs at most) are in the run's params.
+
+    free_only (phase 9, V2: the monthly refresh): the hard rules and the
+    first stage only; what they leave waits for the AI, which asks only
+    with Dafina's word. A run of its own: its key says so."""
     current = _current_or_refuse(connection)
     uids = in_zone(connection, codes) if codes is not None else None
     groups = facts_of(connection, uids, with_text=False)
@@ -487,6 +507,7 @@ def plan(connection, codes=None, keys=None, scope="all") -> discovery.Job:
                         profile.embedding_threshold]
                   for key, profile in sorted(current.items())}
     params = {"scope": scope, "profiles": keys, **dict(numbers),
+              "free_only": free_only,
               "model": classify_ai.MODEL, "effort": classify_ai.EFFORT,
               "estimated_usd_at_most": round(classify_ai.cost(
                   numbers["estimated_input_tokens"],
@@ -495,8 +516,11 @@ def plan(connection, codes=None, keys=None, scope="all") -> discovery.Job:
     digest = hashlib.sha1(json.dumps(
         [thresholds, keys, classify_ai.MODEL, classify_ai.EFFORT, chosen]
     ).encode()).hexdigest()[:12]
-    steps = [(uid, {"firma_uid": uid, "profiles": keys}) for uid in chosen]
-    return discovery.Job(SOURCE, f"{scope}-{digest}", steps, params)
+    payload = {"free_only": True} if free_only else {}
+    steps = [(uid, {"firma_uid": uid, "profiles": keys, **payload})
+             for uid in chosen]
+    free = "free-" if free_only else ""
+    return discovery.Job(SOURCE, f"{scope}-{free}{digest}", steps, params)
 
 
 # ------------------------------------------------------------- the guard

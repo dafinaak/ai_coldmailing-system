@@ -1,0 +1,14 @@
+# Phase 9 of the Lead Engine (22.12.2026, V1): the schedule every 15
+# minutes. NOT installed - see lead-engine-refresh.service.
+
+[Unit]
+Description=Lead Engine: the schedule every 15 minutes (phase 9)
+
+[Timer]
+OnCalendar=*:0/15
+Persistent=true
+AccuracySec=1min
+Unit=lead-engine-refresh.service
+
+[Install]
+WantedBy=timers.target

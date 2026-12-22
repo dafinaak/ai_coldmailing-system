@@ -55,6 +55,9 @@ LEAD_ENGINE_BEREICHE = [
     ("le-uploads", "/lead-engine/uploads", "Uploads"),
     ("le-overview", "/lead-engine/overview", "Overview"),
     ("le-exclusions", "/lead-engine/exclusions", "Exclusions"),
+    # Phase 9 (22.12.2026): the schedule and the months' numbers.
+    ("le-refresh", "/lead-engine/refresh", "Refresh"),
+    ("le-quality", "/lead-engine/quality", "Quality"),
 ]
 
 

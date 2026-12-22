@@ -107,3 +107,30 @@ def test_a_port_that_is_no_number_is_named_in_the_error(tmp_path):
     with pytest.raises(settings.SettingsError, match="LEAD_ENGINE_DB_PORT"):
         _load(tmp_path, {"LEAD_ENGINE_DB_PASSWORD": PASSWORD,
                          "LEAD_ENGINE_DB_PORT": "abc"})
+
+
+# Phase 9 (22.12.2026): the budgets, prices and limits Dafina sets.
+
+@pytest.mark.parametrize("environ, lines, expected", [
+    ({}, (), None),
+    ({"LEAD_ENGINE_BUDGET_AI_USD": " "}, (), None),
+    ({"LEAD_ENGINE_BUDGET_AI_USD": "12.5"}, (), 12.5),
+    ({}, ("LEAD_ENGINE_BUDGET_AI_USD=40",), 40.0),
+    ({"LEAD_ENGINE_BUDGET_AI_USD": "7"}, ("LEAD_ENGINE_BUDGET_AI_USD=40",),
+     7.0),
+    ({"LEAD_ENGINE_BUDGET_AI_USD": "0"}, (), 0.0),
+])
+def test_a_number_dafina_set_or_none(tmp_path, environ, lines, expected):
+    env_file = tmp_path / ".env"
+    env_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert settings.optional_number("BUDGET_AI_USD", environ,
+                                    env_file) == expected
+
+
+@pytest.mark.parametrize("value", ["zwölf", "-1", "nan", "1,5"])
+def test_a_value_that_is_no_number_is_named(tmp_path, value):
+    with pytest.raises(settings.SettingsError,
+                       match="LEAD_ENGINE_BUDGET_AI_USD"):
+        settings.optional_number("BUDGET_AI_USD",
+                                 {"LEAD_ENGINE_BUDGET_AI_USD": value},
+                                 tmp_path / "none.env")

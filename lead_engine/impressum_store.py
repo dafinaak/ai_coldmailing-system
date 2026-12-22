@@ -303,14 +303,45 @@ GROUP BY domain ORDER BY domain
 """
 
 
-def plan(connection, codes=None, scope="all") -> discovery.Job:
+# The domains whose newest page has a reading with these rules already
+# (phase 9, V4): the reading row is named after the page's address and text.
+_READ_BEFORE = """
+WITH newest AS (
+    SELECT DISTINCT ON (domain) domain, url, content_digest
+    FROM page
+    WHERE domain = ANY(CAST(:domains AS text[]))
+      AND kind IN ('impressum', 'kontakt')
+    ORDER BY domain, kind = 'impressum' DESC, fetched_at DESC, id DESC
+)
+SELECT n.domain FROM newest n
+JOIN source_record s ON s.source = :source
+                    AND s.source_id = n.url || '#' || n.content_digest
+WHERE s.raw->'reading'->>'rules_version' = :rules
+  AND s.raw->'reading'->>'nlp_version' IS NOT DISTINCT FROM :nlp
+"""
+
+
+def plan(connection, codes=None, scope="all",
+         only_new=False) -> discovery.Job:
     """The read run: the newest page of every target domain that has one,
-    read with this version of the rules."""
+    read with this version of the rules.
+
+    only_new (phase 9, V4: the monthly refresh): only the domains whose
+    newest page has no reading with this version of the rules and of the
+    NLP yet - a new page, a changed one, or new rules. A run without it
+    reads every page again, which changes nothing."""
     domains = [domain for domain, _ in impressum_fetch.targets(connection,
                                                                codes)]
     found = connection.execute(text(_WITH_PAGES),
                                {"domains": domains}).all()
     nlp = impressum_nlp.version()
+    read_before = 0
+    if only_new:
+        done = set(connection.scalars(text(_READ_BEFORE), {
+            "domains": [row.domain for row in found], "source": SOURCE,
+            "rules": impressum_rules.RULES_VERSION, "nlp": nlp}))
+        read_before = len(done)
+        found = [row for row in found if row.domain not in done]
     digest = hashlib.sha1(json.dumps(
         [nlp, *[(row.domain, row.newest) for row in found]]).encode()
                           ).hexdigest()[:12]
@@ -318,10 +349,14 @@ def plan(connection, codes=None, scope="all") -> discovery.Job:
                                                     for row in part]})
              for number, part in enumerate(batched(found, STEP), 1)]
     params = {"scope": scope, "targets": len(domains),
-              "with_page": len(found),
+              "with_page": len(found) + read_before,
               "rules_version": impressum_rules.RULES_VERSION,
               "nlp_version": nlp}
-    key = f"{scope}-{impressum_rules.RULES_VERSION}-{digest}"
+    if only_new:
+        params.update(only_new=True, read_before=read_before,
+                      to_read=len(found))
+    new = "new-" if only_new else ""
+    key = f"{scope}-{new}{impressum_rules.RULES_VERSION}-{digest}"
     return discovery.Job(SOURCE, key, steps, params)
 
 

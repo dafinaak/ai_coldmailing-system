@@ -19,7 +19,8 @@ live     the websites the archive has no page of, visited themselves (V4,
          visit is zone 30. Without --zone it needs --all.
 read     the newest page of each firm read with the rules, into
          source_record and, for the firms we have, into their persons,
-         e-mails and fields (lead_engine/impressum_store.py).
+         e-mails and fields (lead_engine/impressum_store.py). --only-new
+         (phase 9): only the pages not read with these rules yet.
 compare  step 9: the heads the rules found against those of the old chain,
          firm by firm (reads only). The rules are good enough when they find
          the same head at 90 % of the firms where the old chain found one.
@@ -230,7 +231,8 @@ def _read(asked, scope, codes) -> dict:
     engine = _engine()
     try:
         with engine.begin() as connection:
-            job = impressum_store.plan(connection, codes, scope)
+            job = impressum_store.plan(connection, codes, scope,
+                                       only_new=asked.only_new)
     finally:
         engine.dispose()
     if asked.dry_run:
@@ -509,7 +511,11 @@ def parser() -> argparse.ArgumentParser:
                           "visited themselves (only with Dafina's word)")
     live.add_argument("--all", action="store_true",
                       help="every zone's websites: without --zone, needed")
-    scoped("read", "the newest page of each firm, read with the rules")
+    read = scoped("read", "the newest page of each firm, read with the "
+                          "rules")
+    read.add_argument("--only-new", action="store_true",
+                      help="only the pages not read with these rules yet "
+                           "(the monthly refresh, phase 9)")
     scoped("compare", "the heads the rules found against the old chain's "
                       "(reads only)", writes=False)
     ai = scoped("ai", "the pages the rules read without a sure head, read "

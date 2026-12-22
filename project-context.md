@@ -531,6 +531,41 @@ vërtetë.
       (22.12, me fazën 8): 3.317 kaluan, 460 u kapërcyen, 50 ranë dhe 1
       skedar s'u lexua. Shtesa ndaj fazës 7 është saktë 144, dhe lista e
       rënieve është e njëjta, emër për emër.
+  - **Faza 9 (rifreskimi mujor dhe puna e rregullt): ndërtuar në Windows
+    më 22.12.2026. Hapi 12, te Mac-u, pret fjalën e Dafinës për çdo hap.
+    Kjo ishte faza e fundit e planit të platformës.**
+    - Plani: `docs/lead-engine-faza9-plan-2026-12-22.md`, miratuar më 22.12
+      ("po vazhdo") me V1–V11 sipas rekomandimeve. Aty janë edhe çka u
+      ndërtua, 19 vendimet e vogla dhe radha për Mac-un.
+    - Një komandë: `werkzeuge/lead-engine-monthly.py`, me `tick`, `plan`,
+      `status`, `resume`, `monitor`, `quality`, `backup` dhe `fetch-osm`.
+      launchd e nis `tick` çdo 15 minuta dhe `monitor --notify` në 09:30;
+      skedarët janë te `deploy/mac/` dhe `deploy/server/`, të
+      painstaluar.
+    - Orari bën vetëm punë falas brenda: çka ka të re te Common Crawl,
+      Overture dhe OSM, faqet e arkivit, leximi me rregulla, firmat,
+      gjykimi pa AI dhe adresat. AI-ja, Dropcontact-i, vizitat live,
+      Reacher-i i vërtetë (përveç V7) dhe ngarkimi te Instantly s'kanë as
+      hap as buton; dalin te raporti i muajit si "pret fjalën tënde".
+    - Rifreskimi niset më 1 të muajit dhe merr vetëm të renë. Hapi i
+      dështuar provohet pas 1, 6 dhe 24 orësh, pastaj ndalet me alarm dhe
+      pret `resume --by <emri>`.
+    - Firmat që ua ndryshoi faqja pas gjykimit s'rigjykohen vetë, dhe
+      vendet që një burim s'i ka më s'fshihen: të dyja vetëm numërohen te
+      raporti i muajit dhe te faqja "Quality" (V4).
+    - Një kopje e provuar në ditë, para hapit të parë që shkruan. Orari
+      heq vetëm kopjet e veta, dhe vetëm kur ka 7 më të reja të provuara.
+    - `monitor`: 23 lloje alarmesh. Çdo alarm ruhet një herë dhe del në
+      krye të "Overview". Njoftimi te Mac-u ka vetëm numra.
+    - Instantly lexohet vetëm pas leximit të parë me dorë: fushatat çdo
+      orë, leximi i plotë një herë në ditë. Vetëm lexim.
+    - Faqet e reja "Refresh" (rifreskimet, hapat, kërkesat dhe katër
+      butona që vetëm e shënojnë kërkesën, vetëm për rolin "team") dhe
+      "Quality" (muajt krah për krah, me shenjë te ndryshimi prej 20 %).
+    - Testet: 167 të reja, të gjitha kalojnë. Suita e plotë në Windows
+      (22.12, me fazën 9): 3.484 kaluan, 460 u kapërcyen, 50 ranë dhe 1
+      skedar s'u lexua. Shtesa ndaj fazës 8 është saktë 167, dhe lista e
+      rënieve është e njëjta, emër për emër.
   - **Hapi tjetër (16.12.2026), vendimi i Dafinës:**
     - **Serveri:** krahasimi me çmime është te
       `docs/lead-engine-server-krahasim-2026-12-16.md`. Rekomandimi:

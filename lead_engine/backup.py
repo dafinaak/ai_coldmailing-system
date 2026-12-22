@@ -31,9 +31,23 @@ How it works:
 A backup on the disk of the database protects against a mistake, not
 against losing the disk. The two files have to be copied somewhere else;
 where to is decided together with the server.
+
+The schedule (phase 9, docs/lead-engine-faza9-plan-2026-12-22.md, V5)
+keeps its backups apart, in backups/schedule/:
+
+- one backup a day, restored as a proof; a third file,
+  <name>.checked.json, says when and what came back;
+- the runs of that day lean on it, not each on one of its own: a run
+  started with LEAD_ENGINE_BACKUP_OF_THE_DAY naming such a backup takes it
+  (reusable()), if it lies in that folder, is whole and was proven less than
+  24 hours ago - else it makes its own, as always;
+- of these backups the 7 newest proven ones stay, and the first proven one
+  of each of the last 3 months. The schedule removes only its own, and only
+  one with at least 7 newer proven ones (to_remove()). A backup made by hand
+  lies in backups/ itself and is never removed by anything.
 """
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import os
@@ -51,6 +65,14 @@ PROJECT = Path(__file__).resolve().parent.parent
 FOLDER = PROJECT / "laeufe" / "lead-engine" / "backups"
 CONTAINER = "lead-engine-db"
 SCRATCH_PREFIX = "lead_engine_restore_"
+
+# The schedule's own backups (phase 9, V5).
+SCHEDULE_FOLDER = FOLDER / "schedule"
+CHECKED = ".checked.json"
+DAY_BACKUP_ENV = "LEAD_ENGINE_BACKUP_OF_THE_DAY"
+REUSE_HOURS = 24
+KEEP_DAILY = 7
+KEEP_MONTHS = 3
 
 # Every table that is ours, in every schema: not the catalog of Postgres,
 # and not what an extension brought along (PostGIS: spatial_ref_sys).
@@ -242,6 +264,121 @@ def verify(dump, *, loaded=None, run=subprocess.run, docker="docker") -> dict:
                           "down - " + "; ".join(differences))
     return {"tables": len(restored), "rows": sum(restored.values()),
             "schema_step": described.get("schema_step")}
+
+
+# ------------------------------------------------ the schedule's backups
+
+def _write_once(path, data) -> None:
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                           0o600), "w", encoding="utf-8") as target:
+        json.dump(data, target, indent=2, ensure_ascii=False, default=str)
+        target.write("\n")
+
+
+def checked_path(dump) -> Path:
+    dump = Path(dump)
+    return dump.with_name(dump.stem + CHECKED)
+
+
+def note_checked(dump, checked: dict, now=None) -> Path:
+    """Write down that a backup came back (phase 9, V5): when, and what was
+    counted. Never written over."""
+    now = now or datetime.now(timezone.utc)
+    path = checked_path(dump)
+    _write_once(path, {"dump": Path(dump).name,
+                       "checked_at": now.isoformat(timespec="seconds"),
+                       **checked})
+    return path
+
+
+def _json_of(path):
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def reusable(dump, now=None, folder=None, hours=REUSE_HOURS):
+    """The backup a run of the schedule may lean on instead of making its
+    own (V5), or None: it lies in the schedule's folder, its dump is whole -
+    the size its description says - and it was restored as a proof less
+    than `hours` ago."""
+    now = now or datetime.now(timezone.utc)
+    folder = Path(folder or SCHEDULE_FOLDER)
+    dump = Path(dump)
+    try:
+        if dump.resolve().parent != folder.resolve():
+            return None
+        size = dump.stat().st_size
+    except OSError:
+        return None
+    described = _json_of(dump.with_suffix(".json"))
+    checked = _json_of(checked_path(dump))
+    if not described or not checked or described.get("bytes") != size:
+        return None
+    try:
+        checked_at = datetime.fromisoformat(checked["checked_at"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not timedelta(0) <= now - checked_at <= timedelta(hours=hours):
+        return None
+    return {"dump": str(dump), "reused": True,
+            "checked_at": checked["checked_at"],
+            "tables": checked.get("tables"), "rows": checked.get("rows"),
+            "schema_step": described.get("schema_step")}
+
+
+def schedule_backups(folder=None) -> list[dict]:
+    """The schedule's backups, newest first: when each was made, its size,
+    and whether it was proven."""
+    folder = Path(folder or SCHEDULE_FOLDER)
+    found = []
+    for dump in sorted(folder.glob("*.dump")) if folder.exists() else []:
+        described = _json_of(dump.with_suffix(".json")) or {}
+        checked = _json_of(checked_path(dump))
+        try:
+            made = datetime.fromisoformat(described["created_at"])
+        except (KeyError, TypeError, ValueError):
+            made = datetime.fromtimestamp(dump.stat().st_mtime, timezone.utc)
+        found.append({"dump": dump, "created_at": made,
+                      "bytes": dump.stat().st_size,
+                      "checked": bool(checked),
+                      "checked_at": (checked or {}).get("checked_at")})
+    return sorted(found, key=lambda entry: entry["created_at"], reverse=True)
+
+
+def to_remove(backups, keep_daily=KEEP_DAILY, keep_months=KEEP_MONTHS):
+    """Which of the schedule's backups may go (V5): every one with at least
+    keep_daily newer proven ones, except the first proven one of each of
+    the last keep_months months."""
+    proven = [entry for entry in backups if entry["checked"]]
+    if len(proven) <= keep_daily:
+        return []
+    kept_months = {}
+    for entry in sorted(proven, key=lambda entry: entry["created_at"]):
+        kept_months.setdefault(entry["created_at"].strftime("%Y-%m"),
+                               entry["dump"])
+    newest_months = sorted(kept_months)[-keep_months:]
+    keep = {kept_months[month] for month in newest_months}
+    limit = proven[keep_daily - 1]["created_at"]
+    return [entry["dump"] for entry in backups
+            if entry["created_at"] < limit and entry["dump"] not in keep]
+
+
+def remove(dumps, folder=None) -> list[str]:
+    """Take the schedule's backups away, with their two notes. Refuses
+    anything outside the schedule's folder."""
+    folder = Path(folder or SCHEDULE_FOLDER).resolve()
+    removed = []
+    for dump in dumps:
+        dump = Path(dump)
+        if dump.resolve().parent != folder:
+            raise BackupError(f"{dump} is not one of the schedule's backups; "
+                              "it is not removed")
+        for path in (dump, dump.with_suffix(".json"), checked_path(dump)):
+            path.unlink(missing_ok=True)
+        removed.append(dump.name)
+    return removed
 
 
 def main(argv=None) -> int:

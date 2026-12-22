@@ -1,0 +1,29 @@
+# Phase 9 of the Lead Engine (22.12.2026, V1): one start of the schedule.
+# Started every 15 minutes by lead-engine-refresh.timer.
+#
+# NOT installed. The move to the server is a step of its own, with
+# Dafina's word. The user and the paths are the ones planned; check them
+# when the server is rented. Install (as root):
+#   cp deploy/server/lead-engine-refresh.service \
+#      deploy/server/lead-engine-refresh.timer /etc/systemd/system/
+#   systemctl daemon-reload
+#   systemctl enable --now lead-engine-refresh.timer
+#
+# Exit 2 is no failure: another start is at work ("busy"). A start works at
+# most 50 minutes, but a step without --minutes may take up to 6 hours;
+# while it runs the timer starts nothing new, so there is no time limit
+# here.
+
+[Unit]
+Description=Lead Engine: one start of the schedule (phase 9)
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+User=leadengine
+WorkingDirectory=/opt/lead-engine/app
+ExecStart=/opt/lead-engine/app/.venv/bin/python werkzeuge/lead-engine-monthly.py tick
+SuccessExitStatus=2
+TimeoutStartSec=infinity
+Nice=10

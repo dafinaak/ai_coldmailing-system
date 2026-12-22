@@ -21,6 +21,13 @@ Plan: docs/lead-engine-faza7-plan-2026-12-21.md, approved by Dafina on
   approvals, the uploads to Instantly and the campaigns are only shown
   here. Approving, uploading and Dafina's word for a start are given with
   werkzeuge/lead-engine-instantly.py; no page uploads or starts anything.
+- Phase 9 (22.12.2026, docs/lead-engine-faza9-plan-2026-12-22.md, V6, V8,
+  V9): the pages "Refresh" and "Quality", and the open alerts on top of
+  the overview. The four buttons of "Refresh" - a refresh, a reading of
+  Instantly, a backup, a look of the monitor - only write a request
+  (run_request) with the name of who pressed them, and only the role "team"
+  presses them. The next start of the schedule does the work, within 15
+  minutes, and only free work: no paid step and no upload has a button.
 """
 from __future__ import annotations
 
@@ -74,6 +81,32 @@ MISSING_NAMES = {"no_head": "no head found",
                  "not_valid": "address not valid"}
 SOURCE_ORIGIN = {"published": "website", "generated": "engine",
                  "dropcontact": "Dropcontact", "history": "history"}
+STEP_NAMES = {"releases": "What is new at the sources",
+              "cc_index": "Common Crawl: the index of the new crawls",
+              "cc_read": "Common Crawl: the firms",
+              "overture": "Overture: the firms",
+              "osm_download": "OSM: the newest file",
+              "osm_read": "OSM: the firms",
+              "impressum_fetch": "Impressum pages from the archive",
+              "impressum_read": "Impressum pages read with rules (new only)",
+              "companies_create": "New firms",
+              "companies_merge": "Merges on strong evidence",
+              "companies_proposals": "Proposals for a person",
+              "home_pages": "Home pages from the archive",
+              "classify_free": "The judgment, free stages only",
+              "home_emails": "Addresses on the home pages",
+              "mx": "Mail servers (DNS)",
+              "learn": "Address formats learned",
+              "candidates": "Address guesses",
+              "tidy": "Old downloads taken away",
+              "quality": "The month's numbers kept"}
+ROUTINE_NAMES = {"backup": "Backup of the day",
+                 "instantly_status": "Instantly: the campaigns (hourly)",
+                 "instantly_read": "Instantly: the whole reading (daily)",
+                 "recheck": "Recheck of addresses on waiting lists",
+                 "monitor": "Monitor"}
+REQUEST_NAMES = {"refresh": "Refresh", "instantly": "Read Instantly",
+                 "backup": "Backup", "monitor": "Check"}
 
 
 class _Unavailable(Exception):
@@ -91,6 +124,7 @@ def add_filters(env) -> None:
     env.filters["le_time"] = _time
     env.filters["le_day"] = _day
     env.filters["le_number"] = _number
+    env.filters["le_amount"] = _amount
 
 
 def _moment(value):
@@ -121,6 +155,22 @@ def _number(value) -> str:
         return f"{int(value):,}"
     except (TypeError, ValueError):
         return str(value if value is not None else "—")
+
+
+def _amount(value) -> str:
+    """A number of the page "Quality": whole numbers with their thousands,
+    shares and money with at most four places."""
+    if value is None:
+        return "—"
+    if isinstance(value, bool):
+        return str(value)
+    if isinstance(value, int):
+        return f"{value:,}"
+    if isinstance(value, float):
+        if round(value, 4) == 0:     # also -0.0 and -0.00001
+            return "0"
+        return f"{value:,.4f}".rstrip("0").rstrip(".")
+    return str(value)
 
 
 def engine_of(request: Request):
@@ -502,14 +552,106 @@ def firm_page(request: Request, uid: str):
 @router.get("/overview")
 def overview_page(request: Request):
     def build():
-        from lead_engine import dashboard, push_status
+        from lead_engine import dashboard, monitor, push_status
         with dashboard.reading(engine_of(request)) as connection:
             found = dashboard.overview(connection)
             warnings = push_status.warnings(connection)
+            alerts = monitor.open_alerts(connection)
         return _page(request, "overview.html", data=found,
-                     upload_warnings=warnings,
+                     upload_warnings=warnings, alerts=alerts,
                      profile_names=PROFILE_NAMES, role_names=ROLE_NAMES,
                      origin_names=SOURCE_ORIGIN)
+    return _answer(request, build)
+
+
+# ------------------------------------------- refresh and quality (phase 9)
+
+def releases_said(found) -> list:
+    """What a refresh found new at the sources, in short words."""
+    found = found or {}
+    said = []
+    crawl = found.get("common_crawl")
+    if isinstance(crawl, dict):
+        if crawl.get("error"):
+            said.append(f"Common Crawl not asked: {crawl['error']}")
+        else:
+            new = crawl.get("to_read") or []
+            said.append("Common Crawl: " + (", ".join(map(str, new)) if new
+                                            else "nothing new"))
+    overture = found.get("overture")
+    if isinstance(overture, dict):
+        if overture.get("error"):
+            said.append(f"Overture not asked: {overture['error']}")
+        elif overture.get("newest"):
+            said.append(f"Overture {overture['newest']}" + (
+                ": read before" if overture.get("read_before") else ": new"))
+    osm = found.get("osm")
+    if isinstance(osm, dict):
+        if osm.get("error"):
+            said.append(f"OSM not asked: {osm['error']}")
+        elif osm.get("day"):
+            said.append(f"OSM of {osm['day']}" + (
+                ": on disk" if osm.get("on_disk") else ": to download"))
+    return said
+
+
+def _refresh_page(request: Request, asked=None, error=None,
+                  status_code=200):
+    from lead_engine import dashboard, refresh
+    with dashboard.reading(engine_of(request)) as connection:
+        found = refresh.status(connection)
+        instantly_refused = refresh.instantly_button_refused(connection)
+        busy = refresh.busy_run(connection)
+    shown = None
+    if asked is not None:
+        shown = next((row for row in found["requests"]
+                      if row["id"] == asked), None)
+    return _page(request, "refresh.html", status_code=status_code,
+                 data=found, asked=shown, error=error,
+                 actions=refresh.ACTIONS,
+                 instantly_refused=instantly_refused,
+                 busy=busy._asdict() if busy is not None else None,
+                 releases_said=releases_said, step_names=STEP_NAMES,
+                 routine_names=ROUTINE_NAMES, request_names=REQUEST_NAMES)
+
+
+@router.get("/refresh")
+def refresh_page(request: Request):
+    asked = _int(request.query_params.get("asked"))
+    return _answer(request, lambda: _refresh_page(request, asked=asked))
+
+
+@router.post("/requests")
+async def ask_for_work(request: Request):
+    """A button of the page "Refresh" (V9): it only writes the request."""
+    form = await request.form()
+
+    def work():
+        from lead_engine import dashboard, refresh
+        engine = engine_of(request)
+        name = _team_only(request)
+        try:
+            with dashboard.writing(engine) as connection:
+                found = refresh.ask(connection, form.get("action"), name)
+        except refresh.RequestRefused as error:
+            return _refresh_page(request, error=str(error), status_code=400)
+        return RedirectResponse(f"/lead-engine/refresh?asked={found['id']}",
+                                status_code=303)
+    return await run_in_threadpool(_answer, request, work)
+
+
+@router.get("/quality")
+def quality_page(request: Request):
+    def build():
+        from lead_engine import dashboard, quality
+        with dashboard.reading(engine_of(request)) as connection:
+            found = quality.months(connection)
+        newest = found[0] if found else None
+        return _page(request, "quality.html",
+                     table=quality.side_by_side(found), newest=newest,
+                     waiting=((newest or {}).get("usage") or {}).get(
+                         "waiting_for_word") or [],
+                     share=quality.CHANGE)
     return _answer(request, build)
 
 

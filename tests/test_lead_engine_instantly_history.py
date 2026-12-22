@@ -171,3 +171,26 @@ def test_an_address_that_comes_later_is_marked_at_the_next_reading(engine):
     store(engine, [lead("jm@beispiel.example", status=-1)])
     assert addresses(engine)["jm@beispiel.example"].status == "bounced"
     assert len(checks(engine)) == 1
+
+
+# ------------------------------------- the hourly look (phase 9, V10)
+
+def test_the_hourly_look_reads_only_the_campaigns_and_their_status(engine):
+    fake = FakeInstantly([{**CAMPAIGN, "status": 0},
+                          {"id": "c-2", "name": "Zweite", "status": 1}],
+                         {})
+    reader = history.Reader("test-key", session=fake)
+    with engine.begin() as connection:
+        numbers = history.note_statuses(connection, reader)
+    assert numbers == {"campaigns": 2, "status_changed": 2}
+    assert {method for method, _ in fake.asked} == {"GET"}
+    assert sql(engine, "SELECT campaign_id, status, source FROM "
+                       "campaign_status ORDER BY campaign_id") == [
+        ("c-1", 0, "status"), ("c-2", 1, "status")]
+    # Seen again unchanged: nothing is written. Changed: one row more.
+    fake.campaigns[0]["status"] = 1
+    with engine.begin() as connection:
+        assert history.note_statuses(connection, reader) == {
+            "campaigns": 2, "status_changed": 1}
+    assert len(sql(engine, "SELECT * FROM campaign_status")) == 3
+    assert sql(engine, "SELECT * FROM send_event") == []

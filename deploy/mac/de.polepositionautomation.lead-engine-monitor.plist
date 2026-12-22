@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Phase 9 of the Lead Engine (22.12.2026, V6): the monitor every morning
+     at 09:30, with the notification (the command is below).
+     It keeps what is wrong as alerts (each one once) and tells the new ones
+     with a notification of the Mac: numbers and kinds only, never a name.
+     It changes nothing else. The schedule also starts it after every step
+     that failed.
+
+     NOT installed. Dafina installs it herself, together with the schedule
+     (docs/lead-engine-faza9-plan-2026-12-22.md, step 12):
+       cp deploy/mac/de.polepositionautomation.lead-engine-monitor.plist \
+          ~/Library/LaunchAgents/
+       launchctl load ~/Library/LaunchAgents/de.polepositionautomation.lead-engine-monitor.plist
+
+     Away again:
+       launchctl unload ~/Library/LaunchAgents/de.polepositionautomation.lead-engine-monitor.plist
+       rm ~/Library/LaunchAgents/de.polepositionautomation.lead-engine-monitor.plist
+
+     09:30 and not at night, like the copy of the old system's backups: a
+     sleeping Mac does nothing, and launchd makes up a missed time as soon
+     as the Mac is awake. -->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>de.polepositionautomation.lead-engine-monitor</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/sh</string>
+        <string>-lc</string>
+        <string>cd "$HOME/Documents/AI Coldmailing system" &amp;&amp; .venv/bin/python werkzeuge/lead-engine-monthly.py monitor --notify</string>
+    </array>
+
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key><integer>9</integer>
+        <key>Minute</key><integer>30</integer>
+    </dict>
+
+    <key>StandardOutPath</key>
+    <string>/tmp/lead-engine-monitor.log</string>
+    <key>StandardErrorPath</key>
+    <string>/tmp/lead-engine-monitor.log</string>
+
+    <key>RunAtLoad</key>
+    <false/>
+</dict>
+</plist>

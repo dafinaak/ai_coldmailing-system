@@ -1,7 +1,7 @@
 """The tables of the Lead Engine: one Postgres database with PostGIS.
 
 The eleven tables of the plan (docs/lead-engine-platform-plan-2026-12-15.md,
-part 11) and fourteen more:
+part 11) and twenty more:
 
 - company_merge: every merge of two companies, with its evidence, so it
   can be undone (Dafina, 15.12.2026);
@@ -24,6 +24,11 @@ part 11) and fourteen more:
   upload of it into Instantly with what became of each person, the status
   of the campaigns as seen, and Dafina's word that a campaign may start
   (phase 8, docs/lead-engine-faza8-plan-2026-12-21.md, V2, V3, V4, V10).
+- refresh_run, refresh_step, run_request, routine_run, alert,
+  quality_snapshot: the monthly refresh and its steps, the buttons pressed
+  on a page, the routines of the schedule, what the monitor found wrong,
+  and the numbers of every month (phase 9, docs/lead-engine-faza9-plan-
+  2026-12-22.md, V1-V10).
 
 Rules the database itself holds, whatever the code above it does:
 
@@ -240,6 +245,10 @@ class SourceRecord(Base):
     discovery_run_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("discovery_run.id"))
     created_at: Mapped[datetime] = _now()
+    # When a reading of the source last saw it, changed or not (phase 9,
+    # V4): a place a newer reading no longer has keeps its row and an older
+    # date. Empty: not read since phase 9.
+    last_seen_at: Mapped[Optional[datetime]]
 
     __table_args__ = (
         UniqueConstraint("source", "source_id"),
@@ -745,11 +754,12 @@ class CampaignStatus(Base):
     name: Mapped[Optional[str]]
     status: Mapped[int] = mapped_column(Integer)
     seen_at: Mapped[datetime] = _now()
-    # history: the reading of Instantly; push: an upload, before a batch.
+    # history: the reading of Instantly; push: an upload, before a batch;
+    # status: the hourly look at the campaigns of the schedule (phase 9).
     source: Mapped[str]
 
     __table_args__ = (
-        _one_of("source", "history", "push"),
+        _one_of("source", "history", "push", "status"),
         Index("ix_campaign_status_campaign_id", "campaign_id", "seen_at"),
     )
 
@@ -771,6 +781,158 @@ class SendApproval(Base):
     __table_args__ = (
         CheckConstraint("btrim(approved_by) <> ''", name="approved_by_named"),
         Index("ix_send_approval_campaign_id", "campaign_id"),
+    )
+
+
+class RefreshRun(Base):
+    """One refresh of the whole index (phase 9, V1-V3): the month's, or one
+    a person asked for on a page. What was new at the sources is kept with
+    it, so a run that is cut off goes on with the same versions."""
+    __tablename__ = "refresh_run"
+
+    id: Mapped[int] = _id()
+    # month-2027-01, or request-<id of the run_request>.
+    key: Mapped[str] = mapped_column(unique=True)
+    kind: Mapped[str]
+    # running; done; stopped: a step failed its last try and waits for a
+    # person (werkzeuge/lead-engine-monthly.py resume).
+    status: Mapped[str] = mapped_column(server_default="running")
+    releases: Mapped[dict[str, Any]] = _json()
+    counts: Mapped[dict[str, Any]] = _json()
+    requested_by: Mapped[Optional[str]]
+    started_at: Mapped[datetime] = _now()
+    completed_at: Mapped[Optional[datetime]]
+
+    __table_args__ = (
+        _one_of("kind", "monthly", "requested"),
+        _one_of("status", "running", "done", "stopped"),
+        CheckConstraint("(status = 'running') = (completed_at IS NULL)",
+                        name="completed_has_date"),
+    )
+
+
+class RefreshStep(Base):
+    """One step of a refresh: which command, how it ended, how often it was
+    tried. Only free steps that touch nobody outside are ever here (V2)."""
+    __tablename__ = "refresh_step"
+
+    id: Mapped[int] = _id()
+    refresh_run_id: Mapped[int] = mapped_column(ForeignKey("refresh_run.id"))
+    position: Mapped[int] = mapped_column(Integer)
+    name: Mapped[str]
+    # pending; done; skipped: nothing new for it; failed: its last try
+    # failed too.
+    status: Mapped[str] = mapped_column(server_default="pending")
+    # The failed tries; a start that was only not finished is no try.
+    tries: Mapped[int] = mapped_column(Integer, server_default="0")
+    not_before: Mapped[Optional[datetime]]
+    started_at: Mapped[Optional[datetime]]
+    finished_at: Mapped[Optional[datetime]]
+    exit_code: Mapped[Optional[int]] = mapped_column(Integer)
+    counts: Mapped[dict[str, Any]] = _json()
+    error: Mapped[Optional[str]]
+    # The output of its commands, below laeufe/lead-engine/phase9/.
+    log_file: Mapped[Optional[str]]
+
+    __table_args__ = (
+        UniqueConstraint("refresh_run_id", "name"),
+        UniqueConstraint("refresh_run_id", "position"),
+        _one_of("status", "pending", "done", "skipped", "failed"),
+        Index("ix_refresh_step_refresh_run_id", "refresh_run_id"),
+    )
+
+
+class RunRequest(Base):
+    """A button pressed on a page (phase 9, V9): it only asks. The schedule
+    does the work at its next start, and only free work."""
+    __tablename__ = "run_request"
+
+    id: Mapped[int] = _id()
+    action: Mapped[str]
+    requested_by: Mapped[str]
+    requested_at: Mapped[datetime] = _now()
+    taken_at: Mapped[Optional[datetime]]
+    finished_at: Mapped[Optional[datetime]]
+    outcome: Mapped[Optional[str]]
+
+    __table_args__ = (
+        _one_of("action", "refresh", "instantly", "backup", "monitor"),
+        CheckConstraint("btrim(requested_by) <> ''",
+                        name="requested_by_named"),
+        Index("ix_run_request_open", "id",
+              postgresql_where=text("finished_at IS NULL")),
+    )
+
+
+class RoutineRun(Base):
+    """One run of a routine of the schedule (phase 9): the day's backup,
+    the hourly look at the campaigns of Instantly, the daily reading, the
+    recheck of addresses about to be used, the monitor."""
+    __tablename__ = "routine_run"
+
+    id: Mapped[int] = _id()
+    name: Mapped[str]
+    status: Mapped[str] = mapped_column(server_default="running")
+    counts: Mapped[dict[str, Any]] = _json()
+    error: Mapped[Optional[str]]
+    request_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("run_request.id"))
+    started_at: Mapped[datetime] = _now()
+    finished_at: Mapped[Optional[datetime]]
+
+    __table_args__ = (
+        _one_of("name", "backup", "instantly_status", "instantly_read",
+                "recheck", "monitor"),
+        _one_of("status", "running", "done", "failed", "skipped"),
+        CheckConstraint("(status = 'running') = (finished_at IS NULL)",
+                        name="finished_has_date"),
+        Index("ix_routine_run_name_started_at", "name", "started_at"),
+    )
+
+
+class Alert(Base):
+    """Something the monitor found wrong (phase 9, V6), kept once while it
+    lasts: when it was first and last seen, and whether it was told. Its
+    text has numbers, never the name of a person."""
+    __tablename__ = "alert"
+
+    id: Mapped[int] = _id()
+    kind: Mapped[str]
+    # What exactly: a step, a campaign; empty when the kind says it all.
+    key: Mapped[str] = mapped_column(server_default="")
+    message: Mapped[str]
+    numbers: Mapped[dict[str, Any]] = _json()
+    first_seen: Mapped[datetime] = _now()
+    last_seen: Mapped[datetime] = _now()
+    times: Mapped[int] = mapped_column(Integer, server_default="1")
+    notified_at: Mapped[Optional[datetime]]
+    resolved_at: Mapped[Optional[datetime]]
+
+    __table_args__ = (
+        Index("uq_alert_open", "kind", "key", unique=True,
+              postgresql_where=text("resolved_at IS NULL")),
+        Index("ix_alert_last_seen", "last_seen"),
+    )
+
+
+class QualitySnapshot(Base):
+    """The numbers of a month (phase 9, V8): part 15 of the plan, the costs
+    and the use of the services. Taken at the end of every refresh, so the
+    months can be set side by side."""
+    __tablename__ = "quality_snapshot"
+
+    id: Mapped[int] = _id()
+    month: Mapped[str]
+    taken_at: Mapped[datetime] = _now()
+    refresh_run_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("refresh_run.id"))
+    metrics: Mapped[dict[str, Any]] = _json()
+    costs: Mapped[dict[str, Any]] = _json()
+    usage: Mapped[dict[str, Any]] = _json()
+
+    __table_args__ = (
+        CheckConstraint("month ~ '^[0-9]{4}-[0-9]{2}$'", name="month_shape"),
+        Index("ix_quality_snapshot_month", "month", "taken_at"),
     )
 
 
@@ -835,6 +997,10 @@ class Page(Base):
     # When the page was fetched: by Common Crawl, or by us.
     fetched_at: Mapped[datetime]
     created_at: Mapped[datetime] = _now()
+    # Common Crawl's digest of the record (archive pages, phase 9, V4): a
+    # newer capture of the same address with the same digest is the same
+    # text, and is not fetched again.
+    archive_digest: Mapped[Optional[str]]
 
     __table_args__ = (
         # One row per address, text and kind: a website of one page has its

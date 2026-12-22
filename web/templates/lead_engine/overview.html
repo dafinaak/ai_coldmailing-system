@@ -10,6 +10,15 @@
     </div>
   </header>
 
+  {% if alerts %}
+  <div class="le-warnung">
+    <strong>{{ alerts|length }} open alert{% if alerts|length != 1 %}s{% endif %}</strong> · see <a href="/lead-engine/refresh">Refresh</a>
+    <ul style="margin: 6px 0 0; padding-left: 18px;">
+      {% for alert in alerts %}<li>{{ alert.message }} <span class="le-gedaempft">since {{ alert.first_seen|le_time }}{% if alert.times > 1 %} · seen {{ alert.times }} times{% endif %}</span></li>{% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
   {% for warning in upload_warnings %}
   <div class="le-warnung">{{ warning }} See <a href="/lead-engine/uploads">Uploads</a>.</div>
   {% endfor %}

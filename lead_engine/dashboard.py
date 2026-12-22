@@ -44,7 +44,8 @@ def reading(engine, seconds=SECONDS):
 @contextmanager
 def writing(engine, seconds=SECONDS):
     """For the three things a page may write (V12): a saved search, a
-    manual exclusion, an export's record."""
+    manual exclusion, an export's record - and, since phase 9 (V9), the
+    request of a button of the page "Refresh"."""
     with engine.begin() as connection:
         connection.execute(text(
             f"SET LOCAL statement_timeout = {int(seconds * 1000)}"))

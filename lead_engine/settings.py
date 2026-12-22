@@ -107,6 +107,27 @@ def load(environ=None, env_file=_PROJECT_ENV) -> Settings:
         reacher_real_checks=value("REACHER_REAL_CHECKS").lower() in ON)
 
 
+def optional_number(name, environ=None, env_file=_PROJECT_ENV):
+    """A number Dafina may set (phase 9: a budget, a monthly limit), as
+    LEAD_ENGINE_<name> in the environment or in .env; None when it is not
+    set. A value that is not a number is refused, not taken for none: a
+    limit that was meant is never dropped without a word."""
+    environ = os.environ if environ is None else environ
+    if env_file is _PROJECT_ENV:
+        env_file = ENV_FILE
+    key = PREFIX + name
+    value = environ.get(key) or _from_file(env_file).get(key) or ""
+    if not value.strip():
+        return None
+    try:
+        number = float(value)
+    except ValueError:
+        raise SettingsError(f"{key} is not a number: {value!r}") from None
+    if number < 0 or number != number:
+        raise SettingsError(f"{key} cannot be below 0: {value!r}")
+    return number
+
+
 def database_url(settings: Settings, database=None) -> URL:
     """The URL of the database, or of another one on the same server.
 

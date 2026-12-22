@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Phase 9 of the Lead Engine (22.12.2026, V1): one start of the schedule
+     every 15 minutes - werkzeuge/lead-engine-monthly.py tick.
+     Only free work that touches nobody outside; what pays or reaches
+     somebody waits for Dafina's word, in the terminal.
+
+     NOT installed. Dafina installs it herself, after the first refresh
+     started and followed by hand (docs/lead-engine-faza9-plan-2026-12-22.md,
+     step 12):
+       cp deploy/mac/de.polepositionautomation.lead-engine-refresh.plist \
+          ~/Library/LaunchAgents/
+       launchctl load ~/Library/LaunchAgents/de.polepositionautomation.lead-engine-refresh.plist
+
+     Away again:
+       launchctl unload ~/Library/LaunchAgents/de.polepositionautomation.lead-engine-refresh.plist
+       rm ~/Library/LaunchAgents/de.polepositionautomation.lead-engine-refresh.plist
+
+     A start that finds another at work says "busy" and ends (exit 2). The
+     state is in the database, not here: while the Mac sleeps the work only
+     waits, and the next start goes on where the last one stopped. Each step
+     writes its own log in laeufe/lead-engine/phase9/; this file's output is
+     only what a start said. macOS may ask once for access to the folder
+     Documents. -->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>de.polepositionautomation.lead-engine-refresh</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/sh</string>
+        <string>-lc</string>
+        <string>cd "$HOME/Documents/AI Coldmailing system" &amp;&amp; .venv/bin/python werkzeuge/lead-engine-monthly.py tick</string>
+    </array>
+
+    <key>StartInterval</key>
+    <integer>900</integer>
+
+    <key>StandardOutPath</key>
+    <string>/tmp/lead-engine-refresh.log</string>
+    <key>StandardErrorPath</key>
+    <string>/tmp/lead-engine-refresh.log</string>
+
+    <key>RunAtLoad</key>
+    <false/>
+</dict>
+</plist>

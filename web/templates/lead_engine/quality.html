@@ -1,0 +1,59 @@
+{% extends "layout.html" %}
+{% block titel %}Lead Engine · Quality{% endblock %}
+{% block inhalt %}
+<div class="seite seite--breit">
+  <header class="le-kopf">
+    <div>
+      <span class="le-bereich">Lead Engine</span>
+      <h1>Quality</h1>
+      <p class="le-hilfe">The numbers of each month, kept at the end of the month's refresh, side by side. A number that moved by {{ '%.0f'|format(share * 100) }} % or more against the month on its left is marked. The thresholds of quality are Dafina's, set after two months with real data; until then the marks only show. Costs are never added across currencies.</p>
+    </div>
+  </header>
+
+  {% if not table.months %}
+  <div class="leer-kasten"><div class="leer-kasten-titel">No month kept yet.</div><p class="le-hilfe">The first is kept at the end of the first refresh. By hand: <span class="le-befehl">werkzeuge/lead-engine-monthly.py quality --snapshot</span></p></div>
+  {% else %}
+  {% for section in table.sections %}
+  <section class="le-abschnitt">
+    <h2>{{ section.title }}</h2>
+    <div class="le-tabelle-rahmen"><table class="le-tabelle">
+      <thead><tr><th>Number</th>{% for month in table.months %}<th class="le-zahl">{{ month }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for row in section.rows %}
+      <tr>
+        <td>{{ row.label }}</td>
+        {% for value in row["values"] %}
+        {% set mark = row.marks[loop.index0] %}
+        <td class="le-zahl">{{ value|le_amount }}{% if mark %} <span class="le-marke le-marke--warn" title="{{ mark.before|le_amount }} → {{ mark.now|le_amount }}">{% if mark.change is none %}from 0{% else %}{{ '%+.0f'|format(mark.change * 100) }} %{% endif %}</span>{% endif %}</td>
+        {% endfor %}
+      </tr>
+      {% else %}
+      <tr><td colspan="{{ table.months|length + 1 }}" class="le-gedaempft">Nothing counted.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+  {% endfor %}
+
+  <section class="le-abschnitt">
+    <h2>Waits for Dafina's word</h2>
+    <p class="le-hilfe">Counted {{ newest.taken_at|le_time }}, for {{ newest.month }}. Each command shows the exact numbers first; nothing here pays or starts anything.</p>
+    {% if not waiting %}<p class="le-gedaempft">Nothing counted.</p>{% else %}
+    <div class="le-tabelle-rahmen"><table class="le-tabelle">
+      <thead><tr><th>What</th><th>How many</th><th>At most</th><th>Shown first with</th></tr></thead>
+      <tbody>
+      {% for item in waiting %}
+      <tr>
+        <td>{{ item.what }}</td>
+        <td class="le-zahl">{% if item.count is none %}<span class="le-marke le-marke--aus">not counted</span>{% else %}{{ item.count|le_number }} {{ item.unit }}{% endif %}</td>
+        <td>{% if item.error %}<span class="le-gedaempft">{{ item.error }}</span>{% elif item.cost %}{% if item.cost.usd_about is defined %}about ${{ '%.2f'|format(item.cost.usd_about) }}{% endif %}{% if item.cost.credits_at_most is defined %}{{ item.cost.credits_at_most|le_number }} credits{% if item.cost.eur_at_most is defined %} · {{ '%.2f'|format(item.cost.eur_at_most) }} EUR{% endif %}{% endif %}{% else %}<span class="le-gedaempft">—</span>{% endif %}</td>
+        <td><span class="le-befehl">{{ item.command }}</span></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

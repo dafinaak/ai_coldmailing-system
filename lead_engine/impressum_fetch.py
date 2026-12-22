@@ -22,6 +22,12 @@ one page a second; after a refusal a minute's wait; after three refusals in
 a row the run stops by itself, and the steps that are left wait for the
 next start. A record stored before is never fetched again.
 
+Since phase 9 (docs/lead-engine-faza9-plan-2026-12-22.md, V4) a newer
+capture is not fetched either when its text is one we have: Common Crawl
+gives every record the digest of its content, and a page of the same
+address and kind stored with that digest is the same text. Such a place is
+counted as "same_text_before".
+
 Nothing here reads a page's content: that is lead_engine/impressum_store.py.
 """
 from __future__ import annotations
@@ -103,7 +109,8 @@ def targets(connection, codes=None) -> list[tuple]:
             kontakt, "kontakt")
         place = None if not page else {
             "domain": domain, "kind": kind,
-            **{name: page[name] for name in _PLACE}}
+            **{name: page[name] for name in _PLACE},
+            "digest": page.get("digest")}
         found.append((domain, place))
     return found
 
@@ -150,10 +157,15 @@ def fetch_places(connection, places) -> Counter:
     numbers = Counter(pages=len(places))
     brake = cc_index.Brake(WAIT, WAIT_AFTER_REFUSAL, STOP_AFTER)
     for place in places:
+        digest = place.get("digest")
         if pages.in_archive_already(connection, place["warc_filename"],
                                     place["warc_record_offset"],
-                                    place["kind"]):
+                                    place["kind"], digest):
             numbers["stored_before"] += 1
+            continue
+        if pages.same_text_in_archive(connection, place["url"], place["kind"],
+                                      digest):
+            numbers["same_text_before"] += 1
             continue
         while True:
             try:
@@ -187,7 +199,7 @@ def fetch_places(connection, places) -> Counter:
             http_status=record["status"], crawl=place["crawl"],
             warc_filename=place["warc_filename"],
             warc_offset=place["warc_record_offset"],
-            warc_length=place["warc_record_length"]))
+            warc_length=place["warc_record_length"], archive_digest=digest))
         numbers["stored" if new else "same_page"] += 1
     return numbers
 

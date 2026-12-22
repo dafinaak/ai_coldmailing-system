@@ -164,7 +164,7 @@ WHERE ch.primary_uid = ANY(CAST(:uids AS text[]))
   AND NOT EXISTS (SELECT 1 FROM email v WHERE v.person_id = p.id
                   AND v.kind = 'personal'
                   AND v.status IN ('valid', 'catch_all')
-                  AND v.last_check >= now() - interval '90 days')
+                  AND v.last_check >= now() - interval '{fresh} days')
   AND EXISTS (SELECT 1 FROM email e WHERE e.person_id = p.id
               AND e.kind = 'personal' AND ({wanted}))
 ORDER BY p.id
@@ -173,7 +173,39 @@ ORDER BY p.id
 _UNCHECKED = ("e.status = 'unchecked' AND (e.origin <> 'generated' "
               "OR e.confidence > 0)")
 _STALE = ("e.status IN ('valid', 'catch_all', 'risky', 'unknown') AND "
-          "e.last_check < now() - interval '90 days'")
+          "e.last_check < now() - interval '{days} days'")
+
+# Phase 9, V7: the addresses about to be used are checked again before the
+# 90 days are over - ten days ahead - and only these, not every old one.
+BEFORE_USE_DAYS = 80
+# A list older than this is no longer about to be used: a new one is made.
+WAITING_EXPORT_DAYS = 90
+
+# The heads of the lists that wait: on a sheet that may go out, not
+# uploaded to Instantly yet, with an address checked longer ago than the
+# days given.
+_WAITING = """
+SELECT DISTINCT r.person_id
+FROM export_row r
+JOIN export x ON x.id = r.export_id
+JOIN email e ON e.id = r.email_id
+WHERE r.person_id IS NOT NULL
+  AND r.sheet IN ('send', 'impressum_only')
+  AND x.created_at >= now() - CAST(:export_days AS integer) * interval '1 day'
+  AND e.status IN ('valid', 'catch_all', 'risky', 'unknown')
+  AND e.last_check < now() - CAST(:days AS integer) * interval '1 day'
+  AND NOT EXISTS (SELECT 1 FROM instantly_push_row u
+                  WHERE u.address = e.address AND u.outcome = 'uploaded')
+ORDER BY r.person_id
+"""
+
+
+def waiting_persons(connection, days=BEFORE_USE_DAYS,
+                    export_days=WAITING_EXPORT_DAYS) -> list[int]:
+    """The heads of the lists that wait for an upload whose address was
+    checked more than `days` ago (phase 9, V7)."""
+    return list(connection.scalars(text(_WAITING), {
+        "days": days, "export_days": export_days}))
 
 
 _RUNNING = """
@@ -185,7 +217,8 @@ ORDER BY id DESC LIMIT 1
 
 
 def plan(connection, codes=None, only=None, scope="all",
-         recheck=False) -> discovery.Job:
+         recheck=False, persons=None,
+         stale_days=FRESH_DAYS) -> discovery.Job:
     """The heads of the ready firms (V1) with an address to check: one not
     checked yet (verify), or one whose check is older than 90 days
     (recheck). A head with a valid or catch-all address checked within 90
@@ -194,11 +227,19 @@ def plan(connection, codes=None, only=None, scope="all",
     A run of the same scope that was cut off (time, limits, --max-checks)
     goes on: the new start takes its key, so its steps go on where they
     stopped, its checks count towards its --max-checks, and heads that are
-    new since join it."""
+    new since join it.
+
+    persons and stale_days (phase 9, V7): only these heads, and a check
+    counts as old after stale_days instead of 90 - the addresses of the
+    lists that wait, checked again ten days before they would be too old."""
     uids = sorted(email_candidates.ready_firms(connection, codes, only))
-    wanted = _STALE if recheck else _UNCHECKED
-    persons = list(connection.scalars(
-        text(_PERSONS.format(wanted=wanted)), {"uids": uids}))
+    wanted = (_STALE.format(days=int(stale_days)) if recheck
+              else _UNCHECKED)
+    chosen = None if persons is None else set(persons)
+    fresh = int(stale_days) if recheck else FRESH_DAYS
+    persons = [person for person in connection.scalars(
+        text(_PERSONS.format(wanted=wanted, fresh=fresh)), {"uids": uids})
+        if chosen is None or person in chosen]
     numbers = Counter(firms_ready=len(uids), persons=len(persons))
     for row in connection.execute(text(
             "SELECT e.origin, e.status, count(*) AS n FROM email e "
@@ -208,9 +249,13 @@ def plan(connection, codes=None, only=None, scope="all",
         numbers[f"addresses: {row.origin}, {row.status}"] += row.n
         numbers["addresses"] += row.n
     source = RECHECK if recheck else SOURCE
-    steps = [(f"person-{person}", {"person": person}) for person in persons]
+    extra = {} if chosen is None else {"stale_days": int(stale_days)}
+    steps = [(f"person-{person}", {"person": person, **extra})
+             for person in persons]
     digest = hashlib.sha1(json.dumps(persons).encode()).hexdigest()[:12]
     params = {"scope": scope, "only": list(only or []), **dict(numbers)}
+    if chosen is not None:
+        params.update(waiting_lists=True, stale_days=int(stale_days))
     key = connection.scalar(text(_RUNNING), {"source": source,
                                              "scope": scope})
     if key is not None:
@@ -275,11 +320,12 @@ ON CONFLICT (domain) DO UPDATE SET catch_all = EXCLUDED.catch_all,
 """
 
 
-def queue(rows, now, recheck_first=True) -> list:
-    """A head's addresses in the order they are checked (V6)."""
+def queue(rows, now, recheck_first=True, stale_days=FRESH_DAYS) -> list:
+    """A head's addresses in the order they are checked (V6). stale_days:
+    when a check counts as old (phase 9, V7: 80 for the lists that wait)."""
     stale = sorted((row for row in rows if row.status in STALE
                     and row.last_check is not None
-                    and row.last_check < now - timedelta(days=FRESH_DAYS)),
+                    and row.last_check < now - timedelta(days=stale_days)),
                    key=lambda row: (STALE.index(row.status), row.last_check,
                                     row.id))
     published = sorted((row for row in rows if row.status == "unchecked"
@@ -357,19 +403,20 @@ def _write(connection, row, domain, provider, checker, outcome, raw,
             "when": when or connection.scalar(text("SELECT now()"))})
 
 
-def check_person(connection, person: int, run_key, recheck_first=True):
+def check_person(connection, person: int, run_key, recheck_first=True,
+                 stale_days=FRESH_DAYS):
     """One go at one head: at most one question to a mail server. Returns
     the step's result, or jobs.Later."""
     limits: Limits = _state["limits"]
     now = connection.scalar(text("SELECT now()"))
     rows = connection.execute(text(_ADDRESSES), {"person": person}).all()
-    fresh = now - timedelta(days=FRESH_DAYS)
+    fresh = now - timedelta(days=stale_days)
     for status in ("valid", "catch_all"):
         if any(row.status == status and row.last_check is not None
                and row.last_check >= fresh for row in rows):
             # Found in the meantime: by another run, or the domain.
             return {"persons": 1, f"persons_{status}_already": 1}
-    waiting = queue(rows, now, recheck_first)
+    waiting = queue(rows, now, recheck_first, stale_days)
     if not waiting:
         return {"persons": 1, "persons_unresolved": 1}
     row = waiting[0]
@@ -446,7 +493,8 @@ def _step(session, item, recheck_first):
     payload = item.payload
     run_key = f"run-{payload['run_id']}" if "run_id" in payload else None
     return check_person(session.connection(), payload["person"], run_key,
-                        recheck_first)
+                        recheck_first,
+                        payload.get("stale_days", FRESH_DAYS))
 
 
 @jobs.handler(KIND)

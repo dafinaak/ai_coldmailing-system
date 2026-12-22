@@ -60,7 +60,17 @@ def database_url():
 
 def backup_and_verify() -> dict:
     """The backup before a run, restored once into a database of its own
-    to prove that it comes back (as before the import of phase 2)."""
+    to prove that it comes back (as before the import of phase 2).
+
+    A run the schedule starts (phase 9, V5) names the day's backup in
+    LEAD_ENGINE_BACKUP_OF_THE_DAY and leans on it, when backup.reusable()
+    finds it proven within the day; otherwise - and always by hand - a
+    backup is made here, as before."""
+    named = os.environ.get(backup.DAY_BACKUP_ENV)
+    if named:
+        reused = backup.reusable(named)
+        if reused is not None:
+            return reused
     dump = backup.create()
     return {"dump": str(dump), **backup.verify(dump)}
 

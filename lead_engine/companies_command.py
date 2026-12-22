@@ -42,7 +42,8 @@ classify   the firms waiting for a judgment (V7, V8; lead_engine/
            classify.py): the hard rules and the first stage free, the AI for
            the rest. Costs money: --budget-usd and Dafina's word, every
            time; --dry-run counts and estimates. Without --zone it needs
-           --all.
+           --all. --free-only (phase 9): the free stages only, no AI and no
+           budget; what they leave waits for the AI.
 
 A run that writes first backs up the Lead Engine database and restores the
 backup once as a proof, and checks before and after that nothing it must
@@ -293,11 +294,12 @@ def _classify(asked, scope, codes) -> dict:
         raise classify.ClassifyRefused(
             "judging the firms of every zone needs --all; the first run is "
             "one zone (--zone 30), with Dafina's word")
-    job = _read(lambda connection: classify.plan(connection, codes,
-                                                 asked.only, scope))
+    job = _read(lambda connection: classify.plan(
+        connection, codes, asked.only, scope, free_only=asked.free_only))
     if asked.dry_run:
         return _planned(job)
-    _needs_budget(asked, job.params["estimated_usd_at_most"])
+    if not asked.free_only:
+        _needs_budget(asked, job.params["estimated_usd_at_most"])
     if any(threshold for _, _, threshold in
            job.params["versions_and_thresholds"].values()):
         try:
@@ -307,8 +309,14 @@ def _classify(asked, scope, codes) -> dict:
                 "a threshold is set, so the first stage needs "
                 "sentence-transformers: install "
                 "requirements-lead-engine-ml.txt") from error
-    classify_ai.reset(asked.budget_usd)
     classify.reset()
+    if asked.free_only:
+        # Nothing here asks the AI (phase 9, V2): the steps stop before it.
+        classify_ai.reset(0.0)
+        report = _run(asked, job, classify.KIND, classify.guard)
+        report["free_only"] = True
+        return report
+    classify_ai.reset(asked.budget_usd)
     report = _run(asked, job, classify.KIND, classify.guard,
                   classify_ai.should_stop, classify_ai.preparer(classify.KIND))
     return _after_ai(report, asked)
@@ -518,6 +526,10 @@ def parser() -> argparse.ArgumentParser:
     classify_run.add_argument("--budget-usd", type=float,
                               help="the most this run may spend, in USD, "
                                    "all its starts together; needed")
+    classify_run.add_argument("--free-only", action="store_true",
+                              help="the hard rules and the first stage "
+                                   "only, no AI and no budget: what is left "
+                                   "waits (the monthly refresh, phase 9)")
     return top
 
 

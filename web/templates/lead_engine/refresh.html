@@ -1,0 +1,94 @@
+{% extends "layout.html" %}
+{% block titel %}Lead Engine · Refresh{% endblock %}
+{% block inhalt %}
+<div class="seite seite--breit">
+  <header class="le-kopf">
+    <div>
+      <span class="le-bereich">Lead Engine</span>
+      <h1>Refresh</h1>
+      <p class="le-hilfe">The schedule starts every 15 minutes and does only free work inside: what is new at Common Crawl, Overture and OSM, the pages from the archive, the reading with rules, the firms, the judgment's free stages and the addresses. It starts the month's refresh on the 1st. What pays or reaches somebody outside - the AI, Dropcontact, live visits, the real checks of Reacher and the upload to Instantly - waits for Dafina's word, in the terminal.</p>
+    </div>
+  </header>
+
+  {% if error %}<div class="formular-fehler">{{ error }}</div>{% endif %}
+  {% if asked %}
+  <div class="le-erfolg">Asked: {{ request_names.get(asked.action, asked.action) }} (request {{ asked.id }}, by {{ asked.requested_by }}, {{ asked.requested_at|le_time }}).{% if asked.finished_at %} Done: {{ asked.outcome }}{% elif asked.taken_at %} The schedule is doing it now.{% else %} The next start of the schedule does it, within 15 minutes.{% endif %}</div>
+  {% endif %}
+
+  {% for alert in data.alerts %}
+  <div class="le-warnung">{{ alert.message }} <span class="le-gedaempft">since {{ alert.first_seen|le_time }}{% if alert.times > 1 %} · seen {{ alert.times }} times{% endif %}</span></div>
+  {% endfor %}
+
+  <section class="karte">
+    <h2>Ask the schedule</h2>
+    <div class="le-aktionen">
+      {% for action, label in actions.items() %}
+      <form method="post" action="/lead-engine/requests" class="le-inline">
+        <input type="hidden" name="action" value="{{ action }}">
+        <button type="submit" class="knopf-sekundaer"{% if (action == 'instantly' and instantly_refused) or (action == 'refresh' and busy) %} disabled{% endif %}>{{ label }}</button>
+      </form>
+      {% endfor %}
+    </div>
+    {% if instantly_refused %}<p class="le-hilfe">Read Instantly: {{ instantly_refused }}.</p>{% endif %}
+    {% if busy %}<p class="le-hilfe">Refresh: {{ busy.key }} is {{ busy.status }}; a new one starts only after it.{% if busy.status == 'stopped' %} It goes on with <span class="le-befehl">werkzeuge/lead-engine-monthly.py resume --by &lt;name&gt;</span> (add <span class="le-befehl">--skip</span> to leave its failed step out).{% endif %}</p>{% endif %}
+    <p class="le-hilfe">A button only asks, with your name: the next start of the schedule does it, within 15 minutes. No step that pays or uploads has a button. What the next start would do: <span class="le-befehl">werkzeuge/lead-engine-monthly.py plan</span></p>
+  </section>
+
+  <section class="le-abschnitt">
+    <h2>Refreshes</h2>
+    {% if not data.runs %}<p class="le-gedaempft">No refresh yet. The first starts on the 1st of a month, or with the button.</p>{% endif %}
+    {% for run in data.runs %}
+    <div class="karte" style="margin-bottom: 12px;">
+      <h2>{{ run.key }} <span class="le-marke {% if run.status == 'done' %}le-marke--gut{% elif run.status == 'stopped' %}le-marke--aus{% else %}le-marke--warn{% endif %}">{{ run.status }}</span></h2>
+      <p class="le-hilfe">{% if run.kind == 'requested' %}Asked by {{ run.requested_by }}{% else %}The month's{% endif %} · started {{ run.started_at|le_time }}{% if run.completed_at %} · ended {{ run.completed_at|le_time }}{% endif %}</p>
+      {% set found = releases_said(run.releases) %}
+      {% if found %}<p class="le-hilfe">{{ found|join(' · ') }}</p>{% endif %}
+      <div class="le-tabelle-rahmen"><table class="le-tabelle">
+        <thead><tr><th>No.</th><th>Step</th><th>Status</th><th>Tries</th><th>Next try</th><th>Ended</th><th>What went wrong</th></tr></thead>
+        <tbody>
+        {% for step in run.steps %}
+        <tr>
+          <td class="le-zahl">{{ step.position }}</td>
+          <td>{{ step_names.get(step.name, step.name) }}</td>
+          <td><span class="le-marke {% if step.status == 'done' %}le-marke--gut{% elif step.status == 'failed' %}le-marke--aus{% elif step.status == 'skipped' %}{% else %}le-marke--warn{% endif %}">{{ step.status }}</span></td>
+          <td class="le-zahl">{{ step.tries }}</td>
+          <td class="le-gedaempft">{{ step.not_before|le_time if step.not_before else '' }}</td>
+          <td class="le-gedaempft">{{ step.finished_at|le_time if step.finished_at else '' }}</td>
+          <td class="le-gedaempft">{{ step.error or '' }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+    </div>
+    {% endfor %}
+  </section>
+
+  <div class="le-zwei le-abschnitt">
+    <section class="karte">
+      <h2>Regular work</h2>
+      <table class="le-tabelle">
+        <thead><tr><th>Work</th><th>Last</th><th>Status</th></tr></thead>
+        <tbody>
+        {% for key, label in routine_names.items() %}
+        {% set routine = data.routines.get(key) %}
+        <tr><td>{{ label }}</td><td class="le-gedaempft">{{ routine.started_at|le_time if routine else 'not yet' }}</td><td>{% if routine %}<span class="le-marke {% if routine.status == 'done' %}le-marke--gut{% elif routine.status == 'failed' %}le-marke--aus{% else %}le-marke--warn{% endif %}">{{ routine.status }}</span>{% if routine.error %}<div class="le-gedaempft">{{ routine.error }}</div>{% endif %}{% endif %}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </section>
+    <section class="karte">
+      <h2>Requests</h2>
+      <table class="le-tabelle">
+        <thead><tr><th>No.</th><th>Asked</th><th>By</th><th>When</th><th>Outcome</th></tr></thead>
+        <tbody>
+        {% for row in data.requests %}
+        <tr><td class="le-zahl">{{ row.id }}</td><td>{{ request_names.get(row.action, row.action) }}</td><td>{{ row.requested_by }}</td><td class="le-gedaempft">{{ row.requested_at|le_time }}</td><td>{% if row.finished_at %}{{ row.outcome }}{% elif row.taken_at %}<span class="le-marke le-marke--warn">working</span>{% else %}<span class="le-marke">waits for the next start</span>{% endif %}</td></tr>
+        {% else %}
+        <tr><td colspan="5" class="le-gedaempft">No request yet.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  </div>
+</div>
+{% endblock %}

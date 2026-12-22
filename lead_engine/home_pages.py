@@ -90,7 +90,8 @@ def targets(connection, codes=None) -> list[tuple]:
             continue
         found.append((domain, {"domain": domain, "kind": "home",
                                **{name: places[domain][name]
-                                  for name in _PLACE}}, why))
+                                  for name in _PLACE},
+                               "digest": places[domain].get("digest")}, why))
     return found
 
 

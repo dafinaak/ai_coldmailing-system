@@ -1,0 +1,13 @@
+# Phase 9 of the Lead Engine (22.12.2026, V6): the monitor every morning at
+# 09:30, Berlin time. NOT installed - see lead-engine-monitor.service.
+
+[Unit]
+Description=Lead Engine: the monitor every morning (phase 9)
+
+[Timer]
+OnCalendar=*-*-* 09:30:00 Europe/Berlin
+Persistent=true
+Unit=lead-engine-monitor.service
+
+[Install]
+WantedBy=timers.target

@@ -34,6 +34,8 @@ verify       checks the addresses not checked yet, one head at a time; the
              LEAD_ENGINE_REACHER_REAL_CHECKS on, --max-checks, and Dafina's
              word, every time. --dry-run counts.
 recheck      the same for the addresses whose check is older than 90 days.
+             --waiting-lists (phase 9): only the heads of the lists that
+             wait for an upload, checked more than 80 days ago.
 dropcontact  the heads the engine could not resolve, asked of Dropcontact
              through the old chain's register (V9; lead_engine/
              dropcontact_fallback.py). Costs credits: --max-credits and
@@ -239,8 +241,18 @@ def _settings():
 
 
 def _verify(asked, scope, codes, recheck=False) -> dict:
-    job = _read(lambda connection: email_verify.plan(
-        connection, codes, asked.only, scope, recheck))
+    waiting = recheck and getattr(asked, "waiting_lists", False)
+    if waiting:
+        # Phase 9, V7: the heads of the lists that wait for an upload, ten
+        # days before their check would be too old.
+        scope = "waiting-lists" if scope == "all" else f"{scope}-waiting"
+        job = _read(lambda connection: email_verify.plan(
+            connection, codes, asked.only, scope, recheck,
+            persons=email_verify.waiting_persons(connection),
+            stale_days=email_verify.BEFORE_USE_DAYS))
+    else:
+        job = _read(lambda connection: email_verify.plan(
+            connection, codes, asked.only, scope, recheck))
     if asked.dry_run:
         return _planned(job)
     if not asked.max_checks or asked.max_checks <= 0:
@@ -496,6 +508,12 @@ def parser() -> argparse.ArgumentParser:
         verify.add_argument("--max-checks", type=int,
                             help="the most mail servers asked in this run, "
                                  "all its starts together; needed")
+        if name == "recheck":
+            verify.add_argument(
+                "--waiting-lists", action="store_true",
+                help="only the heads of the lists that wait for an upload, "
+                     f"checked more than {email_verify.BEFORE_USE_DAYS} "
+                     "days ago (phase 9)")
     dropcontact = sub("dropcontact", "ask Dropcontact about the heads the "
                                      "engine could not resolve (costs "
                                      "credits)", zone=True)

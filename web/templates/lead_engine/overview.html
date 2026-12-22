@@ -10,6 +10,10 @@
     </div>
   </header>
 
+  {% for warning in upload_warnings %}
+  <div class="le-warnung">{{ warning }} See <a href="/lead-engine/uploads">Uploads</a>.</div>
+  {% endfor %}
+
   <div class="dash-kacheln">
     <div class="dash-kachel"><div class="dash-kachel-wert">{{ data.firms.active|le_number }}</div><div class="dash-kachel-label">Firms</div><div class="dash-kachel-sub">{{ data.firms.merged|le_number }} rows merged into them</div></div>
     <div class="dash-kachel"><div class="dash-kachel-wert">{{ data.firms.with_site|le_number }}</div><div class="dash-kachel-label">With a website</div><div class="dash-kachel-sub">{{ data.firms.with_pages|le_number }} with a page read</div></div>

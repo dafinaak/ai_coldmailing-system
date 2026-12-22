@@ -1,7 +1,7 @@
 """The tables of the Lead Engine: one Postgres database with PostGIS.
 
 The eleven tables of the plan (docs/lead-engine-platform-plan-2026-12-15.md,
-part 11) and eight more:
+part 11) and fourteen more:
 
 - company_merge: every merge of two companies, with its evidence, so it
   can be undone (Dafina, 15.12.2026);
@@ -19,6 +19,11 @@ part 11) and eight more:
 - postcode_area, export, export_row: the postcodes behind a region, and
   every list written for the team with the people on it (phase 7,
   docs/lead-engine-faza7-plan-2026-12-21.md, V3 and V8).
+- export_review, export_review_row, instantly_push, instantly_push_row,
+  campaign_status, send_approval: a list as a person approved it, every
+  upload of it into Instantly with what became of each person, the status
+  of the campaigns as seen, and Dafina's word that a campaign may start
+  (phase 8, docs/lead-engine-faza8-plan-2026-12-21.md, V2, V3, V4, V10).
 
 Rules the database itself holds, whatever the code above it does:
 
@@ -612,6 +617,160 @@ class ExportRow(Base):
         Index("ix_export_row_export_id", "export_id"),
         Index("ix_export_row_address", "address"),
         Index("ix_export_row_person_id", "person_id"),
+    )
+
+
+class ExportReview(Base):
+    """A list after a person has looked at it (phase 8, V2): the file as it
+    was approved - its name and its fingerprint - who approved it, and when.
+    Only the rows of an approved file can go to Instantly; a file changed
+    after the approval is no longer the one approved."""
+    __tablename__ = "export_review"
+
+    id: Mapped[int] = _id()
+    export_id: Mapped[int] = mapped_column(ForeignKey("export.id"))
+    # The file, as a path below the folder of the exports.
+    file_name: Mapped[str]
+    file_digest: Mapped[str]
+    reviewed_by: Mapped[str]
+    reviewed_at: Mapped[datetime] = _now()
+    counts: Mapped[dict[str, Any]] = _json()
+
+    __table_args__ = (
+        CheckConstraint("file_digest ~ '^sha256:[0-9a-f]{64}$'",
+                        name="file_digest_sha256"),
+        CheckConstraint("btrim(reviewed_by) <> ''", name="reviewed_by_named"),
+        Index("ix_export_review_export_id", "export_id"),
+    )
+
+
+class ExportReviewRow(Base):
+    """One row of an approved list: the export's row it is, and the Anrede
+    the person left in the file."""
+    __tablename__ = "export_review_row"
+
+    id: Mapped[int] = _id()
+    review_id: Mapped[int] = mapped_column(ForeignKey("export_review.id"))
+    export_row_id: Mapped[int] = mapped_column(ForeignKey("export_row.id"))
+    # The line of the sheet "Versandfertig" it stood on.
+    line: Mapped[int] = mapped_column(Integer)
+    address: Mapped[str]
+    anrede: Mapped[str]
+
+    __table_args__ = (
+        UniqueConstraint("review_id", "export_row_id"),
+        CheckConstraint("address = lower(btrim(address))",
+                        name="address_lower"),
+        CheckConstraint("btrim(anrede) <> ''", name="anrede_filled"),
+        Index("ix_export_review_row_review_id", "review_id"),
+    )
+
+
+class InstantlyPush(Base):
+    """One upload of an approved list into one campaign of Instantly (phase
+    8, V3): which campaign, in which state it was, who asked, and how it
+    ended. An upload never starts a campaign (AGENTS.md, 17.08.2026)."""
+    __tablename__ = "instantly_push"
+
+    id: Mapped[int] = _id()
+    review_id: Mapped[int] = mapped_column(ForeignKey("export_review.id"))
+    campaign_id: Mapped[str]
+    campaign_name: Mapped[Optional[str]]
+    # The campaign's status when the upload began (0 Draft, 2 Paused).
+    campaign_status: Mapped[Optional[int]] = mapped_column(Integer)
+    pushed_by: Mapped[str]
+    started_at: Mapped[datetime] = _now()
+    completed_at: Mapped[Optional[datetime]]
+    # running, done; stopped: a check stopped it on the way (the campaign
+    # was started, the file changed ...); failed: Instantly refused.
+    status: Mapped[str] = mapped_column(server_default="running")
+    counts: Mapped[dict[str, Any]] = _json()
+    error: Mapped[Optional[str]]
+
+    __table_args__ = (
+        _one_of("status", "running", "done", "stopped", "failed"),
+        CheckConstraint("btrim(pushed_by) <> ''", name="pushed_by_named"),
+        Index("ix_instantly_push_review_id", "review_id"),
+        Index("ix_instantly_push_campaign_id", "campaign_id"),
+    )
+
+
+class InstantlyPushRow(Base):
+    """One person of one upload, and what became of them."""
+    __tablename__ = "instantly_push_row"
+
+    id: Mapped[int] = _id()
+    push_id: Mapped[int] = mapped_column(ForeignKey("instantly_push.id"))
+    review_row_id: Mapped[int] = mapped_column(
+        ForeignKey("export_review_row.id"))
+    firma_uid: Mapped[Optional[str]] = _company()
+    person_id: Mapped[Optional[int]] = mapped_column(ForeignKey("person.id"))
+    email_id: Mapped[Optional[int]] = mapped_column(ForeignKey("email.id"))
+    address: Mapped[str]
+    # An address of our engine, not confirmed by Dropcontact: the first
+    # sends and the bounce limit count these (V7).
+    engine: Mapped[bool] = mapped_column(server_default="false")
+    # pending: about to go; uploaded: Instantly took it; not_added:
+    # Instantly left it out (it has it, blocklist, duplicate); dropped: our
+    # checks took it out; held: our limits keep it back for a later upload
+    # (V7); failed: its batch was refused.
+    outcome: Mapped[str] = mapped_column(server_default="pending")
+    reason: Mapped[Optional[str]]
+    batch: Mapped[Optional[int]] = mapped_column(Integer)
+    # Instantly's id of the contact, when it took it.
+    lead_id: Mapped[Optional[str]]
+    updated_at: Mapped[datetime] = _changed()
+
+    __table_args__ = (
+        UniqueConstraint("push_id", "review_row_id"),
+        _one_of("outcome", "pending", "uploaded", "not_added", "dropped",
+                "held", "failed"),
+        CheckConstraint("address = lower(btrim(address))",
+                        name="address_lower"),
+        Index("ix_instantly_push_row_push_id", "push_id"),
+        Index("ix_instantly_push_row_address", "address"),
+        Index("ix_instantly_push_row_person_id", "person_id"),
+    )
+
+
+class CampaignStatus(Base):
+    """The status of a campaign of Instantly each time it was seen to change
+    (phase 8, V10): 0 Draft, 1 Active, 2 Paused, 3 Completed, 4 Running
+    Subsequences, -1 Accounts Unhealthy, -2 Bounce Protect, -99 Account
+    Suspended."""
+    __tablename__ = "campaign_status"
+
+    id: Mapped[int] = _id()
+    campaign_id: Mapped[str]
+    name: Mapped[Optional[str]]
+    status: Mapped[int] = mapped_column(Integer)
+    seen_at: Mapped[datetime] = _now()
+    # history: the reading of Instantly; push: an upload, before a batch.
+    source: Mapped[str]
+
+    __table_args__ = (
+        _one_of("source", "history", "push"),
+        Index("ix_campaign_status_campaign_id", "campaign_id", "seen_at"),
+    )
+
+
+class SendApproval(Base):
+    """Dafina's word that a campaign may start (phase 8, V4): written down,
+    it starts nothing. A campaign with contacts of the Lead Engine that is
+    seen active without it is shown at once (AGENTS.md, 17.08.2026)."""
+    __tablename__ = "send_approval"
+
+    id: Mapped[int] = _id()
+    campaign_id: Mapped[str]
+    approved_by: Mapped[str]
+    approved_at: Mapped[datetime] = _now()
+    note: Mapped[Optional[str]]
+    withdrawn_at: Mapped[Optional[datetime]]
+    withdrawn_by: Mapped[Optional[str]]
+
+    __table_args__ = (
+        CheckConstraint("btrim(approved_by) <> ''", name="approved_by_named"),
+        Index("ix_send_approval_campaign_id", "campaign_id"),
     )
 
 

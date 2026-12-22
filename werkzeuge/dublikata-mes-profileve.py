@@ -14,6 +14,11 @@ Numerohet vetem fleta "Versandfertig": "IT - hequr" nuk dergohet.
 Krahasohet email-i dhe cifti njeri+firme - i njejti njeri me dy adresa
 po prape ne dy lista eshte dy email per te njejtin njeri.
 
+Nga 22.12.2026 (faza 8, V11) lexohen edhe listat e Lead Engine-it, te
+laeufe/lead-engine/exports/ ("...-LE-....xlsx"): secila liste me vete,
+sic e ka lene njeriu qe e kontrolloi. Ato kane 24 kolonat pa "Zona";
+te gjetjet dalin me zonen "LE".
+
 Vetem lexon. Asgje nuk ndryshohet, asnje email nuk dergohet.
 Dalja: 0 pa perplasje, 1 me perplasje.
 """
@@ -36,12 +41,16 @@ FIRMA, PERSON, EMAIL, ZONA = 2, 3, 5, 25
 # bosh - dhe te thote "pa perplasje" per cdo liste. Nje kalim i rreme
 # ne heshtje eshte me keq se asnje kontroll.
 KOKA = {FIRMA: "Firma", PERSON: "Person", EMAIL: "E-Mail", ZONA: "Zona"}
+# Listat e Lead Engine-it (faza 8, V11): te njejtat kolona, pa "Zona".
+# Brenda PROJEKT-it, e llogaritur kur lexohet (testet e zhvendosin).
+LE_DOSJA = Path("laeufe") / "lead-engine" / "exports"
+KOKA_LE = {FIRMA: "Firma", PERSON: "Person", EMAIL: "E-Mail"}
 
 
-def koka_e_pritur(ws, skedari: str) -> None:
+def koka_e_pritur(ws, skedari: str, koka_e_duhur=None) -> None:
     """Ndalet me ze nese kolonat nuk rrine ku i presim."""
     koka = [c.value for c in next(ws.iter_rows(max_row=1))]
-    for nr, emri in KOKA.items():
+    for nr, emri in (koka_e_duhur or KOKA).items():
         ka = koka[nr - 1] if len(koka) >= nr else None
         if ka != emri:
             sys.exit(f"{skedari}: kolona {nr} duhet te jete {emri!r}, "
@@ -59,20 +68,29 @@ def listat(prefix: str) -> list:
     return [me_i_riu[k] for k in sorted(me_i_riu)]
 
 
+def listat_le(prefix: str) -> list:
+    """Listat e Lead Engine-it te ketij profili: secila me vete."""
+    return sorted(glob.glob(str(PROJEKT / LE_DOSJA /
+                                f"{prefix}*-LE-*.xlsx")))
+
+
 def kontaktet(prefix: str) -> tuple:
     """({email: rreshti}, {(njeri, firma): rreshti}, numri i rreshtave)"""
     sipas_email, sipas_njeri, n = {}, {}, 0
-    for f in listat(prefix):
+    skedaret = ([(f, KOKA, False) for f in listat(prefix)]
+                + [(f, KOKA_LE, True) for f in listat_le(prefix)])
+    for f, koka_e_duhur, nga_le in skedaret:
         wb = openpyxl.load_workbook(f, read_only=True, data_only=True)
         if "Versandfertig" not in wb.sheetnames:
             continue
-        koka_e_pritur(wb["Versandfertig"], os.path.basename(f))
+        koka_e_pritur(wb["Versandfertig"], os.path.basename(f), koka_e_duhur)
         for r in wb["Versandfertig"].iter_rows(min_row=2, values_only=True):
             if not r or not r[EMAIL - 1]:
                 continue
             n += 1
-            vlera = (r[FIRMA - 1], r[PERSON - 1],
-                     r[ZONA - 1] if len(r) >= ZONA else "?",
+            zona = ("LE" if nga_le else
+                    r[ZONA - 1] if len(r) >= ZONA else "?")
+            vlera = (r[FIRMA - 1], r[PERSON - 1], zona,
                      os.path.basename(f))
             sipas_email.setdefault(str(r[EMAIL - 1]).strip().casefold(), vlera)
             njeri = str(r[PERSON - 1] or "").strip().casefold()
@@ -88,7 +106,8 @@ def main() -> int:
         em, nj, n = kontaktet(zg.listen_prefix)
         te_gjitha[k] = (em, nj)
         print(f"{zg.name:<34} {n:>5} kontakte  "
-              f"({len(listat(zg.listen_prefix))} lista)")
+              f"({len(listat(zg.listen_prefix))} lista, "
+              f"{len(listat_le(zg.listen_prefix))} nga Lead Engine)")
     print()
 
     gjetje = 0

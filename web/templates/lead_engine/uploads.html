@@ -1,0 +1,74 @@
+{% extends "layout.html" %}
+{% block titel %}Lead Engine · Uploads{% endblock %}
+{% block inhalt %}
+<div class="seite seite--breit">
+  <header class="le-kopf">
+    <div>
+      <span class="le-bereich">Lead Engine</span>
+      <h1>Uploads</h1>
+      <p class="le-hilfe">The approved lists uploaded into campaigns a person made in Instantly, and what became of their contacts. This page only shows: approving, uploading and Dafina's word for a start are given with <span class="le-befehl">werkzeuge/lead-engine-instantly.py</span>. No campaign starts without Dafina's word, and she starts it in Instantly herself.</p>
+    </div>
+  </header>
+
+  {% for warning in warnings %}
+  <div class="le-warnung">{{ warning }}</div>
+  {% endfor %}
+
+  <div class="dash-kacheln">
+    <div class="dash-kachel"><div class="dash-kachel-wert">{{ limit.uploaded|le_number }}</div><div class="dash-kachel-label">Addresses of our engine uploaded</div><div class="dash-kachel-sub">{{ limit.sent|le_number }} sent · first send {{ limit.first_sent|le_day }}</div></div>
+    <div class="dash-kachel {% if limit.hold %}dash-kachel--hervorgehoben{% endif %}"><div class="dash-kachel-wert">{% if limit.hold %}held{% elif limit.cap is not none %}{{ limit.cap }}{% else %}open{% endif %}</div><div class="dash-kachel-label">Next upload of our engine's addresses</div><div class="dash-kachel-sub">{% if limit.hold %}{{ limit.hold }}{% elif limit.cap is not none %}at most {{ limit.first }} in the first upload{% else %}while bounces stay at or below {{ '%.0f'|format(limit.bounce_limit * 100) }} %{% endif %}</div></div>
+    <div class="dash-kachel"><div class="dash-kachel-wert">{{ read_at|le_time }}</div><div class="dash-kachel-label">Instantly last read</div><div class="dash-kachel-sub">read again before every upload</div></div>
+  </div>
+  <p class="le-hilfe">Dafina's limits for addresses not confirmed by Dropcontact: the first upload at most {{ limit.first }}; the next after they were sent and {{ limit.wait_days }} days have passed; then only while no campaign has more than {{ '%.0f'|format(limit.bounce_limit * 100) }} % of them bounced. Addresses confirmed by Dropcontact have no such limit.</p>
+
+  <section class="le-abschnitt">
+    <h2>Campaigns</h2>
+    {% if not campaigns %}<p class="le-gedaempft">No contact of the Lead Engine was uploaded yet.</p>{% else %}
+    <div class="le-tabelle-rahmen"><table class="le-tabelle">
+      <thead><tr><th>Campaign</th><th>Status last seen</th><th>Seen</th><th>Contacts of the Lead Engine</th><th>Of our engine</th><th>Dafina's word</th></tr></thead>
+      <tbody>
+      {% for c in campaigns %}
+      <tr>
+        <td>{{ c.name or c.campaign_id }}<div class="le-gedaempft">{{ c.campaign_id }}</div></td>
+        <td><span class="le-marke {% if c.sending_without_approval %}le-marke--aus{% elif c.status in (1, 4) %}le-marke--gut{% else %}le-marke--warn{% endif %}">{{ c.status_word }}</span></td>
+        <td class="le-gedaempft">{{ c.status_seen_at|le_time }}</td>
+        <td class="le-zahl">{{ c.uploaded|le_number }}</td>
+        <td class="le-zahl">{{ c.engine_uploaded|le_number }}</td>
+        <td>{% if c.approval %}{{ c.approval.approved_by }}, {{ c.approval.approved_at|le_time }}{% if c.approval.note %}<div class="le-gedaempft">{{ c.approval.note }}</div>{% endif %}{% else %}<span class="le-gedaempft">not given</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% endif %}
+  </section>
+
+  <section class="le-abschnitt">
+    <h2>Uploads</h2>
+    {% if not pushes %}<p class="le-gedaempft">No upload yet.</p>{% else %}
+    <div class="le-tabelle-rahmen"><table class="le-tabelle">
+      <thead><tr><th>No.</th><th>List</th><th>Campaign</th><th>Status</th><th>Started</th><th>By</th><th>Uploaded</th><th>Not added</th><th>Held</th><th>Dropped</th><th>Sent</th><th>Bounced</th><th>Replied</th><th>Bounces of our engine</th></tr></thead>
+      <tbody>
+      {% for p in pushes %}
+      <tr>
+        <td class="le-zahl">{{ p.id }}</td>
+        <td>{{ p.export_name }}<div class="le-gedaempft">{{ p.file_name }} · approved by {{ p.reviewed_by }}</div></td>
+        <td>{{ p.campaign_name or p.campaign_id }}</td>
+        <td><span class="le-marke {% if p.status == 'done' %}le-marke--gut{% elif p.status in ('failed', 'stopped') %}le-marke--aus{% else %}le-marke--warn{% endif %}">{{ p.status }}</span>{% if p.error %}<div class="le-gedaempft">{{ p.error }}</div>{% endif %}</td>
+        <td class="le-gedaempft">{{ p.started_at|le_time }}</td>
+        <td>{{ p.pushed_by }}</td>
+        <td class="le-zahl">{{ p.rows.get('uploaded', 0) }}</td>
+        <td class="le-zahl">{{ p.rows.get('not_added', 0) }}</td>
+        <td class="le-zahl">{{ p.rows.get('held', 0) }}</td>
+        <td class="le-zahl">{{ p.rows.get('dropped', 0) }}</td>
+        <td class="le-zahl">{{ p.events.sent }}</td>
+        <td class="le-zahl">{{ p.events.bounced }}</td>
+        <td class="le-zahl">{{ p.events.replied }}</td>
+        <td class="le-zahl">{% if p.engine_bounce_rate is not none %}{{ '%.1f'|format(p.engine_bounce_rate * 100) }} % ({{ p.engine_bounced }} of {{ p.engine_sent }}){% else %}—{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

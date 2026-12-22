@@ -84,21 +84,28 @@ def test_the_file_name_is_never_a_fertig_list():
 
 # -------------------------------------------------------------- Anrede
 
-@pytest.mark.parametrize("person, salutation, civility, expected", [
-    ("Max Muster", None, None, ("Herr Muster", export.GUESSED)),
-    ("Anna Muster", None, None, ("Herr Muster", export.GUESSED)),
-    ("Anna Muster", None, "Mrs", ("Frau Muster", "Frau laut Dropcontact")),
-    ("Anna Muster", "Frau", "Mr", ("Frau Muster", "Frau laut Impressum")),
-    ("Max Muster", None, "Mr", ("Herr Muster", "Herr laut Dropcontact")),
-    ("Nina Muster", None, None, ("Frau Muster", "weiblich")),
-    ("Kay Lang", None, None, ("Kay Lang",
-                              "Vorname nicht eindeutig - neutral")),
+@pytest.mark.parametrize("first, last, salutation, civility, expected", [
+    ("Max", "Muster", None, None, ("Herr Muster", "Vorname männlich", False)),
+    # Phase 8, V8: no more "Herr" for a woman whose name the old list of 16
+    # did not know.
+    ("Anna", "Muster", None, None, ("Frau Muster", "Vorname weiblich",
+                                    False)),
+    ("Anna", "Muster", None, "Mrs", ("Frau Muster", "Frau laut Dropcontact",
+                                     False)),
+    ("Anna", "Muster", "Frau", "Mr", ("Frau Muster", "Frau laut Impressum",
+                                      False)),
+    ("Max", "Muster", None, "Mr", ("Herr Muster", "Herr laut Dropcontact",
+                                   False)),
+    ("Kay", "Lang", None, None, ("Kay Lang",
+                                 "Vorname nicht eindeutig - neutral", True)),
+    ("Xaver", "Muster", None, None, ("Xaver Muster",
+                                     "Vorname unbekannt - neutral", True)),
 ])
-def test_the_anrede_goes_by_what_was_said_and_says_when_it_guesses(
-        person, salutation, civility, expected):
-    row = SimpleNamespace(person=person, salutation=salutation,
-                          civility=civility)
-    assert export.anrede(row) == expected
+def test_the_anrede_goes_by_what_was_said_and_is_neutral_when_unsure(
+        first, last, salutation, civility, expected):
+    row = SimpleNamespace(first_name=first, last_name=last,
+                          salutation=salutation, civility=civility)
+    assert tuple(export.anrede(row)) == expected
 
 
 def test_the_search_brings_what_dropcontact_said(engine):
@@ -117,7 +124,7 @@ def test_the_search_brings_what_dropcontact_said(engine):
     with engine.begin() as connection:
         [row] = search.find(connection, filters).rows
     assert row.civility == "Mrs"
-    assert export.anrede(row) == ("Frau Muster", "Frau laut Dropcontact")
+    assert export.anrede(row)[:2] == ("Frau Muster", "Frau laut Dropcontact")
 
 
 # ------------------------------------------------------------ the file
@@ -185,12 +192,17 @@ def test_the_list_has_the_sheets_the_columns_and_the_look(engine, five,
 
     control = rows_of(book["Zur Kontrolle"])
     assert control[0] == export.CONTROL
-    assert {line[1] for line in control[1:]} == {"Nina Muster", "Kay Lang"}
+    # A sure Anrede needs no look; a neutral one does (phase 8, V8).
+    assert {line[1] for line in control[1:]} == {"Kay Lang"}
     assert rows_of(book["Catch-all, nicht bestätigt"])[1][2] == "Cora Muster"
     assert rows_of(book["Schon angeschrieben"])[1][2] == "Dora Muster"
+    # The 24 columns, so a person can copy the row to "Versandfertig"
+    # (phase 8, V2).
     impressum = rows_of(book["Nur Impressum-PLZ"])
-    assert impressum[0] == export.MOVED
-    assert impressum[1][5] == "PLZ 30159 nur aus dem Impressum"
+    assert impressum[0] == export.KOPF
+    emil = dict(zip(export.KOPF, impressum[1]))
+    assert emil["Hinweis"].startswith("PLZ 30159 nur aus dem Impressum")
+    assert emil["Anrede"] == "Herr Muster" and emil["E-Mail"]
     info = dict(rows_of(book["Info"]))
     assert info["Versandfertig"] == 2
     assert info["Instantly zuletzt gelesen"] == "nie"

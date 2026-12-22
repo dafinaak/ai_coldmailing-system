@@ -17,6 +17,10 @@ Plan: docs/lead-engine-faza7-plan-2026-12-21.md, approved by Dafina on
   by hand, the record of an export. Everything else is read in a
   transaction that cannot write and gives up after 15 seconds.
 - Writing a list sends nothing.
+- Phase 8 (22.12.2026, docs/lead-engine-faza8-plan-2026-12-21.md, V1): the
+  approvals, the uploads to Instantly and the campaigns are only shown
+  here. Approving, uploading and Dafina's word for a start are given with
+  werkzeuge/lead-engine-instantly.py; no page uploads or starts anything.
 """
 from __future__ import annotations
 
@@ -430,11 +434,31 @@ def exports_page(request: Request):
     made = _int(request.query_params.get("made"))
 
     def build():
-        from lead_engine import dashboard, saved
+        from lead_engine import dashboard, push_status, saved
         with dashboard.reading(engine_of(request)) as connection:
             found = saved.exports(connection)
+            uploads = push_status.by_export(connection)
         return _page(request, "exports.html", exports=found, made=made,
-                     profile_names=PROFILE_NAMES, view_names=VIEW_NAMES)
+                     uploads=uploads, profile_names=PROFILE_NAMES,
+                     view_names=VIEW_NAMES)
+    return _answer(request, build)
+
+
+@router.get("/uploads")
+def uploads_page(request: Request):
+    """Phase 8: the uploads to Instantly, the campaigns, Dafina's word and
+    the warnings - read only."""
+    def build():
+        from lead_engine import dashboard, instantly_history, push_status
+        with dashboard.reading(engine_of(request)) as connection:
+            pushes = push_status.results(connection)
+            campaigns = push_status.campaigns(connection)
+            warnings = push_status.warnings(connection)
+            limit = push_status.engine_limit(connection)
+            read_at = instantly_history.last_read(connection)
+        return _page(request, "uploads.html", pushes=pushes,
+                     campaigns=campaigns, warnings=warnings, limit=limit,
+                     read_at=read_at)
     return _answer(request, build)
 
 
@@ -478,10 +502,12 @@ def firm_page(request: Request, uid: str):
 @router.get("/overview")
 def overview_page(request: Request):
     def build():
-        from lead_engine import dashboard
+        from lead_engine import dashboard, push_status
         with dashboard.reading(engine_of(request)) as connection:
             found = dashboard.overview(connection)
+            warnings = push_status.warnings(connection)
         return _page(request, "overview.html", data=found,
+                     upload_warnings=warnings,
                      profile_names=PROFILE_NAMES, role_names=ROLE_NAMES,
                      origin_names=SOURCE_ORIGIN)
     return _answer(request, build)

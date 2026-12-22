@@ -350,6 +350,14 @@ def _instantly(asked, scope, codes) -> dict:
         # adds outside send_event (phase 7, V7.6).
         found = _guarded(instantly_history.guard, write)(connection)
         instantly_history.note_read(connection, key, found["counts"])
+        # What was delivered or bounced teaches the formats at once (phase
+        # 8, V10): the next guesses go by it.
+        learned = _guarded(email_learn.guard, email_learn.learn)(connection)
+        found["learned"] = learned["counts"]
+        # A campaign with contacts of the Lead Engine seen sending without
+        # Dafina's word: said at once (phase 8, V4).
+        from lead_engine import push_status
+        found["warnings"] = push_status.warnings(connection)
         return found
     return _in_one_transaction(instantly_history.SOURCE, key, noted)
 
@@ -405,6 +413,8 @@ def _print(report, path):
         print("  left alone, checked before and after: as it was"
               if report.get("others_unchanged") else
               "  WARNING: data this run must leave alone changed")
+    for warning in report.get("warnings") or []:
+        print(f"  WARNING: {warning}")
     if report.get("status") == "running":
         print("  not finished: start the same command again to go on")
     for error in report.get("errors") or []:

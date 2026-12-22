@@ -6,7 +6,7 @@
     <div>
       <span class="le-bereich">Lead Engine</span>
       <h1>Exports</h1>
-      <p class="le-hilfe">Every list written from the Lead Engine, with who is on it: the next list knows. The files lie in laeufe/lead-engine/exports/, apart from the FERTIG lists.</p>
+      <p class="le-hilfe">Every list written from the Lead Engine, with who is on it: the next list knows. The files lie in laeufe/lead-engine/exports/, apart from the FERTIG lists. A list is approved after a person has looked at it, and uploaded to a campaign in Instantly, with <span class="le-befehl">werkzeuge/lead-engine-instantly.py</span>; nothing starts a campaign.</p>
     </div>
   </header>
 
@@ -18,7 +18,7 @@
   <div class="leer-kasten"><div class="leer-kasten-titel">No list written yet.</div>Write one from the <a href="/lead-engine/search">search</a>.</div>
   {% else %}
   <div class="le-tabelle-rahmen"><table class="le-tabelle">
-    <thead><tr><th>No.</th><th>Name</th><th>Profile</th><th>Search</th><th>Written</th><th>By</th><th>Ready to send</th><th>Moved</th><th>Left out</th><th>File</th></tr></thead>
+    <thead><tr><th>No.</th><th>Name</th><th>Profile</th><th>Search</th><th>Written</th><th>By</th><th>Ready to send</th><th>Moved</th><th>Left out</th><th>File</th><th>Reviewed · uploaded</th></tr></thead>
     <tbody>
     {% for e in exports %}
     {% set c = e.counts or {} %}
@@ -33,6 +33,8 @@
       <td class="le-zahl">{{ c.get('sheet_impressum_only', 0) + c.get('sheet_catch_all', 0) + c.get('sheet_contacted', 0) + c.get('sheet_listed', 0) + c.get('sheet_prozess', 0) }}</td>
       <td class="le-zahl">{{ c.get('dropped_blocklist', 0) + c.get('dropped_unsubscribed', 0) + c.get('dropped_bounced', 0) }}</td>
       <td><a href="/lead-engine/exports/{{ e.id }}/download">{{ e.file_name }}</a></td>
+      {% set u = uploads.get(e.id) %}
+      <td>{% if not u %}<span class="le-gedaempft">not reviewed</span>{% else %}reviewed by {{ u.reviewed_by }}, {{ u.last_review|le_time }}{% if u.pushes %} · <a href="/lead-engine/uploads">{{ u.uploaded }} uploaded</a> to {{ u.campaigns }}{% if u.held %} ({{ u.held }} held){% endif %}{% else %} · not uploaded{% endif %}{% endif %}</td>
     </tr>
     {% endfor %}
     </tbody>

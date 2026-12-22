@@ -344,3 +344,72 @@ def test_the_domains_dns_has_to_be_asked_about(engine):
         assert email_candidates.mx_domains(connection) == [
             "andere-post.example", "beispiel.example",
             "post-beispiel.example"]
+
+
+# ------------------------------------------ after a bounce (phase 8, V9)
+
+def _bounced(engine, value):
+    sql(engine, "UPDATE email SET status = 'bounced', checked_by = "
+                "'instantly', last_check = now() WHERE address = :a",
+        a=value)
+
+
+def live_guesses(engine, person):
+    return [row.address for row in sql(
+        engine, "SELECT address FROM email WHERE person_id = :p AND origin "
+                "= 'generated' AND status = 'unchecked' AND confidence > 0 "
+                "ORDER BY confidence DESC, id", p=person)]
+
+
+def test_after_a_bounce_no_next_guess_without_proof(engine):
+    uid = a_ready_firm(engine)
+    person = head(engine, uid, "Jürgen", "Müller")
+    run(engine)
+    _bounced(engine, "juergen.mueller@beispiel.example")
+    counts = run(engine, read_again=True)
+    assert counts["persons_after_a_bounce"] == 1
+    # Nothing proves a format on the domain: no guess of the head is
+    # checked any more, and none is added; the bounced one stays bad.
+    assert live_guesses(engine, person) == []
+    assert ("juergen.mueller@beispiel.example", "bounced") in \
+        guesses_of(engine, person)
+    assert counts.get("guesses_added", 0) == 0
+    # The domain is not blocked: another head still gets guesses.
+    other = head(engine, uid, "Anna", "Berg")
+    run(engine, read_again=True)
+    assert live_guesses(engine, other)
+
+
+@pytest.mark.parametrize("proof", ["delivered", "dropcontact"])
+def test_after_a_bounce_only_a_format_proven_on_the_domain(engine, proof):
+    uid = a_ready_firm(engine)
+    colleague = head(engine, uid, "Anna", "Berg")
+    if proof == "delivered":
+        address(engine, "a.berg@beispiel.example", uid, colleague,
+                origin="history", status="valid")
+        sql(engine, "INSERT INTO send_event (address, campaign_id, event, "
+                    "occurred_at, raw) VALUES ('a.berg@beispiel.example', "
+                    "'c-1', 'sent', now() - interval '10 days', '{}')")
+    else:
+        address(engine, "a.berg@beispiel.example", uid, colleague,
+                origin="dropcontact", status="valid",
+                checked_by="dropcontact")
+    person = head(engine, uid, "Jürgen", "Müller")
+    address(engine, "juergen@beispiel.example", uid, person,
+            origin="published", status="bounced", checked_by="instantly")
+    counts = run(engine)
+    assert live_guesses(engine, person) == ["j.mueller@beispiel.example"]
+    assert counts["guesses_not_proven_after_a_bounce"] >= 1
+
+
+def test_a_format_only_verified_is_no_proof_after_a_bounce(engine):
+    uid = a_ready_firm(engine)
+    colleague = head(engine, uid, "Anna", "Berg")
+    # Our own guess, confirmed by a mail server only: not proof enough.
+    address(engine, "a.berg@beispiel.example", uid, colleague,
+            origin="generated", status="valid", checked_by="reacher")
+    person = head(engine, uid, "Jürgen", "Müller")
+    address(engine, "juergen@beispiel.example", uid, person,
+            origin="published", status="bounced", checked_by="instantly")
+    run(engine)
+    assert live_guesses(engine, person) == []

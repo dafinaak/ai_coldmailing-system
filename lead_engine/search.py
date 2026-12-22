@@ -278,6 +278,15 @@ WHERE e.person_id = ANY(CAST(:persons AS bigint[]))
 ORDER BY e.person_id, c.checked_at DESC, c.id DESC
 """
 
+_BOUNCES = """
+SELECT split_part(address, '@', 2) AS domain, address,
+       max(occurred_at) AS last
+FROM send_event
+WHERE event = 'bounced'
+  AND split_part(address, '@', 2) = ANY(CAST(:domains AS text[]))
+GROUP BY 1, 2
+"""
+
 _ADDRESSES = """
 SELECT e.id, e.person_id, e.address, e.status, e.origin, e.checked_by,
        e.last_check
@@ -538,9 +547,32 @@ def find(connection, filters: Filters, zone_codes=None) -> Result:
         "persons": sorted({row.person_id for row in rows})}).all())
     for row in rows:
         row.civility = civilities.get(row.person_id)
+    _bounces_on_the_domain(connection, rows)
     counts["firms_waiting"] = len(waiting)
     counts["rows"] = len(rows)
     return Result(filters, region, rows, waiting, counts)
+
+
+def _bounces_on_the_domain(connection, rows) -> None:
+    """Phase 8, V9: a mail to another address of the same domain came back.
+    The domain is not blocked; the row is looked at ("Zur Kontrolle")."""
+    domains = sorted({row.address.rpartition("@")[2] for row in rows
+                      if row.address})
+    if not domains:
+        return
+    bounced = defaultdict(dict)
+    for found in connection.execute(text(_BOUNCES), {"domains": domains}):
+        bounced[found.domain][found.address] = found.last
+    for row in rows:
+        if not row.address:
+            continue
+        others = {address: last for address, last in bounced.get(
+            row.address.rpartition("@")[2], {}).items()
+            if address != row.address}
+        if others:
+            row.hints.append(
+                f"Rückläufer auf dieser Domain ({len(others)}, zuletzt "
+                f"{max(others.values()):%d.%m.%Y})")
 
 
 def _rows_of(firm, evidence, named, addresses, now, filters, counts) -> list:

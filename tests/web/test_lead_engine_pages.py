@@ -22,6 +22,7 @@ from tests.lead_engine_db import (  # noqa: F401
     empty_the_tables, migrated_database)
 from tests.lead_engine_people import (  # noqa: F401
     engine, one, sent, sql)
+from tests.test_lead_engine_export import five  # noqa: F401
 from tests.test_lead_engine_search import a_firm, source
 from web.app import create_app
 from web.nav import nav_kontext
@@ -102,8 +103,8 @@ def test_the_group_is_there_only_where_the_lead_engine_is_connected(
                   ["gruppen"])
     assert [entry["url"] for entry in groups["Lead Engine"]] == [
         "/lead-engine/search", "/lead-engine/searches",
-        "/lead-engine/exports", "/lead-engine/overview",
-        "/lead-engine/exclusions"]
+        "/lead-engine/exports", "/lead-engine/uploads",
+        "/lead-engine/overview", "/lead-engine/exclusions"]
     assert groups["Lead Engine"][0]["aktiv"]
     assert [title for title, _ in nav_kontext(_request(shown, "/crm"))
             ["gruppen"]][:2] == ["CRM", "E-Mail-Kampagne"]
@@ -285,3 +286,44 @@ def test_the_web_app_starts_without_sqlalchemy():
                            text=True, cwd=Path(__file__).resolve().parents[2])
     assert found.returncode == 0, found.stderr
     assert found.stdout.strip() == "False"
+
+
+# ------------------------------------------------- the uploads (phase 8)
+
+def test_the_uploads_page_says_when_there_is_none(team):
+    answer = team.get("/lead-engine/uploads")
+    assert answer.status_code == 200
+    assert "No upload yet." in answer.text
+    assert "werkzeuge/lead-engine-instantly.py" in answer.text
+
+
+def test_the_uploads_are_shown_and_nothing_is_uploaded_here(
+        team, engine, five, tmp_path):
+    from tests.test_lead_engine_instantly_push import FakeInstantly, upload
+    from tests.test_lead_engine_review import approve, written
+    made = written(engine, tmp_path)
+    found = approve(engine, made, tmp_path)
+    fake = FakeInstantly()
+    upload(engine, fake, found, tmp_path)
+    sql(engine, "INSERT INTO campaign_status (campaign_id, name, status, "
+                "seen_at, source) VALUES (:c, 'Test Kampagne', 1, now() + "
+                "interval '1 hour', 'history')", c=fake.campaign["id"])
+    asked = len(fake.asked)
+
+    page = team.get("/lead-engine/uploads")
+    assert page.status_code == 200
+    assert "Test Kampagne" in page.text and "Active" in page.text
+    assert "without Dafina&#39;s word" in page.text
+    assert "not given" in page.text
+    assert "Zona 30 Test" in page.text
+    exports = team.get("/lead-engine/exports")
+    assert "reviewed by Dafina" in exports.text
+    assert "2 uploaded</a> to Test Kampagne" in exports.text
+    overview = team.get("/lead-engine/overview")
+    assert "without Dafina&#39;s word" in overview.text
+    # The pages only read: Instantly was not asked again, and no page
+    # takes an upload or a start.
+    assert len(fake.asked) == asked
+    for path in ("/lead-engine/uploads", "/lead-engine/push",
+                 "/lead-engine/send-approval"):
+        assert team.post(path).status_code in (404, 405)

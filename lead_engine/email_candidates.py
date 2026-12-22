@@ -48,6 +48,13 @@ with the day of the domain's check - the address itself is not asked
 what is learned now: a guess that is no longer among the best keeps its row
 with confidence 0 and is never checked; checked guesses stay as they are and
 count towards the most a head gets.
+
+After a bounce (phase 8, V9; 22.12.2026): the address that bounced stays
+bad and is never guessed again. A head with such an address gets, and keeps,
+only guesses in a format proven on the mail domain - by a mail delivered
+there, or by an address Dropcontact confirmed. Without such proof the head
+gets no next guess, and its unchecked ones are kept with confidence 0, never
+checked. The domain itself is not blocked.
 """
 from __future__ import annotations
 
@@ -68,6 +75,8 @@ from lead_engine.models import Base
 SOURCE = KIND = "email_candidates"
 STEP = 100                   # firms per step
 MAX_CANDIDATES = 5           # V4: within 5 guesses 78.8-87.3 % (phase 0)
+# Phase 8, V9: what proves a format on a domain after a bounce there.
+PROOF = ("delivered", "dropcontact")
 FRESH_DAYS = 90
 _LOCK = ("SELECT pg_advisory_xact_lock("
          "hashtext('lead_engine.email_candidates'))")
@@ -351,8 +360,9 @@ def _blocked_domains(connection, domains) -> set[str]:
 
 def firm_step(connection, firm: Firm, known: dict, domain_counts: dict,
               base: dict, limit: int, again: bool, run_key, now,
-              blocked_domains) -> Counter:
-    """The guesses of one firm's heads."""
+              blocked_domains, proven=None) -> Counter:
+    """The guesses of one firm's heads. proven: domain: the formats proven
+    there (PROOF) - after a bounce only these are guessed (V9)."""
     numbers = Counter(firms=1)
     domain, why = choose_mail_domain(mail_domain_options(firm), known)
     if domain is None:
@@ -391,7 +401,10 @@ def firm_step(connection, firm: Firm, known: dict, domain_counts: dict,
             numbers["persons_with_address"] += 1
             continue
         generated = [row for row in rows if row.origin == "generated"]
-        if generated and not again:
+        bounced = any(row.status == "bounced" for row in rows)
+        if bounced:
+            numbers["persons_after_a_bounce"] += 1
+        if generated and not again and not bounced:
             numbers["persons_with_guesses"] += 1
             continue
         if catch_all and any(row.status == "catch_all" for row in generated):
@@ -405,6 +418,9 @@ def firm_step(connection, firm: Firm, known: dict, domain_counts: dict,
         for guess in ranked:
             if guess.local in others:
                 numbers["guesses_shared_with_another_head"] += 1
+                continue
+            if bounced and guess.fmt not in (proven or {}).get(domain, ()):
+                numbers["guesses_not_proven_after_a_bounce"] += 1
                 continue
             kept.append(guess)
         checked = {row.address for row in generated
@@ -480,9 +496,12 @@ def candidates_step(session, item) -> dict:
               for found in options.values()} - {None}
     found, _ = email_learn.evidence(connection, chosen)
     domain_counts = defaultdict(Counter)
+    proven = defaultdict(set)
     for piece in found:
         if piece.fmt:
             domain_counts[piece.domain][piece.fmt] += 1
+            if piece.source in PROOF:
+                proven[piece.domain].add(piece.fmt)
     now = connection.scalar(text("SELECT now()"))
     blocked_domains = _blocked_domains(connection, chosen) if chosen \
         else set()
@@ -492,7 +511,7 @@ def candidates_step(session, item) -> dict:
         numbers.update(firm_step(connection, firms[uid], known,
                                  domain_counts, base, payload["max"],
                                  payload["again"], run_key, now,
-                                 blocked_domains))
+                                 blocked_domains, proven))
     return dict(numbers)
 
 

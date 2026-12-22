@@ -247,3 +247,25 @@ def test_instantly_is_only_read(engine, reports, backups, monkeypatch):
     assert [c.checker for c in checks(engine)] == ["instantly"]
     assert {method for method, _ in network.asked} <= {"GET", "POST"}
     assert len(backups) == 1
+
+
+def test_a_read_of_instantly_learns_and_says_the_warnings(
+        engine, reports, backups, monkeypatch):
+    # Phase 8, V10: a mail delivered teaches its format at once; V4: the
+    # warnings of campaigns sending without Dafina's word come with it.
+    uid, person = a_head(engine)
+    address(engine, "jm@beispiel.example", uid, person, origin="history",
+            status="valid")
+    monkeypatch.setenv("INSTANTLY_API_KEY", "test-key")
+    network = FakeInstantly([{**CAMPAIGN, "status": 1}], {"c-1": [
+        lead("jm@beispiel.example", status=1)]})
+    monkeypatch.setattr(command, "_instantly_reader", lambda key: (
+        command.instantly_history.Reader(key, session=network)))
+    code, report = run(reports, "instantly-history")
+    assert code == command.DONE and report["others_unchanged"]
+    assert report["learned"]["domains_learned"] == 1
+    assert sql(engine, "SELECT learned_format FROM domain_mail WHERE "
+                       "domain = 'beispiel.example'")[0][0]
+    assert report["warnings"] == []
+    assert sql(engine, "SELECT campaign_id, status FROM campaign_status") \
+        == [("c-1", 1)]

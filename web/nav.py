@@ -52,6 +52,7 @@ LEAD_ENGINE_BEREICHE = [
     ("le-search", "/lead-engine/search", "Search"),
     ("le-searches", "/lead-engine/searches", "Saved searches"),
     ("le-exports", "/lead-engine/exports", "Exports"),
+    ("le-uploads", "/lead-engine/uploads", "Uploads"),
     ("le-overview", "/lead-engine/overview", "Overview"),
     ("le-exclusions", "/lead-engine/exclusions", "Exclusions"),
 ]

@@ -32,7 +32,7 @@ import re
 
 from sqlalchemy import text
 
-from lead_engine import exclusions, search
+from lead_engine import exclusions, salutation, search
 
 PREFIX = {"it": "IT", "prozess": "Prozess", "unternehmensberater": "Beratung"}
 FORMATS = ("xlsx", "csv")
@@ -65,14 +65,15 @@ SHEETS = {
 }
 MOVED_SHEETS = ("impressum_only", "catch_all", "contacted", "listed",
                 "prozess")
+# Sheets with the 24 columns of "Versandfertig": a person may move a row from
+# there to "Versandfertig" by copying it, and so accept it (phase 8, V2).
+FULL_SHEETS = ("impressum_only",)
 KOPF_FUELL = "FF1F3A56"
 GELB = "FFF8ECD6"
 GRUEN = "FFDFF0E8"
 # The old lists' words that are no job title (rolle_saeubern).
 NOT_A_TITLE = ("vertreten durch", "vertretungsberechtigt", "inhaltlich",
                "verantwortlich f", "dienstanbieter", "veranwortlich")
-CIVILITY = {"herr": "MR", "mr": "MR", "frau": "MRS", "mrs": "MRS",
-            "ms": "MRS"}
 # How old the history of Instantly may be before a list warns (V7.6; the
 # hard stop comes with phase 8).
 HISTORY_DAYS = 7
@@ -99,10 +100,6 @@ def file_name(name, profile, when, fmt) -> str:
 
 # ---------------------------------------------------------------- rows
 
-def _civility(salutation):
-    return CIVILITY.get(str(salutation or "").strip().strip(".").casefold())
-
-
 def position(row) -> tuple:
     """(the position, a note): a legal phrase is no job title, as in the
     old lists; nothing is made up."""
@@ -115,27 +112,13 @@ def position(row) -> tuple:
     return role, ""
 
 
-GUESSED = "Anrede nur aus dem Vornamen geraten - bitte prüfen"
-
-
-def anrede(row) -> tuple:
-    """(Anrede, its reason) by the old chain's rule
-    (pipeline/anrede_spalte.py): empty means a person must look.
-
-    The rule knows few female first names and reads every other name as
-    male; the old lists had Dropcontact's "civility" to go by (03.09.2026:
-    fourteen women were "Herr" without it). Here it goes by the Impressum's
-    "Herr"/"Frau", else by what Dropcontact said with the address; without
-    either, a "Herr" is only a guess, and says so."""
-    from pipeline.anrede_spalte import baue_anrede
-    said = _civility(row.salutation)
-    salutation, reason = baue_anrede(
-        row.person, civility=said or _civility(row.civility))
-    if said:
-        reason = reason.replace("laut Dropcontact", "laut Impressum")
-    elif reason == "maennlich" and not _civility(row.civility):
-        reason = GUESSED
-    return salutation, reason
+def anrede(row) -> salutation.Anrede:
+    """The Anrede of a row (phase 8, V8: lead_engine/salutation.py): the
+    Impressum's "Herr"/"Frau", else Dropcontact's civility, else the first
+    name - and neutral when none of them knows. Empty means a person must
+    look; check means a person should."""
+    return salutation.anrede(row.first_name, row.last_name,
+                             impressum=row.salutation, civility=row.civility)
 
 
 def _day(moment) -> str:
@@ -159,21 +142,27 @@ def firm_source(row) -> str:
 
 
 def send_line(number, row) -> tuple:
-    """(the 24 cells, the note for "Zur Kontrolle" or "")."""
-    salutation, reason = anrede(row)
+    """(the 24 cells, the note for "Zur Kontrolle" or ""). A row of "Nur
+    Impressum-PLZ" has the same cells (phase 8, V2: a person moves it to
+    "Versandfertig" by copying it), with its reason first."""
+    said = anrede(row)
     title, title_note = position(row)
     notes = []
-    if not salutation:
-        notes.append(f"Anrede fehlt: {reason}")
-    elif reason != "maennlich":
-        notes.append(reason)
+    if row.sheet != "send" and row.reason:
+        notes.append(row.reason)
+    if row.sheet != "catch_all" and row.email_status == "catch_all":
+        notes.append("Catch-all-Domain: Adresse nicht bestätigt")
+    if not said.text:
+        notes.append(f"Anrede fehlt: {said.reason}")
+    elif said.check:
+        notes.append(said.reason)
     if title_note:
         notes.append(title_note)
     notes.extend(row.hints)
     note = " | ".join(notes)
     found_on = search.FOUND_ON.get(row.found_on, row.found_on or "")
     cells = (
-        number, row.firm, row.person, title, row.address or "", salutation,
+        number, row.firm, row.person, title, row.address or "", said.text,
         note, "", row.phone or "", row.website or row.domain or "",
         row.postcode or "", row.city or "", firm_source(row), found_on,
         f"{found_on} (wörtlich)" if title else "—", email_source(row),
@@ -231,9 +220,9 @@ def _info(export, result) -> list:
             origins[key] = origins.get(key, 0) + 1
     for key in sorted(origins):
         lines.append((f"E-Mail-Herkunft: {key}", origins[key]))
-    guessed = sum(1 for row in result.rows if row.sheet == "send"
-                  and anrede(row)[1] == GUESSED)
-    lines.append(("Anrede nur geraten (bitte prüfen)", guessed))
+    looked = sum(1 for row in result.rows if row.sheet == "send"
+                 and anrede(row).check)
+    lines.append(("Anrede neutral oder zu prüfen", looked))
     fresh = result.freshness or {}
     lines += [
         ("", ""),
@@ -326,10 +315,16 @@ def write_xlsx(path, result, export) -> None:
         if not moved:
             continue
         part = book.create_sheet(SHEETS[key])
-        part.append(MOVED)
-        for number, row in enumerate(moved, 1):
-            part.append(list(moved_line(number, row)))
-        _header(part, MOVED_WIDTHS)
+        if key in FULL_SHEETS:
+            part.append(KOPF)
+            for number, row in enumerate(moved, 1):
+                part.append(list(send_line(number, row)[0]))
+            _header(part, WIDTHS)
+        else:
+            part.append(MOVED)
+            for number, row in enumerate(moved, 1):
+                part.append(list(moved_line(number, row)))
+            _header(part, MOVED_WIDTHS)
         part.freeze_panes = "A2"
 
     info = book.create_sheet(SHEETS["info"])

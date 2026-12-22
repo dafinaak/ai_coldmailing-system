@@ -21,7 +21,9 @@ In this order, the first that applies:
 4. "listed": the person is on another list already - an earlier export of
    the Lead Engine, or a FERTIG list of the old chain. The earlier exports
    of the same saved search do not count: a list written again keeps its
-   people, with a note.
+   people, with a note. Uploaded into a campaign of Instantly (phase 8)
+   counts always, the same search too: till the mail goes, then it is
+   "contacted".
 
 The blocklist is read fresh for every list. When it cannot be read, no list
 is written: an empty blocklist looks like "nobody is blocked", and under
@@ -196,6 +198,19 @@ SELECT DISTINCT ch.primary_uid FROM chain ch
 WHERE ch.firma_uid = ANY(CAST(:uids AS text[]))
 """
 
+_PUSHED = """
+SELECT r.address, r.person_id, r.id, p.campaign_id, p.campaign_name,
+       p.started_at, e.profile
+FROM instantly_push_row r
+JOIN instantly_push p ON p.id = r.push_id
+JOIN export_review v ON v.id = p.review_id
+JOIN export e ON e.id = v.export_id
+WHERE r.outcome = 'uploaded'
+  AND (r.address = ANY(CAST(:addresses AS text[]))
+       OR r.person_id = ANY(CAST(:persons AS bigint[])))
+ORDER BY p.started_at, r.id
+"""
+
 _EARLIER = """
 SELECT r.address, r.person_id, e.id, e.name, e.profile, e.search_id,
        e.created_at
@@ -220,6 +235,9 @@ class Known:
     # Earlier exports' rows of the sheet "send", by address and by person.
     by_address: dict
     by_person: dict
+    # Uploads into Instantly (phase 8), by address and by person.
+    pushed_by_address: dict = field(default_factory=dict)
+    pushed_by_person: dict = field(default_factory=dict)
 
 
 def known(connection, rows) -> Known:
@@ -249,7 +267,14 @@ def known(connection, rows) -> Known:
             by_address[row.address].append(row)
         if row.person_id is not None:
             by_person[row.person_id].append(row)
-    return Known(addresses, events, suppressed, by_address, by_person)
+    pushed_by_address, pushed_by_person = defaultdict(list), defaultdict(list)
+    for row in connection.execute(text(_PUSHED), {"addresses": every,
+                                                  "persons": persons}):
+        pushed_by_address[row.address].append(row)
+        if row.person_id is not None:
+            pushed_by_person[row.person_id].append(row)
+    return Known(addresses, events, suppressed, by_address, by_person,
+                 pushed_by_address, pushed_by_person)
 
 
 # ------------------------------------------------------------- apply
@@ -273,9 +298,11 @@ def _unique(groups, key) -> list:
 
 
 def apply(connection, result, context: Context, profile=None,
-          search_id=None) -> None:
+          search_id=None, own_export=None) -> None:
     """Moves or drops the rows of a search result (lead_engine/search.py)
-    by V7, and counts what it did."""
+    by V7, and counts what it did. own_export: the export whose rows these
+    are (phase 8: checked again before an upload) - being on it is not
+    being on another list."""
     base = known(connection, result.rows)
     domains = gesperrte_domains(context.blocklist) | base.suppressed["domain"]
     blocked = ({str(entry.get("email") or "").strip().lower()
@@ -298,10 +325,10 @@ def apply(connection, result, context: Context, profile=None,
             dropped.append(row)
             result.counts[f"dropped_{reason.split(':')[0]}"] += 1
             continue
-        earlier = _unique(
+        earlier = [e for e in _unique(
             [base.by_person.get(row.person_id, ()),
              *(base.by_address.get(value, ()) for value in sorted(mine))],
-            key=lambda e: e.id)
+            key=lambda e: e.id) if own_export is None or e.id != own_export]
         same = [e for e in earlier
                 if search_id is not None and e.search_id == search_id]
         others = [e for e in earlier if e not in same]
@@ -311,7 +338,12 @@ def apply(connection, result, context: Context, profile=None,
                                   domain_von(row.website or row.domain)),
                                  ())],
             key=lambda entry: entry)
-        moved = _moved(row, mine, base, context, profile, others, on_lists)
+        pushed = _unique(
+            [base.pushed_by_person.get(row.person_id, ()),
+             *(base.pushed_by_address.get(value, ()) for value in
+               sorted(mine))], key=lambda p: p.id)
+        moved = _moved(row, mine, base, context, profile, others, on_lists,
+                       pushed)
         if moved:
             row.sheet, row.reason = moved
         elif same:
@@ -350,7 +382,8 @@ def _dropped(row, mine, domains, blocked, base) -> Optional[str]:
     return None
 
 
-def _moved(row, mine, base, context, profile, others, on_lists):
+def _moved(row, mine, base, context, profile, others, on_lists,
+           pushed=()):
     sent = sorted((event for value in mine
                    for event in base.events.get(value, {}).get("sent", ())),
                   key=lambda event: event.occurred_at)
@@ -362,8 +395,11 @@ def _moved(row, mine, base, context, profile, others, on_lists):
     old = sorted(mine & context.contacted)
     if old:
         return "contacted", f"Frühere Kampagne ({old[0]})"
-    lists = ([(e.profile, f"Export {e.name} ({_day(e.created_at)})")
-              for e in others]
+    lists = ([(p.profile, f"Instantly: hochgeladen in "
+                          f"{p.campaign_name or p.campaign_id} "
+                          f"({_day(p.started_at)})") for p in pushed]
+             + [(e.profile, f"Export {e.name} ({_day(e.created_at)})")
+                for e in others]
              + [(entry.profile, f"Liste {entry.file}") for entry in on_lists])
     if profile == "unternehmensberater":
         prozess = [where for kind, where in lists if kind == "prozess"]

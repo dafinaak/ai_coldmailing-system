@@ -492,6 +492,45 @@ vërtetë.
       (21.12, me fazën 7): 3.173 kaluan, 460 u kapërcyen, 50 ranë dhe 1
       skedar s'u lexua. Shtesa ndaj fazës 6 është saktë 125, dhe lista e
       rënieve është e njëjta, emër për emër.
+  - **Faza 8 (Instantly dhe kthimi i rezultateve): ndërtuar në Windows më
+    22.12.2026. Hapi 11, te Instantly i vërtetë, pret Mac-un dhe fjalën e
+    Dafinës për çdo hap.**
+    - Plani: `docs/lead-engine-faza8-plan-2026-12-21.md`, miratuar më 22.12
+      ("okay vazhdo") me V1–V13 sipas rekomandimeve. Aty janë edhe çka u
+      ndërtua, 12 vendimet e vogla dhe radha për Mac-un.
+    - "Anrede": "Herr"/"Frau" vetëm kur jemi të sigurt (Impressum-i,
+      Dropcontact-i, listat e emrave), përndryshe neutrale ("Kay Lang") dhe
+      rreshti del te "Zur Kontrolle".
+    - Miratimi i listës: njeriu e shikon Excel-in, pastaj komanda `review`
+      e shënon skedarin me shenjën e gishtit. Ngarkohet vetëm ajo që është
+      në skedar; skedari i ndryshuar më pas s'ngarkohet.
+    - Ngarkimi te Instantly: vetëm te një fushatë Draft ose Paused që e ka
+      krijuar njeriu. Lead Engine s'krijon, s'nis, s'ndal dhe s'fshin
+      fushata: kodi ka vetëm dy pyetje (leximi i fushatës dhe shtimi i
+      kontakteve).
+      - Para çdo ngarkimi lexohen lista e bllokimeve dhe historia e
+        Instantly-t, dhe çdo rresht kontrollohet prapë.
+      - Adresat e motorit: të parat 50, pastaj pritet dërgimi, 7 ditë dhe
+        kthime jo më shumë se 2 %. Kufirin e cakton Dafina para dërgimit
+        të parë.
+      - Grupet kanë të shumtën 100 kontakte, secili me çelësin e vet.
+        Ngarkimi i ndalur merret prapë aty ku mbeti, pa marrë askënd dy
+        herë.
+    - Fjala "nise": `send-approval` vetëm e shënon. Fushatën e nis Dafina
+      te Instantly. Fushata me kontakte të Lead Engine-it që shihet duke
+      dërguar pa këtë shënim jep paralajmërim, por s'ndalet.
+    - Pas një kthimi: adresa mbetet e keqe; kandidati tjetër vetëm me
+      format të provuar te domain-i; adresat e tjera të domain-it dalin te
+      "Zur Kontrolle".
+    - Komanda: `werkzeuge/lead-engine-instantly.py`, me nënkomandat
+      `review`, `push` (gjithmonë së pari me `--dry-run`), `samples`,
+      `send-approval` dhe `status`. Faqja "Uploads" vetëm i tregon.
+    - `werkzeuge/dublikata-mes-profileve.py` lexon tash edhe listat e Lead
+      Engine-it (V11).
+    - Testet: 144 të reja, të gjitha kalojnë. Suita e plotë në Windows
+      (22.12, me fazën 8): 3.317 kaluan, 460 u kapërcyen, 50 ranë dhe 1
+      skedar s'u lexua. Shtesa ndaj fazës 7 është saktë 144, dhe lista e
+      rënieve është e njëjta, emër për emër.
   - **Hapi tjetër (16.12.2026), vendimi i Dafinës:**
     - **Serveri:** krahasimi me çmime është te
       `docs/lead-engine-server-krahasim-2026-12-16.md`. Rekomandimi:

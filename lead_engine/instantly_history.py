@@ -176,9 +176,42 @@ VALUES (:email, :domain,
 """
 
 
+_STATUS_LAST = """
+SELECT status FROM campaign_status WHERE campaign_id = :campaign
+ORDER BY seen_at DESC, id DESC LIMIT 1
+"""
+
+_STATUS = """
+INSERT INTO campaign_status (campaign_id, name, status, source)
+VALUES (:campaign, :name, :status, :source)
+"""
+
+
+def note_status(connection, campaign: dict, source="history") -> bool:
+    """The campaign's status, written down when it is not the one last seen
+    (phase 8, V10): when a campaign was started or stopped can be told
+    afterwards. True when it was written."""
+    status = campaign.get("status")
+    if not isinstance(status, (int, float)) or isinstance(status, bool):
+        return False
+    campaign_id = str(campaign.get("id") or "")
+    if not campaign_id:
+        return False
+    if connection.scalar(text(_STATUS_LAST),
+                         {"campaign": campaign_id}) == int(status):
+        return False
+    connection.execute(text(_STATUS), {
+        "campaign": campaign_id, "name": campaign.get("name"),
+        "status": int(status), "source": source})
+    return True
+
+
 def store(connection, campaign: dict, leads, run_key=None) -> Counter:
-    """The events of one campaign's contacts; returns the numbers."""
+    """The events of one campaign's contacts, and its status; returns the
+    numbers."""
     numbers = Counter(contacts=len(leads))
+    if note_status(connection, campaign):
+        numbers["campaign_status_changed"] += 1
     for lead in leads:
         address = clean.address(lead.get("email") or "")
         if address is None:
@@ -251,8 +284,9 @@ def last_read(connection):
 def guard(connection) -> dict:
     """What a reading must leave as it is: of the addresses everything but
     the status of the bounced ones and its date and checker; the checks of
-    others than Instantly; every other table but send_event."""
-    own = ("email", "email_check", "send_event")
+    others than Instantly; every other table but send_event and the status
+    of the campaigns (phase 8)."""
+    own = ("email", "email_check", "send_event", "campaign_status")
     parts = {table.name: table.name for table in Base.metadata.sorted_tables
              if table.name not in own}
     columns = ", ".join(c.name for c in Base.metadata.tables["email"].columns

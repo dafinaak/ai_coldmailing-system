@@ -515,8 +515,9 @@ Komandat nisen nga dosja e projektit. Te shembujt, `...` do të thotë
    - `.venv/bin/python -m pip install -r requirements-lead-engine-ml.txt`
      (sentence-transformers dhe `torch`, rreth 1–2 GB [supozim]). Modeli
      (rreth 470 MB) shkarkohet vetë herën e parë që përdoret;
-   - skema: `.venv/bin/python -m lead_engine.migrate` (shton
-     `industry_profile` dhe llojin "home").
+   - skema: `.venv/bin/python -m lead_engine.migrate upgrade` (shton
+     `industry_profile` dhe llojin "home"). Pa `upgrade` komanda vetëm e
+     tregon gjendjen e skemës.
 2. **Fazat 3 dhe 4 para kësaj.** Leximi i Common Crawl-it te faza 3 duhet
    të niset **me këtë kod**, sepse vetëm ky e ruan vendin e faqes
    kryesore. Nëse është nisur para këtij kodi, më thuaj para se të

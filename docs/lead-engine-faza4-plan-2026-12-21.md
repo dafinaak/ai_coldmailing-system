@@ -467,7 +467,8 @@ i Common Crawl-it gjendet nga rreshtat e saj.
    - `.venv/bin/python -m pip install -r requirements-lead-engine.txt`;
    - `.venv/bin/python -m playwright install chromium-headless-shell`;
    - baza: `werkzeuge/lead-engine-stack.sh up db`, pastaj skema:
-     `.venv/bin/python -m lead_engine.migrate` (shton tabelën `page`).
+     `.venv/bin/python -m lead_engine.migrate upgrade` (shton tabelën
+     `page`). Pa `upgrade` komanda vetëm e tregon gjendjen e skemës.
 2. **Faqet nga arkivi** (falas, një faqe në sekondë):
    `.venv/bin/python werkzeuge/lead-engine-impressum.py fetch --zone 30`.
    Me `--minutes 60` ndalet pas një ore; e njëjta komandë vazhdon aty ku

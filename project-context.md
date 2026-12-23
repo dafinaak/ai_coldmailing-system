@@ -22,6 +22,28 @@ vërtetë.
 
 ## Gjendja tash
 
+- **23.12.2026 — PUNA E VËRTETË E LEAD ENGINE-IT KALOI NË WINDOWS
+  (Dafina).**
+  - Mac-u s'bën më vrapime me pagesë, vrapime zonash apo hapa të Lead
+    Engine-it, derisa Dafina ta thotë. Rregulli është te `AGENTS.md`.
+  - Paketa është te Mac-u, te `~/Desktop/per-windows/`, jashtë git-it:
+    - kopja e bazës së Lead Engine-it `lead_engine-20261223-131717.dump`
+      (32 tabela, 3.145.135 rreshta, e provuar me rikthim) me `.json`-in e
+      saj;
+    - zip-i i `laeufe/` pa `cc-index/` dhe `osm/`;
+    - `env-mac.txt` pa sekrete;
+    - `SHA256SUMS.txt`.
+
+    Dërgohet vetëm me OneDrive/SharePoint privat ose me USB.
+  - S'hynë në paketë:
+    - Postgres-i i vjetër, sepse s'ka ndryshuar pas 18.12. Kopja pa
+      fjalëkalime e 18.12 është te `~/Desktop/per-claude-ai/`.
+    - `cc-index/` (25 GB): pret një USB, se më 23.12 s'kishte asnjë të
+      lidhur.
+    - `osm/` (4,6 GB).
+  - Çka u bë te Mac-u më 23.12 dhe çka mbetet për Windows-in:
+    `docs/lead-engine-faza3-raport.md`.
+
 - **15.12.2026 — VAZHDOHET VETËM ME LEAD ENGINE (Dafina).**
   - **Plani që vlen tash: `docs/lead-engine-platform-plan-2026-12-15.md`.**
     Dafina e dërgoi më 15.12.2026 pasdite ("ky eshte plani i ri i
@@ -326,7 +348,9 @@ vërtetë.
       `PGOPTIONS='-c default_transaction_read_only=on'`, që sesioni të
       mos shkruajë dot.
   - **Faza 3 (indeksi i firmave për tërë Gjermaninë): ndërtuar në Windows
-    më 20.12.2026; vrapimet e vërteta presin Mac-un.**
+    më 20.12.2026; leximet e para u bënë te Mac-u më 23.12.2026, pjesa
+    tjetër bëhet në Windows.** Numrat dhe çka mbetet:
+    `docs/lead-engine-faza3-raport.md`.
     - Plani: `docs/lead-engine-faza3-plan-2026-12-18.md`, miratuar më 20.12
       me V1–V7 ("vazhdo ku kemi mbet ne windows qka mujm me kry me kry").
       Aty janë edhe çka u ndërtua dhe komandat e hapit 6 për Mac-un.
@@ -350,10 +374,11 @@ vërtetë.
       numërohet vetëm te adresa e vetë firmës** (`firma.de`, me ose pa
       `www`), jo te një nën-adresë (`shop.firma.de`). Faza 0 i numëronte
       edhe nën-adresat, prandaj te zona 30 numrat dalin rreth 1 pikë në
-      muaj më poshtë (shtator 221 kundrejt 235, tetor 217 kundrejt 230; të
+      muaj më poshtë (shtator 221 kundrejt 235, tetor 217 kundrejt 230,
+      nëntor 264 kundrejt 275; tre muajt bashkë 43,2 % kundrejt 44,0 %; të
       gjitha dallimet vijnë nga nën-adresat). Pse: një nën-adresë mund të
-      jetë faqja e një firme tjetër (5 nga 145 janë te baza si firma më
-      vete; dy firma kanë 90 dhe 27 nën-adresa me Impressum), dhe faza 4 do
+      jetë faqja e një firme tjetër (5 nga 172 janë te baza si firma më
+      vete; dy firma kanë 90 dhe 41 nën-adresa me Impressum), dhe faza 4 do
       ta nxirrte drejtuesin e gabuar. Nën-adresat s'humbin: ruhen si
       rreshta më vete. Hollësitë: `docs/lead-engine-faza3-raport.md`.
     - Testet: 156 të reja (155 kaluan; 1 vlen vetëm te Mac-u). Suita e

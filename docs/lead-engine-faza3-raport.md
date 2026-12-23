@@ -2,7 +2,9 @@
 
 > Plani: `docs/lead-engine-faza3-plan-2026-12-18.md`, pjesa "Hapi 6 te
 > Mac-u". Vrapimet u bënë më 23.12.2026 te baza lokale e Lead Engine-it
-> (Docker në këtë Mac), sipas urdhrit të Dafinës të po asaj dite.
+> (Docker në këtë Mac), sipas urdhrit të Dafinës të po asaj dite. Po atë
+> ditë puna e vërtetë e Lead Engine-it kaloi në Windows. Çka mbeti për
+> atje është shkruar te leximi i dytë dhe te "Çka mbetet hapur".
 >
 > Këtu rrinë vetëm numrat e përgjithshëm. Emrat, adresat dhe domain-et e
 > firmave rrinë vetëm te baza lokale, te raportet e
@@ -19,8 +21,11 @@
   që i kishim në disk. Overture dhe OSM u shkarkuan falas.
 - Asgjë tjetër s'ndryshoi. Para dhe pas çdo vrapimi, 30 tabelat e tjera
   dolën njësoj (45.304 firma, 104.351 burime të vjetra).
-- LEXIMI_I_DYTE_SHKURT
-- BOSHLLEQET_SHKURT
+- Leximi i dytë i Overture-s s'shtoi dhe s'ndryshoi asnjë rresht, siç e
+  pret plani.
+- Leximet e dyta të OSM-së dhe të tre muajve të Common Crawl-it, si dhe
+  raporti i boshllëqeve, mbetën për Windows-in. Më 23.12 puna e vërtetë e
+  Lead Engine-it kaloi atje.
 - Te zona 30, Impressum-i del rreth 1 pikë në muaj më poshtë se te faza
   0, sepse sot numërohet vetëm adresa e vetë firmës, jo nën-adresat e
   saj. Dafina vendosi që ky rregull të mbetet.
@@ -140,11 +145,26 @@ ndryshim kodi dhe e linin rrezikun e personit të gabuar.
 
 ## Leximi i dytë (`--again`) [provuar]
 
-LEXIMI_I_DYTE
+| burimi | vrapimi | të lexuar | të rinj | të ndryshuar | të pandryshuar | 30 tabelat e tjera | koha |
+|---|---|---|---|---|---|---|---|
+| Overture 2026-12-16.0 | 8 | 144.659 | 0 | 0 | 144.659 | njësoj | 36 min |
 
-## Raporti i boshllëqeve: zona 30 [provuar]
+Pjesa tjetër s'u bë te Mac-u, sepse më 23.12 Dafina e kaloi punën e
+vërtetë në Windows. Mbetet atje, me komandat e hapit 6:
 
-BOSHLLEQET
+- **OSM:** `osm --again --file
+  laeufe/lead-engine/osm/germany-20261223.osm.pbf`. Skedari (4,6 GB) s'është
+  në zip-in e `laeufe/`. Pa të, Windows-i shkarkon një skedar të ri, që
+  lexohet një herë dhe pastaj me `--again`.
+- **Common Crawl:** tre muajt me `--again`. Duhen skedarët e indeksit,
+  `laeufe/lead-engine/cc-index/` (25 GB), që shkojnë vetëm me USB.
+
+## Raporti i boshllëqeve: zona 30
+
+S'u bë te Mac-u. Mbetet për Windows-in, pas leximeve të dyta: komanda
+`gap-report --zone 30` e `werkzeuge/lead-engine-discover.py`, edhe për zonat
+e tjera që i do Dafina. Raporti vetëm lexon. Krahasimi i Impressum-it të
+zonës 30 me fazën 0 është më sipër.
 
 ## Testet dhe roja e re [provuar]
 
@@ -173,11 +193,37 @@ BOSHLLEQET
 
 ## Koha dhe disku [provuar]
 
-KOHA_DISKU
+- Koha e çdo vrapimi është te tabelat më sipër. Shkarkimi i skedarit të
+  OSM-së zgjati 14 minuta.
+- Baza e Lead Engine-it ka në fund 9.260 MB. Prej tyre 9.194 MB janë
+  `source_record`, bashkë me indekset. Para fazës 3 baza kishte 252.393
+  rreshta, në fund 3.145.135.
+- Kopjet ruajtëse të 23.12, te `laeufe/lead-engine/backups/` (ora në emër
+  është UTC, një orë para orës së Mac-ut):
+
+  | kopja | para | madhësia |
+  |---|---|---|
+  | `lead_engine-20261223-103328` | migrimit | 27 MB |
+  | `lead_engine-20261223-104814` | Overture-s | 27 MB |
+  | `lead_engine-20261223-113634` | OSM-së | 46 MB |
+  | `lead_engine-20261223-113739` | shtatorit | 47 MB |
+  | `lead_engine-20261223-114944` | tetorit | 316 MB |
+  | `lead_engine-20261223-121027` | nëntorit | 458 MB |
+  | `lead_engine-20261223-124111` | leximit të dytë të Overture-s | 582 MB |
+  | `lead_engine-20261223-131717` | paketës për Windows-in | 587 MB |
+
+  Dosja e kopjeve ka gjithsej 2,7 GB, bashkë me 597 MB të kopjeve që i
+  bënë testet.
+- Skedarët e mëdhenj: `laeufe/lead-engine/cc-index/` 25 GB (indeksi i
+  arkivit për tre muajt, nga faza 0) dhe `laeufe/lead-engine/osm/` 4,6 GB.
+- Te Mac-u mbetën 120 GB të lira.
 
 ## Çka mbetet hapur
 
-- Raporti i boshllëqeve për zonat e tjera: cilat zona i do Dafina.
+- Në Windows: leximet e dyta të OSM-së dhe të Common Crawl-it, pastaj
+  raporti i boshllëqeve për zonën 30 dhe për zonat që i do Dafina.
+- `laeufe/lead-engine/cc-index/` (25 GB) shkon me USB, kur të ketë një.
+  Pa të, leximet e dyta të Common Crawl-it s'bëhen dot në Windows.
 - 22 kopjet që i bënë testet (598 MB) rrinë te
   `nga-testet-2026-12-23/` derisa Dafina të vendosë çka bëhet me to.
 - Çdo vrapim bën një kopje ruajtëse të bazës, dhe tash ajo ka rreth 0,5
@@ -186,4 +232,4 @@ KOHA_DISKU
 - [rekomandim] Testet e presin lidhjen me serverin vetëm 3 sekonda. Kur
   serveri punon rëndë, kjo mjafton që një bazë prove të mbetet pa u fshirë.
   Mund të zgjatet, me fjalën e Dafinës.
-- Faza 4 (Impressum-i dhe drejtuesit) vjen pas këtij raporti.
+- Faza 4 (Impressum-i dhe drejtuesit) vjen pas këtij raporti, në Windows.

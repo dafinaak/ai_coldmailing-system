@@ -39,6 +39,22 @@ menjëherë** dhe pyet a duhet ndaluar. Mos e nis kurrë vetë; ndalja
 bëhet vetëm me fjalën e saj, sepse mund ta ketë nisur dikush tjetër me
 qëllim.
 
+## Lead Engine-i punon në Windows, Mac-u pret (nga 23.12.2026)
+
+Puna e vërtetë e Lead Engine-it kaloi në Windows më 23.12.2026. Pas
+paketimit të asaj dite, **Mac-u s'bën më vrapime me pagesë, vrapime
+zonash apo hapa të Lead Engine-it**, derisa Dafina ta thotë vetë.
+
+Paketa e të dhënave për Windows-in dërgohet **vetëm përmes një share-i
+privat të OneDrive/SharePoint ose me USB**, kurrë me email apo WhatsApp.
+**Çelësat s'hyjnë në paketë.** Te skedari i `.env`-it çdo sekret
+zëvendësohet me "<removed: stays on the Mac>".
+
+Pse (urdhri i Dafinës, 23.12.2026): kopja e bazës që shkon në Windows
+duhet të mbetet gjendja e fundit. Po të shkruante edhe Mac-u, dy bazat do
+të ndaheshin pa u vënë re. Edhe regjistri i Dropcontact-it i sheh vetëm
+vrapimet e makinës së vet, prandaj e njëjta pagesë mund të bëhej dy herë.
+
 ## Kush nuk hyn në listë: firmat me softuer të vetin (nga 31.08.2026)
 
 Ne i shkruajmë vetëm firmave që **mirëmbajnë IT-në e firmave tjera si

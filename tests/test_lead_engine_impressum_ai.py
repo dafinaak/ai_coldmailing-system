@@ -175,8 +175,8 @@ def test_the_ai_is_not_asked_when_the_rules_suffice(url, reports, backups,
     assert report["progress"].get("done", 0) == 0
 
 
-def test_an_ai_run_needs_a_budget_and_a_zone_or_all(url, reports, ai,
-                                                    capsys):
+def test_an_ai_run_needs_a_budget_and_a_zone_or_all(url, reports, backups,
+                                                    ai, capsys):
     firm_with_page(url, 2, "beta.de", TWO_OWNERS)
     read_with_the_rules(reports)
     assert command.main(["ai", "--all"]) == command.FAILED
@@ -224,7 +224,7 @@ def test_the_ais_heads_are_checked_and_written(url, reports, backups, ai):
 
 
 def test_the_question_is_the_old_chains_and_only_the_legal_part(
-        url, reports, ai):
+        url, reports, backups, ai):
     firm_with_page(url, 3, "gamma.de", NO_HEAD.replace(
         "</body>", "<p>Webdesign: Max Webber</p></body>"))
     read_with_the_rules(reports)
@@ -246,7 +246,7 @@ def test_the_question_is_the_old_chains_and_only_the_legal_part(
 
 
 def test_no_contact_person_becomes_a_head_and_nothing_is_written(
-        url, reports, ai):
+        url, reports, backups, ai):
     uid = firm_with_page(url, 3, "gamma.de", NO_HEAD)
     read_with_the_rules(reports)
     ai.answers["gamma.de"] = {"personen": [
@@ -261,7 +261,7 @@ def test_no_contact_person_becomes_a_head_and_nothing_is_written(
     assert impressum_ai.NO_HEAD_EITHER in row.raw["reading"]["unsure"]
 
 
-def test_a_page_is_never_asked_twice(url, reports, ai):
+def test_a_page_is_never_asked_twice(url, reports, backups, ai):
     firm_with_page(url, 2, "beta.de", TWO_OWNERS)
     read_with_the_rules(reports)
     ai.answers["beta.de"] = {"personen": [person("Lukas", "Beispiel")],
@@ -276,7 +276,7 @@ def test_a_page_is_never_asked_twice(url, reports, ai):
     assert counts["records_unchanged"] == 1 and report["spent_usd"] == 0
 
 
-def test_a_refusal_is_kept_and_not_asked_again(url, reports, ai):
+def test_a_refusal_is_kept_and_not_asked_again(url, reports, backups, ai):
     uid = firm_with_page(url, 2, "beta.de", TWO_OWNERS)
     read_with_the_rules(reports)
     ai.answers["beta.de"] = ("refusal", NOBODY)
@@ -293,8 +293,8 @@ def test_a_refusal_is_kept_and_not_asked_again(url, reports, ai):
 
 # ------------------------------------------------------------- the budget
 
-def test_the_budget_stops_the_run_and_a_larger_one_goes_on(url, reports,
-                                                           ai, capsys):
+def test_the_budget_stops_the_run_and_a_larger_one_goes_on(
+        url, reports, backups, ai, capsys):
     for number, domain in enumerate(("a.de", "b.de", "c.de"), 1):
         firm_with_page(url, number, domain, TWO_OWNERS)
     read_with_the_rules(reports)
@@ -310,7 +310,8 @@ def test_the_budget_stops_the_run_and_a_larger_one_goes_on(url, reports,
     assert report["spent_usd"] == pytest.approx(3 * COST)
 
 
-def test_a_refused_key_stops_the_run_at_once(url, reports, ai, capsys):
+def test_a_refused_key_stops_the_run_at_once(url, reports, backups, ai,
+                                             capsys):
     for number, domain in enumerate(("a.de", "b.de"), 1):
         firm_with_page(url, number, domain, TWO_OWNERS)
     read_with_the_rules(reports)
@@ -324,7 +325,8 @@ def test_a_refused_key_stops_the_run_at_once(url, reports, ai, capsys):
                         "raw->>'method' = 'ai'")
 
 
-def test_three_questions_without_an_answer_stop_the_run(url, reports, ai):
+def test_three_questions_without_an_answer_stop_the_run(url, reports, backups,
+                                                        ai):
     for number, domain in enumerate(("a.de", "b.de", "c.de", "d.de"), 1):
         firm_with_page(url, number, domain, TWO_OWNERS)
         ai.answers[domain] = connection_error()
@@ -338,7 +340,7 @@ def test_three_questions_without_an_answer_stop_the_run(url, reports, ai):
 
 # ------------------------------------------------------- what stays alone
 
-def test_compare_counts_only_the_rules_readings(url, reports, ai):
+def test_compare_counts_only_the_rules_readings(url, reports, backups, ai):
     uid = firm_with_page(url, 2, "beta.de", TWO_OWNERS)
     sql(url, "INSERT INTO person (firma_uid, full_name, name_key, role, "
              "role_group, found_on) VALUES (:uid, 'Lukas Beispiel', "
@@ -385,7 +387,8 @@ def test_an_answer_of_another_shape_breaks_nothing():
     assert impressum_ai.NO_HEAD_EITHER in checked.unsure
 
 
-def test_a_legal_part_too_long_is_not_sent(url, reports, ai, monkeypatch):
+def test_a_legal_part_too_long_is_not_sent(url, reports, backups, ai,
+                                           monkeypatch):
     firm_with_page(url, 2, "beta.de", TWO_OWNERS)
     read_with_the_rules(reports)
     monkeypatch.setattr(impressum_ai, "LONGEST", 50)

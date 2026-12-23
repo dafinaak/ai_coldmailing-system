@@ -346,6 +346,16 @@ vërtetë.
       s'është e fazës 3. Nëse ndryshon diçka, vrapimi del "failed".
     - Google Places: s'ka klient dhe s'ka thirrje. Në vend të tij vjen
       raporti i boshllëqeve, për çdo zonë dhe profil.
+    - **Vendim i Dafinës (23.12.2026, "po"): Impressum-i i arkivit
+      numërohet vetëm te adresa e vetë firmës** (`firma.de`, me ose pa
+      `www`), jo te një nën-adresë (`shop.firma.de`). Faza 0 i numëronte
+      edhe nën-adresat, prandaj te zona 30 numrat dalin rreth 1 pikë në
+      muaj më poshtë (shtator 221 kundrejt 235, tetor 217 kundrejt 230; të
+      gjitha dallimet vijnë nga nën-adresat). Pse: një nën-adresë mund të
+      jetë faqja e një firme tjetër (5 nga 145 janë te baza si firma më
+      vete; dy firma kanë 90 dhe 27 nën-adresa me Impressum), dhe faza 4 do
+      ta nxirrte drejtuesin e gabuar. Nën-adresat s'humbin: ruhen si
+      rreshta më vete. Hollësitë: `docs/lead-engine-faza3-raport.md`.
     - Testet: 156 të reja (155 kaluan; 1 vlen vetëm te Mac-u). Suita e
       plotë në Windows (21.12): 2.520 kaluan, 459 u kapërcyen, 50 dështuan
       dhe 1 skedar s'u lexua. Asnjë s'vjen nga faza 3. Të gjitha vijnë nga

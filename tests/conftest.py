@@ -32,6 +32,13 @@ from tests.old_postgres_guard import close_old_postgres
 
 close_old_postgres(os.environ)
 
+# The same for the Lead Engine (23.12.2026, see tests/lead_engine_guard.py):
+# a test that names no database reaches none, and neither does a program it
+# starts.
+from tests.lead_engine_guard import close_real_lead_engine  # noqa: E402
+
+close_real_lead_engine(os.environ)
+
 import pytest  # noqa: E402
 
 import pipeline.automation_klassifikation as _klassifikation  # noqa: E402
@@ -220,3 +227,19 @@ def _page_visits_neither_wait_nor_look_up_names(monkeypatch):
 
     monkeypatch.setattr(host_limiter, "_shared", host_limiter.HostLimiter(
         min_gap=0, waits=(0, 0), resolve=lambda host: []))
+
+
+# --------------------------------------------------------------------------
+# Backups of the Lead Engine in tests (23.12.2026, tests/lead_engine_guard.py)
+#
+# On 23.12.2026 the full suite made 22 backups of the real Lead Engine
+# database into laeufe/lead-engine/backups/. A backup in a test is of a test
+# database and goes into a folder of the test; anything else fails the test
+# by name. tests/test_lead_engine_guard.py proves the guard; a test that
+# replaces the backup itself (the 'backups' fixture) is not affected.
+
+@pytest.fixture(autouse=True)
+def _no_backup_of_the_real_lead_engine(monkeypatch):
+    from tests.lead_engine_guard import guard_backups
+
+    guard_backups(monkeypatch)
